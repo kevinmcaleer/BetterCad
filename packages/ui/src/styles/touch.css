@@ -49,9 +49,10 @@
     min-width: 36px;
     height: 36px;
   }
-  /* Save keeps its icon; its word stays for screen readers. */
+  /* File keeps its icon and menu arrow, with room round them; its word stays for screen readers. */
   .bc-top .bc-btn.bc-done {
-    padding: 0;
+    gap: var(--bc-space-1);
+    padding: 0 var(--bc-space-4);
   }
   .bc-top .bc-btn.bc-done > span {
     position: absolute;
