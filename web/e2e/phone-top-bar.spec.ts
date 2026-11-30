@@ -47,3 +47,14 @@ test("on a phone, Parameters and Help sit in the account menu", async ({ page })
   await menu.getByRole("menuitem", { name: "Parameters" }).click();
   await expect(page.getByRole("dialog", { name: "Parameters" })).toBeVisible();
 });
+
+test("on a phone, File has room round its icon and arrow, and nothing shades the bar", async ({ page }) => {
+  await page.setViewportSize({ width: 360, height: 800 });
+  await page.goto("/");
+  const file = page.getByRole("banner").getByRole("button", { name: "File" });
+  await expect(file).toBeVisible();
+  const box = (await file.boundingBox())!;
+  expect(box.width).toBeGreaterThanOrEqual(46);
+  // The skip link waits above the page; its shadow must not fall over the bar until it has focus.
+  expect(await page.locator(".bc-skip").evaluate((e) => getComputedStyle(e).boxShadow)).toBe("none");
+});
