@@ -45,6 +45,45 @@
     animation: none;
   }
 }
+/* The floating peek spans the window: the picture and its renders on the left, the details on the right. */
+.bc-peek-wide {
+  display: grid;
+  grid-template-columns: minmax(0, 3fr) minmax(280px, 2fr);
+  align-items: start;
+}
+.bc-peek-wide .bc-peek-media {
+  padding-bottom: var(--bc-space-5);
+}
+.bc-peek-wide .bc-peek-body {
+  padding: var(--bc-space-6) var(--bc-space-7) var(--bc-space-5) var(--bc-space-5);
+}
+.bc-peek-wide .bc-peek-stage {
+  max-height: calc(100vh - 160px);
+}
+.bc-peek-wide .bc-peek-comps-cols {
+  display: block;
+  columns: 2 180px;
+  column-gap: var(--bc-space-6);
+}
+.bc-peek-wide .bc-peek-comp {
+  break-inside: avoid;
+  padding-block: 1px;
+}
+.bc-peek-wide .bc-peek-tile {
+  width: 80px;
+  height: 52px;
+}
+@media (max-width: 760px) {
+  .bc-peek-wide {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+.bc-peek-close {
+  position: absolute;
+  top: var(--bc-space-2);
+  right: var(--bc-space-2);
+  z-index: 1;
+}
 .bc-peek-scrim {
   position: fixed;
   inset: 0;
