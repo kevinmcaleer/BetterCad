@@ -341,6 +341,8 @@ test("after a save to the account, a rendered picture replaces the thumbnail", a
   const [model] = [...server.models.values()];
   expect(JSON.parse(model!.versions[0]!.bcad).thumbnail).toMatch(/^data:image\/png;base64,/);
   await expect.poll(() => model!.versions[0]!.thumbnail ?? "", { timeout: 220_000 }).toMatch(/^data:image\/jpeg;base64,/);
+  // The same render, large, rides with it for the peek in My models.
+  expect(model!.versions[0]!.picture ?? "").toMatch(/^data:image\/jpeg;base64,/);
   // A lit box on a pale floor: mostly light, and not one flat colour.
   const stats = await page.evaluate(async (src) => {
     const img = new Image();
