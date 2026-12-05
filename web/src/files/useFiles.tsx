@@ -32,6 +32,9 @@ const WAITING = {
 export type CloudState = "saved" | "saving" | "dirty" | "offline" | "unreachable" | "signin" | "error";
 export const CLOUD_AUTOSAVE = 30_000;
 
+/** What an admin hears when they try to change or save someone's model. */
+const READ_ONLY = "This is read-only. Nothing you change here is saved.";
+
 /** Changes the address without a new history entry, and tells the router. */
 function setRoute(hash: string) {
   if (window.location.hash === hash) return;
@@ -107,7 +110,10 @@ export function useFiles(d: FilesDeps) {
   baselineNow.current = baseline;
   // Looking at an old version (#91) or a shared model (#92): read-only, with what to go back to.
   const [viewing, setViewing] = useState<{ number: number; created: string; back: { history: History<ModelDoc>; baseline: ModelDoc | null } } | null>(null);
-  const [shared, setShared] = useState<{ token: string; name: string; owner: string } | null>(null);
+  // `admin` marks an admin's look at someone's saved model: no copy, no saving, nothing written for its owner.
+  const [shared, setShared] = useState<{ token: string; name: string; owner: string; admin?: boolean } | null>(null);
+  const lookingRef = useRef(shared);
+  lookingRef.current = shared;
   const dirty = doc !== baseline;
   const [recover, setRecover] = useState<AutosaveRecord[]>([]);
   const [recent, setRecent] = useState<Recent[]>([]);
@@ -274,6 +280,12 @@ export function useFiles(d: FilesDeps) {
   const saveCloud = useCallback(
     async (o: { note?: string; force?: boolean; name?: string } = {}): Promise<boolean> => {
       const m = meta.current;
+      // A share link, an old version or an admin's look is never saved, so the model it stands in for can't be overwritten.
+      if (store.isLocked()) {
+        const look = lookingRef.current;
+        deps.current.say(look?.admin ? READ_ONLY : look ? "Open a copy to change and save it" : "Restore this version, or go back, to save", true);
+        return false;
+      }
       if (!account) {
         deps.current.say("Sign in to save to your account", true);
         return false;
@@ -347,7 +359,7 @@ export function useFiles(d: FilesDeps) {
   /** Ctrl+S: to the account when the model lives there and you're signed in, otherwise to disk. */
   const save = useCallback(() => {
     if (store.isLocked()) {
-      deps.current.say(shared ? "Open a copy to change and save it" : "Restore this version, or go back, to save", true);
+      deps.current.say(shared?.admin ? READ_ONLY : shared ? "Open a copy to change and save it" : "Restore this version, or go back, to save", true);
       return Promise.resolve(false);
     }
     return meta.current.cloud && signedIn ? saveCloud() : write(false);
@@ -688,19 +700,23 @@ export function useFiles(d: FilesDeps) {
     }
   }, [api, store, viewing, loadCloud]);
 
-  /** A share link (#92): the model read-only, rebuilt here from its recipe. */
+  /**
+   * A share link (#92): the model read-only, rebuilt here from its recipe. With `admin`, `token` is a model id and an
+   * admin is looking at it from the admin console: the server writes nothing, and nothing here saves it.
+   */
   const openShared = useCallback(
-    async (token: string) => {
+    async (token: string, admin = false) => {
       try {
-        const got = await api.shared(token);
+        const got = admin ? await api.adminModel(token) : await api.shared(token);
         const r = loadBcad(got.bcad);
         if (r instanceof BcadError) throw r;
-        const docIn = await fillBlobs(api, { ...r.doc, name: got.name }, token);
+        const docIn = await fillBlobs(api, { ...r.doc, name: got.name }, admin ? { admin: token } : token);
         store.lock(null);
+        if (admin) meta.current = { id: newId("m"), file: null, savedAt: null };
         store.edit(() => docIn, `Open ${got.name}`);
-        store.lock(() => deps.current.say("Open a copy to change this model", true));
+        store.lock(() => deps.current.say(admin ? READ_ONLY : "Open a copy to change this model", true));
         setBaseline(store.get());
-        setShared({ token, name: got.name, owner: got.owner });
+        setShared({ token, name: got.name, owner: got.owner, admin });
         setCloud(null);
         deps.current.onSwitched();
         return true;
@@ -712,8 +728,9 @@ export function useFiles(d: FilesDeps) {
     [api, store],
   );
 
-  /** "Open a copy in BetterCad": the shared model becomes a new, unsaved local one. */
+  /** "Open a copy in BetterCad": the shared model becomes a new, unsaved local one. Never for an admin's look. */
   const openCopy = useCallback(() => {
+    if (lookingRef.current?.admin) return;
     store.lock(null);
     const name = `${store.get().name} (copy)`;
     meta.current = { id: newId("m"), file: null, savedAt: null };
@@ -749,6 +766,19 @@ export function useFiles(d: FilesDeps) {
         }
       >
         Viewing version {viewing.number} from {new Date(serverTime(viewing.created)).toLocaleDateString("en-GB", { day: "numeric", month: "short" })}
+      </Banner>
+    </div>
+  ) : null;
+
+  const adminBar = shared?.admin ? (
+    <div className="bc-recover bc-viewing">
+      <Banner
+        tone="warn"
+        action={
+          <Button size="dense" variant="primary" label="Back to admin" title="Back to the admin console" onClick={() => (window.location.hash = "#/admin")} />
+        }
+      >
+        Read-only: {shared.owner}&rsquo;s model. Nothing you do here is saved, and {shared.owner} won&rsquo;t see you looked.
       </Banner>
     </div>
   ) : null;
@@ -901,6 +931,7 @@ export function useFiles(d: FilesDeps) {
     banners: (
       <>
         {viewingBar}
+        {adminBar}
         {!viewing && !shared && banners}
       </>
     ),

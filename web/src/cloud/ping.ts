@@ -13,7 +13,8 @@ const KEY = "bettercad.pinged";
  * nothing about the person; a missing server is fine.
  */
 export function ping(route: Route, send: (page: string) => Promise<unknown> = post): boolean {
-  if (route.page === "gallery") return false;
+  // An admin's look at someone's model counts nowhere: it leaves no trace (#/admin/model/<id>).
+  if (route.page === "gallery" || route.page === "inspect") return false;
   const page = pageOf(route);
   let seen: string[] = [];
   try {

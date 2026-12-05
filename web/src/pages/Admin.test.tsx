@@ -120,6 +120,19 @@ describe("admin console", () => {
     expect(signIns).toHaveTextContent("a few minutes");
   });
 
+  it("opens a model read-only from its row or its project", async () => {
+    mount(true);
+    await screen.findByRole("list", { name: "Users" });
+    const models = screen.getByRole("list", { name: "ada's models" });
+    fireEvent.click(within(models).getAllByRole("button", { name: "View" })[1]!);
+    expect(window.location.hash).toBe("#/admin/model/m2");
+    const inside = screen.getByRole("list", { name: "Models in Rover" });
+    expect(inside).toHaveTextContent("Rover chassis");
+    fireEvent.click(within(inside).getByRole("button", { name: "View" }));
+    expect(window.location.hash).toBe("#/admin/model/m1");
+    window.location.hash = "";
+  });
+
   it("finds a user by one of their models", async () => {
     mount(true);
     await screen.findByRole("list", { name: "Users" });

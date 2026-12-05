@@ -70,6 +70,20 @@ export interface Shared {
   thumbnail: string | null;
 }
 
+/** Someone's saved model as an admin opens it: read-only, newest version. */
+export interface AdminLook {
+  id: string;
+  name: string;
+  owner: string;
+  version: number;
+  modified: string;
+  deleted_at: string | null;
+  bcad: string;
+}
+
+/** Where an open model's imported files come from: a share link's token, or an admin's look at a model. */
+export type BlobSource = string | { admin: string };
+
 /** A folder (#273): at the top of My models, in a project, or in another folder. */
 export interface Folder {
   id: string;
@@ -322,10 +336,16 @@ export function createApi(base = "api/", f: Fetch = (i, o) => fetch(i, o)) {
     hasBlob: (hash: string) => call<boolean>("HEAD", `blobs/${hash}`),
     putBlob: (hash: string, bytes: Uint8Array, mime = "application/octet-stream") =>
       call<{ hash: string; stored: boolean }>("PUT", `blobs/${hash}`, new Blob([bytes as BlobPart], { type: mime })),
-    async getBlob(hash: string, token?: string): Promise<Uint8Array> {
+    async getBlob(hash: string, from?: BlobSource): Promise<Uint8Array> {
+      const path =
+        typeof from === "object"
+          ? `admin/models/${encodeURIComponent(from.admin)}/blobs/${hash}`
+          : from
+            ? `shared/${encodeURIComponent(from)}/blobs/${hash}`
+            : `blobs/${hash}`;
       let r: Response;
       try {
-        r = await f(base + (token ? `shared/${encodeURIComponent(token)}/blobs/${hash}` : `blobs/${hash}`), { credentials: "same-origin" });
+        r = await f(base + path, { credentials: "same-origin" });
       } catch {
         throw new ApiError(OFFLINE, 0);
       }
@@ -339,6 +359,8 @@ export function createApi(base = "api/", f: Fetch = (i, o) => fetch(i, o)) {
       call<Record<string, unknown> & { id: string; modified: string }>("PUT", `printers/${encodeURIComponent(id)}`, { name, data }),
     deletePrinter: (id: string) => call<{ ok: true }>("DELETE", `printers/${encodeURIComponent(id)}`),
     /** The admin console: every user and their models. 403 unless the account is an admin. */
+    /** Opens someone's model read-only for an admin. The server writes nothing for it. */
+    adminModel: (id: string) => call<AdminLook>("GET", `admin/models/${encodeURIComponent(id)}`),
     adminUsers: () => call<{ users: AdminUser[]; totals: { users: number; models: number; size: number } }>("GET", "admin/users"),
     /** An API path (thumbnails) as a URL the page can load. */
     url: (path: string) => base + path.replace(/^\/?api\//, ""),

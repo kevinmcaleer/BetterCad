@@ -69,6 +69,9 @@ describe("routes", () => {
     expect(parseRoute("#/view/abc?frame=1")).toEqual({ page: "view", token: "abc", frame: true });
     expect(parseRoute("#/view/abc?frame=0")).toEqual({ page: "view", token: "abc" });
     expect(parseRoute("#/view")).toEqual({ page: "editor" });
+    expect(parseRoute("#/admin")).toEqual({ page: "admin" });
+    expect(parseRoute("#/admin/model/m%201")).toEqual({ page: "inspect", model: "m 1" });
+    expect(parseRoute("#/admin/model")).toEqual({ page: "admin" });
     expect(parseRoute("#/gallery")).toEqual({ page: "gallery" });
     expect(parseRoute("#/admin")).toEqual({ page: "admin" });
   });
