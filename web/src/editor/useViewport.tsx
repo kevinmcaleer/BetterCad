@@ -5,6 +5,7 @@ import {
   appliedSection,
   applySection,
   changeParts,
+  liftParts,
   newId,
   nextSectionName,
   removeSection,
@@ -21,6 +22,7 @@ import {
   type Part,
   type Vec3,
 } from "../state/document";
+import { floorGap } from "./floor";
 import { presetOf, type CameraState, type Preset } from "../viewport/camera";
 import type { RenderSession } from "../render/session";
 import type { RenderStyle, Section } from "../viewport/engine";
@@ -230,6 +232,19 @@ export function useViewport(d: ViewportDeps) {
     live.current.say(on ? "Orthographic: parallel lines stay parallel" : "Perspective: far things look smaller");
   }, []);
 
+  // ---- sit on floor: the whole model drops (or rises) so its lowest point, as it stands now, rests on Z = 0
+  const sitOnFloor = useCallback(() => {
+    const now = live.current;
+    const e = view3d.current?.engine();
+    if (!e || !now.parts.length || now.locked()) return;
+    const low = floorGap(now.parts.map((p) => e.bodyLow(p.id)));
+    if (low === null) return now.say("Nothing showing to sit on the floor");
+    if (!low) return now.say("The model already sits on the floor");
+    const ids = now.parts.map((p) => p.id);
+    now.record((doc, at) => liftParts(doc, ids, -low, at), "Sit on the floor");
+    now.say(`Moved the model ${low > 0 ? "down" : "up"} ${Math.round(Math.abs(low) * 10) / 10} mm onto the floor`);
+  }, []);
+
   // ---- named views: Home, Front, Side and Top, then the saved ones, in the browser's Named views folder
   const lookFrom = useCallback((v: NamedView) => {
     const r = live.current.render;
@@ -343,8 +358,11 @@ export function useViewport(d: ViewportDeps) {
    */
   const cubeMenu: MenuEntry[] = [
     { id: "home", label: "Go home", icon: "home", keys: formatCombo("home"), onSelect: goHome },
+    { id: "set-home", label: "Set as home view", onSelect: setHomeHere },
+    { id: "reset-home", label: "Reset home", disabled: !d.doc.home, onSelect: resetHome },
     { id: "fit", label: "Fit", icon: "frame", keys: "F", onSelect: fit },
     { id: "save-view", label: "Save this view…", icon: "camera", onSelect: startSaveView },
+    { id: "floor", label: "Sit on floor", disabled: !d.parts.length || live.current.locked(), onSelect: sitOnFloor },
     { kind: "separator", id: "s1" },
     { id: "persp", label: "Perspective", checked: !ortho, onSelect: () => switchOrtho(false) },
     { id: "ortho", label: "Orthographic", checked: ortho, onSelect: () => switchOrtho(true) },
@@ -363,9 +381,6 @@ export function useViewport(d: ViewportDeps) {
     { id: "lineart", label: "Line art", keys: "L", checked: style === "lineart", onSelect: () => setStyle("lineart") },
     { id: "grid", label: "Floor grid", checked: grid, multiple: true, onSelect: toggleGrid },
     { id: "cycle", label: "Colour cycle", keys: formatCombo("shift+n"), checked: colourCycle, multiple: true, onSelect: toggleColourCycle },
-    { kind: "separator", id: "s2" },
-    { id: "set-home", label: "Set this view as home", onSelect: setHomeHere },
-    { id: "reset-home", label: "Reset home", disabled: !d.doc.home, onSelect: resetHome },
   ];
 
   const sectionRef = useRef(section);
@@ -459,7 +474,7 @@ export function useViewport(d: ViewportDeps) {
         run: toggleColourCycle,
         keywords: "color colour each part component distinct unique",
       },
-      { id: "view.setHome", label: "Set this view as home", group: "View", icon: "home", run: setHomeHere, keywords: "view cube camera" },
+      { id: "view.setHome", label: "Set as home view", group: "View", icon: "home", run: setHomeHere, keywords: "view cube camera" },
       {
         id: "view.resetHome",
         label: "Reset home",

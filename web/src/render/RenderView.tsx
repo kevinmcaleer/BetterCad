@@ -489,7 +489,7 @@ export function RenderPicture({
   const cubeMenu: MenuEntry[] = [
     { id: "home", label: "Go home", icon: "home", onSelect: goHome },
     { kind: "separator", id: "s1" },
-    { id: "set-home", label: "Set this view as home", onSelect: () => onSetHome?.(cam.current) },
+    { id: "set-home", label: "Set as home view", onSelect: () => onSetHome?.(cam.current) },
     { id: "reset-home", label: "Reset home", disabled: !home, onSelect: () => onResetHome?.() },
   ];
   return (
