@@ -14,6 +14,10 @@ body {
   color: var(--bc-color-ink);
   font-family: var(--bc-font-sans);
 }
+/* Behind the editor the page is the bar's colour, which phone browsers also use for the strip under the status bar. */
+body:has(.bc-app) {
+  background: var(--bc-color-bar);
+}
 .bc {
   font-family: var(--bc-font-sans);
   font-size: var(--bc-type-ui-size);
@@ -105,7 +109,9 @@ body {
 }
 
 .bc-app .bc-top {
-  position: absolute;
+  /* Fixed, not absolute (same place, as the editor fills the window): Safari on iPhone and iPad tints the strip
+     under the status bar from a fixed bar at the top edge, so the bar runs on up into it instead of a grey fade. */
+  position: fixed;
   z-index: 20;
   top: 0;
   left: 0;
@@ -228,10 +234,11 @@ body {
   background: var(--bc-color-bar);
   border: 1px solid var(--bc-color-accent);
   border-radius: var(--bc-radius-sm);
-  box-shadow: var(--bc-shadow-pop);
 }
+/* The shadow only comes with focus: parked above the page, it spilled down over the top bar as a grey fade. */
 .bc-skip:focus {
   top: var(--bc-space-4);
+  box-shadow: var(--bc-shadow-pop);
 }
 .bc-menu-extra {
   padding: var(--bc-space-2) var(--bc-space-3) var(--bc-space-3);
