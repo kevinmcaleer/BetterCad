@@ -794,8 +794,6 @@ test.describe("on a wide screen", () => {
     await expect(page.getByRole("group", { name: "Net 5V" })).toBeVisible();
     // Back over the model, the panel stays put away as you left it there.
     await page.getByRole("tab", { name: "Model" }).click();
-    await page.waitForTimeout(1500);
-    console.log("DEBUG797", JSON.stringify(await page.evaluate(() => ({ tabs: [...document.querySelectorAll("[role=tab][aria-selected=true]")].map((t) => t.textContent), ls: Object.fromEntries(Object.entries(localStorage).filter(([k]) => k.includes("props"))), app: document.querySelector(".bc-app")?.className, imgs: [...document.querySelectorAll("[role=img]")].map((i) => i.getAttribute("aria-label")).slice(0, 5) }))));
     await expect(props).toBeHidden();
   });
 
