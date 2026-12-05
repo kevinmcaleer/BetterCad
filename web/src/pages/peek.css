@@ -1,0 +1,225 @@
+/* A model card's peek in My models (ModelPeek.tsx): floats over the grid where the card is, or rises as a bottom
+   sheet on touch screens and narrow windows. Loaded only with the peek. */
+
+.bc-peek {
+  position: fixed;
+  z-index: 40;
+  display: flex;
+  flex-direction: column;
+  max-height: calc(100vh - 24px);
+  overflow: hidden auto;
+  color: var(--bc-color-ink);
+  background: var(--bc-color-bar);
+  border: 1px solid var(--bc-color-line);
+  border-radius: var(--bc-radius-lg);
+  box-shadow: var(--bc-shadow-pop);
+  transform-origin: 50% 30%;
+  animation: bc-peek-grow 0.18s ease-out;
+}
+@keyframes bc-peek-grow {
+  from {
+    opacity: 0;
+    transform: scale(0.92);
+  }
+}
+.bc-peek-sheet {
+  left: 0;
+  right: 0;
+  bottom: 0;
+  max-height: 88vh;
+  border-radius: var(--bc-radius-xl) var(--bc-radius-xl) 0 0;
+  border-bottom: 0;
+  padding-bottom: env(safe-area-inset-bottom, 0px);
+  transform-origin: 50% 100%;
+  animation: bc-peek-rise 0.22s ease-out;
+}
+@keyframes bc-peek-rise {
+  from {
+    opacity: 0;
+    transform: translateY(40%);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .bc-peek,
+  .bc-peek-sheet {
+    animation: none;
+  }
+}
+.bc-peek-scrim {
+  position: fixed;
+  inset: 0;
+  z-index: 39;
+  background: var(--bc-color-scrim);
+}
+.bc-peek-grip {
+  align-self: center;
+  flex: none;
+  width: 44px;
+  height: 18px;
+  margin: var(--bc-space-1) 0 0;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  cursor: pointer;
+  position: relative;
+}
+.bc-peek-grip::after {
+  content: "";
+  position: absolute;
+  inset: 7px 2px auto;
+  height: 5px;
+  border-radius: var(--bc-radius-pill);
+  background: var(--bc-color-line);
+}
+.bc-peek-stage {
+  flex: none;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  aspect-ratio: 16 / 10;
+  background: var(--bc-color-thumb-bg);
+  color: var(--bc-color-thumb-ink);
+}
+.bc-peek-sheet .bc-peek-stage {
+  margin: var(--bc-space-2) var(--bc-space-5) 0;
+  border-radius: var(--bc-radius-md);
+  overflow: hidden;
+  max-height: 34vh;
+}
+.bc-peek-stage img {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+}
+.bc-peek-strip {
+  flex: none;
+  display: flex;
+  gap: var(--bc-space-2);
+  padding: var(--bc-space-3) var(--bc-space-5) 0;
+  overflow-x: auto;
+}
+.bc-peek-tile {
+  flex: none;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 56px;
+  height: 36px;
+  padding: 0;
+  overflow: hidden;
+  border: 2px solid transparent;
+  border-radius: var(--bc-radius-sm);
+  background: var(--bc-color-thumb-bg);
+  color: var(--bc-color-thumb-ink);
+  cursor: pointer;
+}
+.bc-peek-tile img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+.bc-peek-tile:hover {
+  border-color: var(--bc-color-line);
+}
+.bc-peek-tile.bc-on {
+  border-color: var(--bc-color-accent);
+}
+.bc-peek-body {
+  display: flex;
+  flex-direction: column;
+  gap: var(--bc-space-2);
+  padding: var(--bc-space-4) var(--bc-space-5) var(--bc-space-4);
+}
+.bc-peek-name {
+  margin: 0;
+  font-size: var(--bc-type-panel-title-size);
+  line-height: var(--bc-type-panel-title-line);
+  font-weight: var(--bc-type-panel-title-weight);
+  overflow-wrap: anywhere;
+}
+.bc-peek-meta {
+  margin: 0;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--bc-space-2);
+  color: var(--bc-color-muted);
+  font-size: var(--bc-type-small-size);
+  line-height: var(--bc-type-small-line);
+}
+.bc-peek-shared {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--bc-space-1);
+}
+.bc-peek-shared::before {
+  content: "·";
+}
+.bc-peek-facts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--bc-space-2);
+  margin: var(--bc-space-1) 0 0;
+  padding: 0;
+  list-style: none;
+}
+.bc-peek-fact {
+  padding: 2px var(--bc-space-3);
+  border-radius: var(--bc-radius-pill);
+  background: var(--bc-color-rail);
+  font-size: var(--bc-type-small-size);
+  line-height: var(--bc-type-small-line);
+}
+.bc-peek-h {
+  margin: var(--bc-space-2) 0 0;
+  font-size: var(--bc-type-small-strong-size);
+  line-height: var(--bc-type-small-strong-line);
+  font-weight: var(--bc-type-small-strong-weight);
+  color: var(--bc-color-muted);
+}
+.bc-peek-comps {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.bc-peek-comp {
+  display: flex;
+  align-items: center;
+  gap: var(--bc-space-2);
+  min-width: 0;
+  font-size: var(--bc-type-ui-size);
+  line-height: var(--bc-type-ui-line);
+}
+.bc-peek-comp > svg {
+  flex: none;
+  color: var(--bc-color-muted);
+}
+.bc-peek-comp-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.bc-peek-tag {
+  margin-inline-start: auto;
+  flex: none;
+  color: var(--bc-color-muted);
+  font-size: var(--bc-type-small-size);
+}
+.bc-peek-more {
+  color: var(--bc-color-muted);
+  font-size: var(--bc-type-small-size);
+}
+.bc-peek-acts {
+  display: flex;
+  gap: var(--bc-space-2);
+  margin-top: var(--bc-space-3);
+}
+.bc-peek-hint {
+  margin: 0;
+  color: var(--bc-color-muted);
+  font-size: var(--bc-type-small-size);
+  line-height: var(--bc-type-small-line);
+}
