@@ -374,9 +374,13 @@ export interface EditorProps {
   frame?: boolean;
   /** A sample model to open as a new one ("#/sample/<id>", #99). */
   sample?: string;
+  /** An admin looking at someone's saved model ("#/admin/model/<id>"): read-only like a share link, leaving no trace. */
+  inspect?: string;
 }
 
-export function Editor({ active = true, model, share, sample, frame = false }: EditorProps = {}) {
+export function Editor({ active = true, model, share: shareToken, sample, frame = false, inspect }: EditorProps = {}) {
+  // A share link and an admin's look open the same read-only way.
+  const share = shareToken ?? inspect;
   const [store] = useState(() => createStore<ModelDoc>(newDoc()));
   const history = useSyncExternalStore(store.subscribe, store.history);
   const doc = history.present;
@@ -2208,11 +2212,11 @@ export function Editor({ active = true, model, share, sample, frame = false }: E
       if (filesRef.current.shared) filesRef.current.leaveShared();
       return;
     }
-    filesRef.current.openShared(share).then(
+    filesRef.current.openShared(share, !!inspect).then(
       () => setInactive(false),
       () => setInactive(true),
     );
-  }, [share]);
+  }, [share, inspect]);
   // The first-run tour (#98).
   const tour = useTour({
     doc,
@@ -4623,6 +4627,16 @@ export function Editor({ active = true, model, share, sample, frame = false }: E
     </Suspense>
   );
 
+  if (inspect && inactive) {
+    return (
+      <Page title="Read-only model">
+        <p>This model can&rsquo;t open. It may have been deleted for good, or your account isn&rsquo;t an admin.</p>
+        <p>
+          <a href="#/admin">Back to admin</a>
+        </p>
+      </Page>
+    );
+  }
   if (share && inactive) {
     return (
       <Page title="Shared model">
@@ -4773,7 +4787,7 @@ export function Editor({ active = true, model, share, sample, frame = false }: E
             cloud={files.cloud?.state ?? null}
             onHistory={() => setVersionsOpen(true)}
             onShare={files.cloud && !files.viewing ? () => setShareOpen(true) : undefined}
-            shared={files.shared ? { owner: files.shared.owner } : null}
+            shared={files.shared ? { owner: files.shared.owner, admin: files.shared.admin } : null}
             onOpenCopy={files.openCopy}
             onDownloadBcad={files.saveToDisk}
             onExport={() => setExportOpen(true)}

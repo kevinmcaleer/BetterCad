@@ -111,3 +111,42 @@ def test_admin_users_by_username(make_client):
         assert client.get("/api/admin/users").status_code == 200
     with make_client(admin_users="kev") as client:
         assert sign_up(client, email="ada@example.com", name="ada")["admin"] is False
+
+
+def test_admins_open_a_model_read_only_and_leave_no_trace(make_client):
+    with make_client(admin_emails="kev@example.com") as client:
+        sign_up(client, email="ada@example.com", name="ada")
+        client.put("/api/blobs/b0123456789abcdef", content=b"solid cube", headers={"Content-Type": "model/stl"})
+        rover = save(client, "Rover")
+        assert client.get(f"/api/admin/models/{rover['id']}").status_code == 403
+        assert client.get(f"/api/admin/models/{rover['id']}/blobs/b0123456789abcdef").status_code == 403
+
+        client.cookies.clear()
+        sign_up(client)
+        client.get("/api/admin/users")
+        db: sqlite3.Connection = client.app.state.db
+        tables = [r[0] for r in db.execute("SELECT name FROM sqlite_master WHERE type = 'table'")]
+        # Everything but the admin's own sign-in, which every call records.
+        theirs = [t for t in tables if t not in ("accounts", "visits")]
+
+        def snapshot() -> dict:
+            out = {t: db.execute(f"SELECT * FROM {t}").fetchall() for t in theirs}
+            out["ada"] = db.execute("SELECT * FROM accounts WHERE name = 'ada'").fetchall()
+            out["ada visits"] = db.execute(
+                "SELECT v.* FROM visits v JOIN accounts a ON a.id = v.user_id WHERE a.name = 'ada'"
+            ).fetchall()
+            return {k: [tuple(r) for r in v] for k, v in out.items()}
+
+        before = snapshot()
+        r = client.get(f"/api/admin/models/{rover['id']}")
+        assert r.status_code == 200 and r.headers["cache-control"] == "private, no-store"
+        got = r.json()
+        assert got["name"] == "Rover" and got["owner"] == "ada" and got["version"] == 1 and got["bcad"]
+        blob = client.get(f"/api/admin/models/{rover['id']}/blobs/b0123456789abcdef")
+        assert blob.content == b"solid cube" and blob.headers["content-type"] == "model/stl"
+        assert client.get(f"/api/admin/models/{rover['id']}/blobs/..%2Fx").status_code == 404
+        assert client.get(f"/api/admin/models/{rover['id']}/blobs/missing00").status_code == 404
+        assert client.get("/api/admin/models/nope").status_code == 404
+        assert snapshot() == before
+        # The owner's own reads stay theirs: the admin can't save over the model.
+        assert client.put(f"/api/models/{rover['id']}", json={"bcad": BCAD}).status_code == 404

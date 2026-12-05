@@ -1,6 +1,6 @@
 import { fromBase64, toBase64 } from "@bettercad/kernel";
 import type { ModelDoc } from "../state/document";
-import type { Api } from "./api";
+import type { Api, BlobSource } from "./api";
 
 /**
  * Imported files in the cloud (#90): a model saved to an account keeps each imported file once, by hash, under
@@ -34,8 +34,8 @@ export async function stripBlobs(api: Api, doc: ModelDoc): Promise<ModelDoc> {
   return { ...doc, blobs: empty };
 }
 
-/** Fetches the imported files a cloud document lists by hash. `token` reads them through a share link. */
-export async function fillBlobs(api: Api, doc: ModelDoc, token?: string): Promise<ModelDoc> {
+/** Fetches the imported files a cloud document lists by hash. `from` reads them through a share link or an admin's look. */
+export async function fillBlobs(api: Api, doc: ModelDoc, from?: BlobSource): Promise<ModelDoc> {
   const blobs = doc.blobs;
   if (!blobs) return doc;
   const missing = Object.entries(blobs).filter(([, v]) => !v);
@@ -43,7 +43,7 @@ export async function fillBlobs(api: Api, doc: ModelDoc, token?: string): Promis
   const filled = { ...blobs };
   await Promise.all(
     missing.map(async ([hash]) => {
-      filled[hash] = toBase64(await api.getBlob(hash, token));
+      filled[hash] = toBase64(await api.getBlob(hash, from));
     }),
   );
   return { ...doc, blobs: filled };

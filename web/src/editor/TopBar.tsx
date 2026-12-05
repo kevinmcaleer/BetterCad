@@ -68,8 +68,8 @@ export interface TopBarProps {
   onSignOut?: () => void;
   /** Install BetterCad as an app (#95), when the browser offers it. */
   onInstall?: () => void;
-  /** A share link is open: read-only, with downloads and a way to make it yours. */
-  shared?: { owner: string } | null;
+  /** A share link is open: read-only, with downloads and a way to make it yours. An admin's look has no copy. */
+  shared?: { owner: string; admin?: boolean } | null;
   onOpenCopy?: () => void;
   onDownloadBcad?: () => void;
   /** Opens the Insert model picker (#484). */
@@ -415,7 +415,7 @@ function rightSide(p: TopBarProps) {
             ]}
             trigger={(t) => <Button {...t} icon="download" label="Download" title="Download this model" />}
           />
-          <Button variant="primary" icon="copy" label="Open a copy" title="Open a copy in BetterCad to change it" onClick={p.onOpenCopy} />
+          {!p.shared.admin && <Button variant="primary" icon="copy" label="Open a copy" title="Open a copy in BetterCad to change it" onClick={p.onOpenCopy} />}
         </>
       ) : (
         <>

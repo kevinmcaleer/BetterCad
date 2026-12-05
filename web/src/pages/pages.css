@@ -509,8 +509,19 @@
 }
 .bc-admin-model-text {
   display: flex;
+  flex: 1;
   flex-direction: column;
   min-width: 0;
+}
+.bc-admin-project > summary {
+  cursor: pointer;
+  list-style: none;
+}
+.bc-admin-project > summary::-webkit-details-marker {
+  display: none;
+}
+.bc-admin-project > .bc-admin-models {
+  padding: var(--bc-space-3) 0 var(--bc-space-2) var(--bc-space-8);
 }
 /* Picking models: a tick box on hover or focus (and on every card once one is picked), a ringed card, a bar of actions. */
 .bc-card-pick {
