@@ -308,3 +308,27 @@ def test_peek_reads_facts_of_a_model_saved_before_they_were_kept(user):
         db.execute("UPDATE models SET facts = NULL WHERE id = ?", (m["id"],))
     assert user.get(f"/api/models/{m['id']}/peek").json()["facts"]["steps"] == 0
     assert db.execute("SELECT facts FROM models WHERE id = ?", (m["id"],)).fetchone()[0]
+
+
+def test_a_large_picture_rides_with_the_rendered_thumbnail_for_the_peek(user):
+    m = create(user)
+    url = f"/api/models/{m['id']}"
+    assert user.get(f"{url}/peek").json()["picture"] is None
+    jpeg = "data:image/jpeg;base64,/9j/4AAQ"
+    big = "data:image/jpeg;base64,/9j/" + "B" * 400_000
+    # An older editor sends the thumbnail alone, as before.
+    assert user.put(f"{url}/versions/1/thumbnail", json={"thumbnail": jpeg}).status_code == 200
+    assert user.put(f"{url}/versions/1/thumbnail", json={"thumbnail": jpeg, "picture": big}).status_code == 200
+    pic = user.get(f"{url}/peek").json()["picture"]
+    assert pic.startswith(f"{url}/versions/1/picture?h=")
+    got = user.get(pic)
+    assert got.headers["content-type"] == "image/jpeg" and len(got.content) > 250_000
+    # A new save shows the last picture until its own render comes; then only the newest is kept.
+    user.put(url, json={"bcad": bcad(n=1)})
+    assert user.get(f"{url}/peek").json()["picture"] == pic
+    user.put(f"{url}/versions/2/thumbnail", json={"thumbnail": jpeg, "picture": big})
+    assert "/versions/2/picture" in user.get(f"{url}/peek").json()["picture"]
+    assert user.get(f"{url}/versions/1/picture").status_code == 404
+    assert user.put(f"{url}/versions/2/thumbnail", json={"thumbnail": jpeg, "picture": "javascript:x"}).status_code == 422
+    too_big = "data:image/jpeg;base64," + "A" * 1_600_000
+    assert user.put(f"{url}/versions/2/thumbnail", json={"thumbnail": jpeg, "picture": too_big}).status_code == 422

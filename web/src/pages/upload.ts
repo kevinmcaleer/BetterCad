@@ -217,8 +217,8 @@ async function drawPictures(api: Api, list: { model: ModelSummary; picture: NonN
   try {
     const t = await import("./uploadThumb");
     for (const { model, picture } of list) {
-      const url = await ("meshes" in picture ? t.meshThumbnail(picture.meshes, o) : t.docThumbnail(picture.doc, engine, o)).catch(() => null);
-      if (url) await api.setThumbnail(model.id, model.version, url).catch(() => undefined);
+      const p = await ("meshes" in picture ? t.meshThumbnail(picture.meshes, o) : t.docThumbnail(picture.doc, engine, o)).catch(() => null);
+      if (p) await api.setThumbnail(model.id, model.version, p.thumbnail, p.picture).catch(() => undefined);
       window.dispatchEvent(new Event(PICTURE_EVENT));
     }
   } catch {

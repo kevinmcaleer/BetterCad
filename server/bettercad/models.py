@@ -29,6 +29,8 @@ THUMB = re.compile(r"^data:(image/(?:png|jpeg|webp));base64,(.+)$", re.S)
 WRITES_PER_MINUTE = 60
 NOT_FOUND = "That model isn't here. It may have been deleted."
 THUMB_BYTES = 256 * 1024
+#: The large picture a peek shows: a 1600 by 1000 JPEG is about 150 to 400 KB.
+PICTURE_BYTES = 1536 * 1024
 RENDER_BYTES = 4 * 1024 * 1024
 SHOT = re.compile(r"^[A-Za-z0-9_-]{1,64}$")
 
@@ -111,6 +113,8 @@ class Rename(BaseModel):
 
 class Thumbnail(BaseModel):
     thumbnail: str = Field(max_length=THUMB_BYTES)
+    #: The same render, large, for the peek in My models.
+    picture: str | None = Field(default=None, max_length=PICTURE_BYTES)
 
 
 class RenderPicture(BaseModel):
@@ -510,6 +514,10 @@ def router(settings) -> APIRouter:
             if s["id"] in rows
         ]
         share = db.execute("SELECT token FROM shares WHERE model_id = ?", (model_id,)).fetchone()
+        pic = db.execute(
+            "SELECT number, picture FROM versions WHERE model_id = ? AND picture IS NOT NULL ORDER BY number DESC LIMIT 1",
+            (model_id,),
+        ).fetchone()
         count = db.execute("SELECT COUNT(*) FROM versions WHERE model_id = ?", (model_id,)).fetchone()[0]
         return {
             **summary(m),
@@ -518,6 +526,8 @@ def router(settings) -> APIRouter:
             "versions": count,
             "size": db.execute(f"SELECT {chunks.MODEL_BYTES} FROM models m WHERE m.id = ?", (model_id,)).fetchone()[0],
             "shared": share["token"] if share else None,
+            # The newest large render: the current version's, or an older one until a save renders a new one.
+            "picture": f"/api/models/{model_id}/versions/{pic['number']}/picture?h={tag(pic['picture'])}" if pic else None,
         }
 
     # --- Versions ---------------------------------------------------------------------------------------------
@@ -560,17 +570,29 @@ def router(settings) -> APIRouter:
     @r.put("/models/{model_id}/versions/{n}/thumbnail")
     def set_thumbnail(model_id: str, n: int, body: Thumbnail, request: Request, user: Writer) -> dict:
         """Replaces a version's picture: the editor saves at once, then sends a rendered one when it is ready."""
-        if not THUMB.match(body.thumbnail):
+        if not THUMB.match(body.thumbnail) or (body.picture is not None and not THUMB.match(body.picture)):
             raise HTTPException(422, "That isn't a picture.")
         db = conn(request)
         m = own(db, user, model_id)
         version_row(db, model_id, n)
         limiter.check(user.id)
         with db:
-            db.execute("UPDATE versions SET thumbnail = ? WHERE model_id = ? AND number = ?", (body.thumbnail, model_id, n))
+            db.execute(
+                "UPDATE versions SET thumbnail = ?, picture = ? WHERE model_id = ? AND number = ?",
+                (body.thumbnail, body.picture, model_id, n),
+            )
+            if body.picture:
+                # Only the newest large picture is kept: the peek shows one, and they are big.
+                db.execute("UPDATE versions SET picture = NULL WHERE model_id = ? AND number < ?", (model_id, n))
             if n == m["version"]:
                 db.execute("UPDATE models SET thumbnail = ? WHERE id = ?", (body.thumbnail, model_id))
         return summary(own(db, user, model_id))
+
+    @r.get("/models/{model_id}/versions/{n}/picture")
+    def version_picture(model_id: str, n: int, request: Request, user: CurrentUser) -> Response:
+        db = conn(request)
+        own(db, user, model_id)
+        return image(version_row(db, model_id, n)["picture"], "private, max-age=31536000, immutable")
 
     @r.get("/models/{model_id}/versions/{n}/thumbnail")
     def version_thumbnail(model_id: str, n: int, request: Request, user: CurrentUser) -> Response:
