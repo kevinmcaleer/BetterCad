@@ -319,6 +319,15 @@ describe("library right-click and picking several models", () => {
     expect(screen.queryByRole("dialog", { name: "Wheel preview" })).toBeNull();
   });
 
+  it("closes the peek with its close button", async () => {
+    mount();
+    fireEvent.contextMenu((await screen.findByRole("button", { name: "Open Wheel" })).closest("li")!, { clientX: 40, clientY: 40 });
+    fireEvent.click(within(screen.getByRole("menu", { name: "Wheel menu" })).getByRole("menuitem", { name: "Preview" }));
+    const peek = await screen.findByRole("dialog", { name: "Wheel preview" });
+    fireEvent.click(within(peek).getByRole("button", { name: "Close the preview" }));
+    expect(screen.queryByRole("dialog", { name: "Wheel preview" })).toBeNull();
+  });
+
   it("opens a folder's menu with a right-click", async () => {
     mount();
     fireEvent.contextMenu((await screen.findByRole("button", { name: "Open folder Parts" })).closest("li")!);
