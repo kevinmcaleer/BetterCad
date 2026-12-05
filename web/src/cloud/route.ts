@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
  * Hash routes, so the app runs from any static host: "#/" is the editor, then the pages of epic #9.
  * "#/edit/<id>" opens a saved model in the editor; "#/view/<token>" is a share link; "#/sample/<id>" opens a sample (#99).
  * "#/view/<token>?frame=1" is the share link inside a frame on another page (#508): the model and the view tools, no app chrome.
+ * "#/admin/model/<id>" is an admin looking at someone's saved model, read-only and leaving no trace.
  */
 export type Route =
   | { page: "editor"; model?: string; sample?: string }
@@ -15,7 +16,8 @@ export type Route =
   | { page: "gallery" }
   | { page: "privacy" }
   | { page: "terms" }
-  | { page: "admin" };
+  | { page: "admin" }
+  | { page: "inspect"; model: string };
 
 export function parseRoute(hash: string): Route {
   const [path = "", query = ""] = hash.replace(/^#\/?/, "").split("?");
@@ -49,8 +51,10 @@ export function parseRoute(hash: string): Route {
       return { page: "privacy" };
     case "terms":
       return { page: "terms" };
-    case "admin":
-      return { page: "admin" };
+    case "admin": {
+      const id = path.split("/")[2];
+      return arg === "model" && id ? { page: "inspect", model: decodeURIComponent(id) } : { page: "admin" };
+    }
     default:
       return { page: "editor" };
   }

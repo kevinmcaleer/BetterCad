@@ -11,6 +11,7 @@ import type { FileStore } from "../files/fileStore";
 import { liveFrame } from "../sketch/useSketch";
 import { buildSteps, imageName, stepsMarkdown } from "./instructions";
 import { sketchDiagram } from "./sketchDiagram";
+import { copyGroups, placeCopies } from "./groupCopies";
 import { Bounds, StepPictures, sketchLines, type PictureBody, type PictureSketch } from "./picture";
 
 export interface StepsExport {
@@ -58,6 +59,11 @@ export interface AssemblyPart {
   rotation?: V3;
   /** The component (robot link) it's in; none for Base. */
   link?: string;
+  /**
+   * A pattern's copies as one part (a track, a row of standoffs): `file` holds them all where they sit, and this is
+   * the piece to print and how many. Fitted in one step.
+   */
+  pieces?: { file: string; count: number };
 }
 
 /**
@@ -74,7 +80,7 @@ export function assembly(doc: ModelDoc, upTo: number, parts: AssemblyPart[]) {
     name: doc.name,
     units: "mm",
     parts: parts.map((p) => {
-      const link = p.id ? linkOf.get(p.id) : undefined;
+      const link = p.link ?? (p.id ? linkOf.get(p.id) : undefined);
       return link ? { ...p, link } : p;
     }),
     links: built.links.map((l) => ({ id: l.id, name: l.name, ...(l.parent ? { parent: l.parent } : {}) })),
@@ -93,6 +99,41 @@ export function assembly(doc: ModelDoc, upTo: number, parts: AssemblyPart[]) {
 }
 
 const round = (n: number) => Math.round(n * 1000) / 1000;
+
+/**
+ * Each pattern's copies as one part, with an STL of them all where they sit, in place of a part a copy: kevsrobots
+ * then fits a track in one step, not one a link. The piece's STL stays, to print.
+ */
+export function groupPatterns(doc: ModelDoc, upTo: number, placed: AssemblyPart[], files: { name: string; data: Uint8Array }[]): AssemblyPart[] {
+  const linkOf = new Map<string, string>();
+  for (const l of build(doc, upTo).links) for (const id of l.parts) linkOf.set(id, l.id);
+  const groups = copyGroups(doc, upTo, placed, (id) => linkOf.get(id));
+  if (!groups.length) return placed;
+  const byId = new Map(placed.filter((p) => p.id).map((p) => [p.id!, p]));
+  const first = new Map<string, AssemblyPart>();
+  const gone = new Set<string>();
+  const taken = new Set(files.map((f) => f.name));
+  for (const g of groups) {
+    const piece = files.find((f) => f.name === g.pieces.file);
+    if (!piece) continue;
+    const copies = g.parts.map((id) => byId.get(id)!);
+    const made = placeCopies(g.name, piece.data.slice().buffer, copies);
+    let name = `models/${fileSafe(`${doc.name}-${doc.features.find((f) => f.id === g.feature)?.name ?? "Pattern"}`)} assembled.stl`;
+    for (let n = 2; taken.has(name); n += 1) name = name.replace(/( \d+)? assembled\.stl$/, ` ${n} assembled.stl`);
+    taken.add(name);
+    files.push({ name, data: new Uint8Array(made.data) });
+    for (const id of g.parts) gone.add(id);
+    const link = linkOf.get(g.parts[0]!);
+    first.set(g.parts[0]!, { name: g.name, file: name, position: made.position, pieces: g.pieces, ...(link ? { link } : {}) });
+  }
+  const out: AssemblyPart[] = [];
+  for (const p of placed) {
+    const group = p.id ? first.get(p.id) : undefined;
+    if (group) out.push(group);
+    else if (!p.id || !gone.has(p.id)) out.push(p);
+  }
+  return out;
+}
 
 /** "Rover-Wheel 1.stl" from a model called "Rover" is "Wheel 1". */
 export function partName(file: string, model: string): string {
@@ -210,7 +251,10 @@ export async function exportSteps(o: StepsExport): Promise<StepsZip> {
             position: f.centre.map(round) as V3,
           });
       }
-      if (placed.length) files.push({ name: ASSEMBLY_FILE, data: enc.encode(JSON.stringify(assembly(doc, upTo, placed), null, 2)) });
+      if (placed.length) {
+        const parts = groupPatterns(doc, upTo, placed, files);
+        files.push({ name: ASSEMBLY_FILE, data: enc.encode(JSON.stringify(assembly(doc, upTo, parts), null, 2)) });
+      }
     }
   }
 

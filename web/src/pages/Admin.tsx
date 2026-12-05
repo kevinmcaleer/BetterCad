@@ -48,6 +48,13 @@ function ModelRow({ m, url, project }: { m: AdminModel; url: (path: string) => s
           {m.deleted_at ? " · In the bin" : ""}
         </span>
       </span>
+      <Button
+        size="dense"
+        icon="eye"
+        label="View"
+        title={`Look at ${m.name} read-only. Nothing is saved and nothing is recorded for its owner.`}
+        onClick={() => go(`#/admin/model/${encodeURIComponent(m.id)}`)}
+      />
     </li>
   );
 }
@@ -61,9 +68,10 @@ function Thumb({ src, url, icon }: { src: string | null; url: (path: string) => 
   );
 }
 
-function ProjectRow({ p, url }: { p: AdminProject; url: (path: string) => string }) {
-  return (
-    <li className="bc-admin-model">
+/** A project, opening to the models inside it, each with View. */
+function ProjectRow({ p, url, models }: { p: AdminProject; url: (path: string) => string; models: AdminModel[] }) {
+  const row = (
+    <span className="bc-admin-model">
       <Thumb src={p.thumbnail} url={url} icon="folder" />
       <span className="bc-admin-model-text">
         <span className="bc-card-name">{p.name}</span>
@@ -72,6 +80,19 @@ function ProjectRow({ p, url }: { p: AdminProject; url: (path: string) => string
           {p.deleted_at ? " · In the bin" : ""}
         </span>
       </span>
+    </span>
+  );
+  if (!models.length) return <li>{row}</li>;
+  return (
+    <li>
+      <details className="bc-admin-project">
+        <summary>{row}</summary>
+        <ul className="bc-admin-models" aria-label={`Models in ${p.name}`}>
+          {models.map((m) => (
+            <ModelRow key={m.id} m={m} url={url} />
+          ))}
+        </ul>
+      </details>
     </li>
   );
 }
@@ -104,7 +125,7 @@ function UserRow({ u, url }: { u: AdminUser; url: (path: string) => string }) {
               <h3>Projects</h3>
               <ul className="bc-admin-models" aria-label={`${u.username}'s projects`}>
                 {u.projects.map((p) => (
-                  <ProjectRow key={p.id} p={p} url={url} />
+                  <ProjectRow key={p.id} p={p} url={url} models={u.models.filter((m) => m.project_id === p.id)} />
                 ))}
               </ul>
             </section>

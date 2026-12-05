@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { AccountProvider } from "../cloud/account";
 import { createApi } from "../cloud/api";
 import { Library } from "./Library";
@@ -116,6 +116,30 @@ function server() {
       models[id] = { id, name: body.name, folder_id: body.folder_id ?? null, project_id: body.project_id ?? null };
       return json(summary(models[id]), 201);
     }
+    const peek = /^\/api\/models\/(\w+)\/peek$/.exec(u.pathname);
+    if (peek && method === "GET")
+      return json({
+        ...summary(models[peek[1]!]!),
+        versions: 3,
+        size: 2048,
+        shared: null,
+        renders: [{ shot: "r1", name: "Front", url: "/api/models/m1/renders/r1?k=a" }],
+        facts: {
+          components: [
+            { id: "c1", name: "Hub" },
+            { id: "c2", name: "Tyre", parent: "c1" },
+            { id: "c3", name: "Servo", inserted: true },
+          ],
+          component_count: 3,
+          steps: 12,
+          sketches: 2,
+          joints: 1,
+          params: 0,
+          drawings: 0,
+          electronics: 0,
+        },
+      });
+    if (/^\/api\/models\/\w+\/share$/.test(u.pathname) && method === "POST") return json({ token: "tok" });
     if (u.pathname.startsWith("/api/blobs/")) return method === "HEAD" ? new Response(null, { status: 404 }) : json({ hash: "x", stored: true });
     if (u.pathname === "/api/folders" && method === "POST") {
       const id = `f${Object.keys(folders).length}`;
@@ -255,6 +279,53 @@ describe("library right-click and picking several models", () => {
     expect(within(menu).getByRole("menuitem", { name: "Delete…" })).toBeVisible();
     fireEvent.click(within(menu).getByRole("menuitem", { name: "Rename" }));
     expect(screen.getByRole("textbox", { name: "New name" })).toHaveValue("Wheel");
+  });
+
+  it("peeks at a model when the mouse rests on its card: renders, what's in it, its components", async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    try {
+      mount();
+      const card = (await screen.findByRole("button", { name: "Open Wheel" })).closest("li")!;
+      fireEvent.pointerEnter(card, { pointerType: "mouse" });
+      await act(() => vi.advanceTimersByTimeAsync(1000));
+      const peek = await screen.findByRole("dialog", { name: "Wheel preview" });
+      expect(await within(peek).findByText("3 components")).toBeVisible();
+      expect(within(peek).getByText("12 steps")).toBeVisible();
+      expect(within(peek).getByText("1 joint")).toBeVisible();
+      const comps = within(peek).getByRole("list", { name: "Components" });
+      expect(
+        within(comps)
+          .getAllByRole("listitem")
+          .map((li) => li.textContent),
+      ).toEqual(["Hub", "Tyre", "ServoInserted"]);
+      expect(within(peek).getByText(/3 versions/)).toBeVisible();
+      fireEvent.click(within(peek).getByRole("button", { name: "Front" }));
+      expect(within(peek).getByRole("img", { name: "Front render of Wheel" })).toBeVisible();
+      fireEvent.keyDown(document, { key: "Escape" });
+      expect(screen.queryByRole("dialog", { name: "Wheel preview" })).toBeNull();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("shares from the peek, opened with Preview in the card's menu", async () => {
+    mount();
+    fireEvent.contextMenu((await screen.findByRole("button", { name: "Open Wheel" })).closest("li")!, { clientX: 40, clientY: 40 });
+    fireEvent.click(within(screen.getByRole("menu", { name: "Wheel menu" })).getByRole("menuitem", { name: "Preview" }));
+    const peek = await screen.findByRole("dialog", { name: "Wheel preview" });
+    fireEvent.click(within(peek).getByRole("button", { name: "Share" }));
+    const share = await screen.findByRole("dialog", { name: "Share Wheel" });
+    expect(await within(share).findByDisplayValue(/\/view\/tok$/)).toBeVisible();
+    expect(screen.queryByRole("dialog", { name: "Wheel preview" })).toBeNull();
+  });
+
+  it("closes the peek with its close button", async () => {
+    mount();
+    fireEvent.contextMenu((await screen.findByRole("button", { name: "Open Wheel" })).closest("li")!, { clientX: 40, clientY: 40 });
+    fireEvent.click(within(screen.getByRole("menu", { name: "Wheel menu" })).getByRole("menuitem", { name: "Preview" }));
+    const peek = await screen.findByRole("dialog", { name: "Wheel preview" });
+    fireEvent.click(within(peek).getByRole("button", { name: "Close the preview" }));
+    expect(screen.queryByRole("dialog", { name: "Wheel preview" })).toBeNull();
   });
 
   it("opens a folder's menu with a right-click", async () => {

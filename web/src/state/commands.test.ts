@@ -26,6 +26,14 @@ describe("key combos", () => {
     expect(formatCombo("shift+mod+z", true)).toBe("⇧⌘Z");
     expect(formatCombo("escape", false)).toBe("Esc");
   });
+  it("takes a keydown with no key, as Chrome sends when you pick an autofill suggestion", () => {
+    const { reg, ran } = setup();
+    const autofill = { ...ev("m"), key: undefined } as unknown as KeyboardEvent;
+    expect(comboOf(autofill)).toBe("");
+    expect(reg.dispatch(autofill)).toBe(false);
+    expect(reg.dispatch({ ...autofill, target: document.createElement("input") } as KeyboardEvent)).toBe(false);
+    expect(ran).toEqual([]);
+  });
 });
 
 describe("registry", () => {

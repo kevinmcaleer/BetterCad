@@ -7,10 +7,12 @@ import {
   useMemo,
   useRef,
   useState,
+  useSyncExternalStore,
   type MutableRefObject,
   type KeyboardEvent as ReactKeyboardEvent,
   type PointerEvent as ReactPointerEvent,
 } from "react";
+import { createPortal } from "react-dom";
 import { ArmedBar, Button, ContextMenu, Dialog, ESC, RibbonButton, RibbonGroup, useEscape, type ContextMenuState } from "@bettercad/ui";
 import {
   frameOf,
@@ -139,6 +141,28 @@ function barHeight(px: number | null) {
   for (const f of barWatchers) f();
 }
 
+/**
+ * Where the strip of sheets sits when the ribbon has the drawing's tools: in the bar's row, to the right of the drawing's
+ * name and Fit sheet, so the sheet is fitted above one row instead of two and the strip floats over the stage.
+ */
+let sheetSlot: HTMLElement | null = null;
+const slotWatchers = new Set<() => void>();
+function setSheetSlot(el: HTMLElement | null) {
+  if (el === sheetSlot) return;
+  sheetSlot = el;
+  for (const f of slotWatchers) f();
+}
+function useSheetSlot() {
+  return useSyncExternalStore(
+    (f) => {
+      slotWatchers.add(f);
+      return () => void slotWatchers.delete(f);
+    },
+    () => sheetSlot,
+    () => null,
+  );
+}
+
 /** A view's lines at a scale, worked out once per picture. */
 const arts = new WeakMap<ModelView, Map<number, ViewArt>>();
 function artOf(view: ModelView, scale: number): ViewArt {
@@ -228,20 +252,22 @@ export function DrawingPaper(props: DrawingPaperProps) {
   const { drawing, readOnly, onDrawing, onSheetId, say } = props;
   const sheet = sheetOf(drawing, props.sheetId);
   const strip = drawing.sheets.length > 1 || (!!onDrawing && !readOnly);
+  const slot = useSheetSlot();
+  const sheets = strip && (
+    <SheetStrip
+      drawing={drawing}
+      open={sheet.id}
+      onOpen={(id) => onSheetId?.(id)}
+      onChange={readOnly ? undefined : onDrawing}
+      newId={(kind) => newId(kind)}
+      say={say}
+    />
+  );
   return (
     <>
       {/* A sheet's own state (what is selected, the armed tool's picks, where it is scrolled to) starts again with each sheet. */}
-      <Paper key={sheet.id} {...props} sheetId={sheet.id} strip={strip} />
-      {strip && (
-        <SheetStrip
-          drawing={drawing}
-          open={sheet.id}
-          onOpen={(id) => onSheetId?.(id)}
-          onChange={readOnly ? undefined : onDrawing}
-          newId={(kind) => newId(kind)}
-          say={say}
-        />
-      )}
+      <Paper key={sheet.id} {...props} sheetId={sheet.id} strip={strip && !slot} />
+      {sheets && (slot ? createPortal(sheets, slot) : sheets)}
     </>
   );
 }
@@ -325,6 +351,12 @@ function Paper({
     barWatchers.add(refit);
     return () => void barWatchers.delete(refit);
   }, [fit]);
+  // The strip moving into the bar's row, or out of it, changes the room the sheet has.
+  const firstStrip = useRef(true);
+  useLayoutEffect(() => {
+    if (firstStrip.current) return void (firstStrip.current = false);
+    if (!loose.current) fit();
+  }, [strip, fit]);
 
   const zoomAt = useCallback((px: number, py: number, by: number) => {
     loose.current = true;
@@ -1697,11 +1729,15 @@ export function DrawingBar({
     };
   }, []);
   if (ribbon) {
+    // The tools are on the ribbon, so the bar is short: the sheets sit to its right, in the same row (sheetSlot).
     return (
-      <ArmedBar title={name} icon="drawing">
-        <span ref={row} hidden />
-        <Button icon="frame" label="Fit sheet" title="Fit the sheet in the view" shortcut="F" onClick={onFit} />
-      </ArmedBar>
+      <div className="bc-drawing-row">
+        <ArmedBar title={name} icon="drawing">
+          <span ref={row} hidden />
+          <Button icon="frame" label="Fit sheet" title="Fit the sheet in the view" shortcut="F" onClick={onFit} />
+        </ArmedBar>
+        <div ref={setSheetSlot} className="bc-drawing-row-sheets" />
+      </div>
     );
   }
   return (

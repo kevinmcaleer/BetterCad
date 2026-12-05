@@ -48,6 +48,8 @@ export interface FakeServer {
   blobs: Map<string, Buffer>;
   /** While true every request fails as if the network were gone. */
   down: boolean;
+  /** Every request as "METHOD path", oldest first, to check what a page wrote. */
+  log: string[];
   /** Signs a new account in on this context. */
   signIn(context: BrowserContext, name?: string): Promise<void>;
 }
@@ -109,7 +111,7 @@ export async function fakeApi(context: BrowserContext): Promise<FakeServer> {
     m.modified = now();
   };
 
-  const server = { down: false } as FakeServer;
+  const server = { down: false, log: [] } as unknown as FakeServer;
   await context.route("**/api/**", async (route) => {
     if (server.down) return route.abort("internetdisconnected");
     const req = route.request();
@@ -123,6 +125,7 @@ export async function fakeApi(context: BrowserContext): Promise<FakeServer> {
     const session = cookie ? sessions.get(cookie) : undefined;
     const user = session ? users.find((u) => u.id === session.user) : undefined;
     const body = () => (req.postData() ? JSON.parse(req.postData()!) : {});
+    server.log.push(`${method} ${path}`);
 
     if (path === "auth/session" && method === "GET") {
       const next = url.searchParams.get("next") ?? "#/library";
@@ -142,6 +145,25 @@ export async function fakeApi(context: BrowserContext): Promise<FakeServer> {
       return fail(route, 403, "This page is out of date. Reload it and try again.");
     }
 
+    // The admin console's read-only look (server/bettercad/admin.py): Kev is the admin, as ADMIN_USERS defaults.
+    if (path.startsWith("admin/models/") && method === "GET") {
+      if (user.username !== "Kev") return fail(route, 403, "Only BetterCad's admins can see this page.");
+      const [, , id, what, hash] = path.split("/");
+      const m = models.get(id!);
+      if (!m) return fail(route, 404, "That model isn't here any more.");
+      if (what === "blobs") return route.fulfill({ status: 200, body: blobs.get(`${m.user}/${hash}`) ?? Buffer.from("") });
+      const v = m.versions.at(-1)!;
+      const owner = users.find((u) => u.id === m.user)!;
+      return json(route, 200, {
+        id: m.id,
+        name: m.name,
+        owner: owner.username,
+        version: v.number,
+        modified: m.modified,
+        deleted_at: m.deleted_at,
+        bcad: v.bcad,
+      });
+    }
     if (path === "account") {
       if (method === "GET") return json(route, 200, me(user, session.csrf));
       if (method === "PATCH") {

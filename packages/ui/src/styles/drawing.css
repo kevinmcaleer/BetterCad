@@ -434,6 +434,36 @@ circle.bc-size-point.bc-size-picked {
   background: var(--bc-color-bar);
   box-shadow: var(--bc-shadow-float);
 }
+/*
+ * With the ribbon, the drawing's bar is only its name and Fit sheet, so the strip sits to its right in the same row:
+ * the sheet is fitted above the bar alone, and the taller strip floats over the stage.
+ */
+.bc-app .bc-stage-bars > .bc-drawing-row {
+  display: flex;
+  align-items: flex-end;
+  gap: var(--bc-space-2);
+  margin-top: auto;
+  pointer-events: none;
+}
+.bc-drawing-row > * {
+  pointer-events: auto;
+}
+.bc-drawing-row > .bc-armed {
+  flex: none;
+}
+.bc-drawing-row-sheets {
+  display: flex;
+  min-width: 0;
+}
+.bc-drawing-row-sheets:empty {
+  display: none;
+}
+.bc-drawing-row-sheets > .bc-sheet-strip {
+  position: static;
+  transform: none;
+  max-width: 100%;
+  min-width: 0;
+}
 .bc-sheet-tabs {
   display: flex;
   gap: var(--bc-space-1);

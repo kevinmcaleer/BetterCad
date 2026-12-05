@@ -729,7 +729,7 @@ export function BrowserPanel(p: BrowserPanelProps) {
                 ...(model.readOnly
                   ? []
                   : [
-                      { id: "set-home", label: "Set this view as home", icon: "home" as const, onSelect: () => p.onView?.("setHome") },
+                      { id: "set-home", label: "Set as home view", icon: "home" as const, onSelect: () => p.onView?.("setHome") },
                       { id: "reset-home", label: "Reset home", disabled: !model.homeSet, onSelect: () => p.onView?.("resetHome") },
                     ]),
               ]

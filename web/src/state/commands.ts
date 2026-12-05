@@ -43,9 +43,12 @@ const dev = typeof import.meta !== "undefined" && !!import.meta.env?.DEV;
 
 /** Normalises a key event to "shift+mod+z" form. Shift is left out for printed symbols such as "?". */
 export function comboOf(e: Pick<KeyboardEvent, "key" | "ctrlKey" | "metaKey" | "shiftKey" | "altKey">): string {
-  const key = e.key.toLowerCase();
+  // Chrome sends a keydown with no key when you pick a field's autofill suggestion: no key, no combo.
+  const name: string = e.key ?? "";
+  if (!name) return "";
+  const key = name.toLowerCase();
   const parts: string[] = [];
-  const symbol = e.key.length === 1 && !/[a-z0-9]/i.test(e.key);
+  const symbol = name.length === 1 && !/[a-z0-9]/i.test(name);
   if (e.altKey) parts.push("alt");
   if (e.shiftKey && !symbol) parts.push("shift");
   if (e.ctrlKey || e.metaKey) parts.push("mod");
@@ -145,6 +148,7 @@ export function createRegistry(getContext: () => CommandContext) {
   /** Finds the command for a key event. Plain keys never fire while typing; modifier combos do, except a field's own. */
   function match(e: KeyboardEvent): Command | undefined {
     const combo = comboOf(e);
+    if (!combo) return undefined;
     if (isTyping(e.target) && (!combo.includes("mod") || FIELD_KEYS.has(combo))) return undefined;
     const ctx = getContext();
     return [...commands.values()].find((c) => c.keys?.includes(combo) && enabled(c, ctx));

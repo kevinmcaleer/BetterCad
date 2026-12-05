@@ -320,7 +320,7 @@ function Column({ theme }: { theme: ThemeId }) {
               { id: "persp", label: "Perspective", checked: true, onSelect: () => {} },
               { id: "ortho", label: "Orthographic", checked: false, onSelect: () => {} },
               { kind: "separator", id: "s2" },
-              { id: "set-home", label: "Set this view as home", onSelect: () => {} },
+              { id: "set-home", label: "Set as home view", onSelect: () => {} },
               { id: "reset-home", label: "Reset home", disabled: true, onSelect: () => {} },
             ]}
           />

@@ -4,6 +4,10 @@
 with their sign-in history, projects and models, newest first. Only the accounts named in ADMIN_EMAILS (or, until
 that is set, STATS_EMAILS) or ADMIN_USERS can read it. It shows names, dates and sizes, never the models themselves;
 a model's picture and a project's cover are the exceptions.
+
+`GET /api/admin/models/{id}` opens one model read-only for an admin, with `/blobs/{hash}` for the files it imports.
+These calls only read: no version, picture, render, stamp or date of the owner's changes. The admin's own sign-in is
+the only thing recorded, as on every call.
 """
 
 from fastapi import APIRouter, HTTPException, Request, Response
@@ -11,7 +15,7 @@ from fastapi import APIRouter, HTTPException, Request, Response
 from . import chunks
 from .auth import CurrentUser, User, conn
 from .auth import is_admin as is_admin
-from .models import image
+from .models import HASH, image
 from .settings import Settings
 
 NOT_ADMIN = "Only BetterCad's admins can see this page."
@@ -147,5 +151,45 @@ def router(settings: Settings) -> APIRouter:
         need_admin(request, user)
         row = conn(request).execute("SELECT cover FROM projects WHERE id = ?", (project_id,)).fetchone()
         return image(row["cover"] if row else None, "private, max-age=86400")
+
+    @r.get("/models/{model_id}")
+    def look(model_id: str, request: Request, user: CurrentUser, response: Response) -> dict:
+        """One person's model, newest version, read-only. Binned models open too, so an admin can see what went."""
+        need_admin(request, user)
+        db = conn(request)
+        m = db.execute(
+            "SELECT m.id, m.user_id, m.name, m.version, m.modified, m.deleted_at, a.name AS owner"
+            " FROM models m JOIN accounts a ON a.id = m.user_id WHERE m.id = ?",
+            (model_id,),
+        ).fetchone()
+        v = m and db.execute("SELECT * FROM versions WHERE model_id = ? AND number = ?", (m["id"], m["version"])).fetchone()
+        if not m or not v:
+            raise HTTPException(404, "That model isn't here any more.")
+        response.headers["Cache-Control"] = "private, no-store"
+        return {
+            "id": m["id"],
+            "name": m["name"],
+            "owner": m["owner"],
+            "version": m["version"],
+            "modified": m["modified"],
+            "deleted_at": m["deleted_at"],
+            "bcad": chunks.load(db, m["user_id"], v),
+        }
+
+    @r.get("/models/{model_id}/blobs/{h}")
+    def look_blob(model_id: str, h: str, request: Request, user: CurrentUser) -> Response:
+        """A file the model imports, from its owner's store, so the admin's editor can rebuild it."""
+        need_admin(request, user)
+        db = conn(request)
+        m = db.execute("SELECT user_id FROM models WHERE id = ?", (model_id,)).fetchone()
+        row = (
+            m
+            and HASH.match(h)
+            and db.execute("SELECT mime FROM blobs WHERE hash = ? AND user_id = ?", (h, m["user_id"])).fetchone()
+        )
+        path = request.app.state.blobs.path(m["user_id"], h) if row else None
+        if not path or not path.is_file():
+            raise HTTPException(404, "That file isn't here.")
+        return Response(path.read_bytes(), media_type=row["mime"], headers={"Cache-Control": "private, no-store"})
 
     return r
