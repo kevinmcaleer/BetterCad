@@ -24,6 +24,8 @@ export interface TourDeps {
   armTool: (id: ToolId) => void;
   openExport: () => void;
   openSample: (id: string) => void;
+  /** Starts on a first visit by itself. False when the welcome card offers it instead. Default true. */
+  autoStart?: boolean;
 }
 
 export interface TourApi {
@@ -62,7 +64,7 @@ export function useTour(d: TourDeps): TourApi {
   useEffect(() => {
     if (asked.current || !d.enabled) return;
     asked.current = true;
-    if (!tourDone() && d.doc.features.length === 0) go(0);
+    if (d.autoStart !== false && !tourDone() && d.doc.features.length === 0) go(0);
   }, [d.enabled, d.doc.features.length, go]);
   useEffect(() => {
     if (!d.enabled && step !== null) setStep(null);
