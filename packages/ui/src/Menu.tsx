@@ -72,7 +72,7 @@ export function Menu({ open, onClose, entries, label, title, style, className, a
     else if (e.key === "Home") next = 0;
     else if (e.key === "End") next = items.length - 1;
     else if (e.key === "Tab") onClose();
-    else if (e.key.length === 1 && /\S/.test(e.key) && !e.ctrlKey && !e.metaKey && !e.altKey) {
+    else if (e.key?.length === 1 && /\S/.test(e.key) && !e.ctrlKey && !e.metaKey && !e.altKey) {
       // Typeahead: jump to the next item starting with the letter.
       const k = e.key.toLowerCase();
       const order = [...items.slice(i + 1), ...items.slice(0, i + 1)];

@@ -197,12 +197,12 @@ export default function FootprintEditor({ footprint: fp, maskRule = 0.05, onChan
   const onKey = (e: React.KeyboardEvent) => {
     if ((e.target as HTMLElement).closest("input, select, textarea")) return;
     const mod = e.ctrlKey || e.metaKey;
-    if (mod && e.key.toLowerCase() === "z") {
+    if (mod && e.key?.toLowerCase() === "z") {
       e.preventDefault();
       e.stopPropagation();
       if (e.shiftKey) redo();
       else undo();
-    } else if (mod && e.key.toLowerCase() === "y") {
+    } else if (mod && e.key?.toLowerCase() === "y") {
       e.preventDefault();
       redo();
     } else if (e.key === "Delete" || e.key === "Backspace") {
