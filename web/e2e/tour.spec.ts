@@ -33,6 +33,14 @@ async function pickShape(page: Page, x: number, y: number, taken: Locator) {
   }).toPass({ timeout: 15_000 });
 }
 
+/** The welcome card offers the tour on a first visit: "Make your first part". */
+async function startFromWelcome(page: Page) {
+  await page
+    .getByRole("dialog", { name: "Welcome to BetterCad" })
+    .getByRole("button", { name: /Make your first part/ })
+    .click();
+}
+
 const card = (page: Page) => page.getByRole("dialog", { name: /./ }).filter({ has: page.locator(".bc-tour-title") });
 
 test("the tour runs once, from looking around to an exported STL", { tag: "@journey" }, async ({ page }) => {
@@ -46,6 +54,7 @@ test("the tour runs once, from looking around to an exported STL", { tag: "@jour
     });
   });
   await page.goto("/");
+  await startFromWelcome(page);
   const tour = card(page);
   await expect(tour).toHaveAccessibleName("Look around");
   await expect(tour.getByText("1 of 5")).toBeVisible();
@@ -118,6 +127,7 @@ test("the tour runs once, from looking around to an exported STL", { tag: "@jour
 
 test("Esc skips the tour, Help > Take the tour runs it again, and Back goes back", async ({ page }) => {
   await page.goto("/");
+  await startFromWelcome(page);
   const tour = card(page);
   await expect(tour).toHaveAccessibleName("Look around");
   await page.keyboard.press("Escape");

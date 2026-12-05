@@ -925,6 +925,8 @@ export function useFiles(d: FilesDeps) {
     confirmThen,
     open,
     openRecent,
+    /** Files opened from disk lately, newest first (the welcome card's Pick up where you left off). */
+    recent,
     newModel,
     openSample,
     dirty,

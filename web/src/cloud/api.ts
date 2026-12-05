@@ -29,6 +29,18 @@ interface Session extends AuthLinks {
   csrf_token: string;
 }
 
+/** A model its maker suggested for the community and an admin approved: shown on the welcome card. */
+export interface CommunityProject {
+  id: string;
+  name: string;
+  /** The maker's name. */
+  maker: string;
+  /** The model's share link token ("#/view/<token>"). */
+  token: string;
+  /** A path under the API, or null when the model has no picture. */
+  thumbnail: string | null;
+}
+
 export interface ModelSummary {
   id: string;
   name: string;
@@ -363,6 +375,8 @@ export function createApi(base = "api/", f: Fetch = (i, o) => fetch(i, o)) {
     /** Opens someone's model read-only for an admin. The server writes nothing for it. */
     adminModel: (id: string) => call<AdminLook>("GET", `admin/models/${encodeURIComponent(id)}`),
     adminUsers: () => call<{ users: AdminUser[]; totals: { users: number; models: number; size: number } }>("GET", "admin/users"),
+    /** The community projects on the welcome card, newest first. */
+    community: () => call<{ projects: CommunityProject[] }>("GET", "community"),
     /** An API path (thumbnails) as a URL the page can load. */
     url: (path: string) => base + path.replace(/^\/?api\//, ""),
   };
