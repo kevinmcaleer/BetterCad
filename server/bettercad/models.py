@@ -21,7 +21,7 @@ from typing import Annotated
 from fastapi import APIRouter, Header, HTTPException, Query, Request, Response
 from pydantic import BaseModel, Field
 
-from . import chunks, where
+from . import chunks, facts, where
 from .auth import CurrentUser, User, Writer, conn
 
 HASH = re.compile(r"^[A-Za-z0-9_-]{8,128}$")
@@ -190,8 +190,9 @@ def router(settings) -> APIRouter:
         manifest = chunks.store(db, user_id, cur.lastrowid, bcad, thumb)
         db.execute("UPDATE versions SET bcad_json = ? WHERE id = ?", (manifest, cur.lastrowid))
         db.execute(
-            "UPDATE models SET version = ?, thumbnail = ?, modified = strftime('%Y-%m-%d %H:%M:%f', 'now') WHERE id = ?",
-            (number, thumb, model_id),
+            "UPDATE models SET version = ?, thumbnail = ?, facts = ?,"
+            " modified = strftime('%Y-%m-%d %H:%M:%f', 'now') WHERE id = ?",
+            (number, thumb, facts.facts_text(bcad), model_id),
         )
         return thumb
 
@@ -485,6 +486,39 @@ def router(settings) -> APIRouter:
         with db:
             db.execute("DELETE FROM renders WHERE model_id = ? AND shot_id = ?", (model_id, shot(shot_id)))
         return {"ok": True}
+
+    # --- Peek (a card's preview in My models) -----------------------------------------------------------------
+
+    @r.get("/models/{model_id}/peek")
+    def peek(model_id: str, request: Request, user: CurrentUser) -> dict:
+        """What a card's peek shows: the model's facts, its render film strip in strip order, its versions and
+        whether it has a share link. Facts saved before they were kept are read from the latest version once."""
+        db = conn(request)
+        m = own(db, user, model_id)
+        known = facts.read(m["facts"])
+        if known is None:
+            latest = text(db, m, version_row(db, model_id, m["version"])) if m["version"] else "{}"
+            stored = facts.facts_text(latest)
+            with db:
+                db.execute("UPDATE models SET facts = ? WHERE id = ?", (stored, model_id))
+            known = json.loads(stored)
+        rows = {x["shot_id"]: x for x in db.execute("SELECT shot_id, key FROM renders WHERE model_id = ?", (model_id,))}
+        base = f"/api/models/{model_id}/renders"
+        strip = [
+            {"shot": s["id"], "name": s["name"], "url": f"{base}/{s['id']}?k={rows[s['id']]['key']}"}
+            for s in known.get("renders", [])
+            if s["id"] in rows
+        ]
+        share = db.execute("SELECT token FROM shares WHERE model_id = ?", (model_id,)).fetchone()
+        count = db.execute("SELECT COUNT(*) FROM versions WHERE model_id = ?", (model_id,)).fetchone()[0]
+        return {
+            **summary(m),
+            "facts": known,
+            "renders": strip,
+            "versions": count,
+            "size": db.execute(f"SELECT {chunks.MODEL_BYTES} FROM models m WHERE m.id = ?", (model_id,)).fetchone()[0],
+            "shared": share["token"] if share else None,
+        }
 
     # --- Versions ---------------------------------------------------------------------------------------------
 

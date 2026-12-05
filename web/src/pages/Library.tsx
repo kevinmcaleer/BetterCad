@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState, type DragEvent, type MouseEvent } from "react";
+import { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState, type DragEvent, type MouseEvent } from "react";
 import {
   Banner,
   Button,
@@ -29,6 +29,7 @@ import { Readme } from "./Readme";
 import { UploadCard } from "./UploadCard";
 import type { UploadRow } from "./upload";
 import { placesApi } from "./placesApi";
+import type { Anchor } from "./ModelPeek";
 import { ROOT_NAME, crumbs, foldersIn, hashOf, keyOf, placeName, placeOf, targets, within, type Here, type Tree } from "./places";
 
 /**
@@ -44,6 +45,16 @@ import { ROOT_NAME, crumbs, foldersIn, hashOf, keyOf, placeName, placeOf, target
  */
 
 const MB = 1024 * 1024;
+
+// The card peek and Share load only when someone peeks or shares.
+const ModelPeek = lazy(() => import("./ModelPeek").then((m) => ({ default: m.ModelPeek })));
+const ShareDialog = lazy(() => import("../cloud/ShareDialog").then((m) => ({ default: m.ShareDialog })));
+
+/** How long the pointer rests on a card before it grows into a peek: long enough that sweeping across the grid
+ *  doesn't peek at every card on the way (as the Snakie parts catalogue). */
+export const PEEK_DELAY_MS = 900;
+/** A phone-width window gets the bottom-sheet peek even with a mouse. */
+const narrowScreen = () => window.innerWidth < 640;
 export const formatMB = (n: number) => `${n < 10 * MB ? (n / MB).toFixed(1).replace(/\.0$/, "") : Math.round(n / MB)} MB`;
 
 /** What is being dragged, and what it can be dropped on. */
@@ -580,6 +591,56 @@ export function Library({ bin = false, folder, project }: { bin?: boolean; folde
   }, [bin, folder, project, q]);
   useEscape(picked.length > 0, () => setPicked([]), ESC.selection);
 
+  // The peek: rest the pointer on a card, or pick Preview from its menu, and it grows into a preview. `anchor` is
+  // the card's box in the window; null is the bottom sheet (touch, narrow windows).
+  const [peek, setPeek] = useState<{ model: ModelSummary; anchor: Anchor | null } | null>(null);
+  const [sharing, setSharing] = useState<ModelSummary | null>(null);
+  const hoverTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const leaveTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const clearTimers = useCallback(() => {
+    if (hoverTimer.current) clearTimeout(hoverTimer.current);
+    if (leaveTimer.current) clearTimeout(leaveTimer.current);
+    hoverTimer.current = leaveTimer.current = null;
+  }, []);
+  useEffect(() => clearTimers, [clearTimers]);
+  const openPeek = useCallback(
+    (model: ModelSummary, card: HTMLElement | null, sheet = false) => {
+      clearTimers();
+      const r = card?.getBoundingClientRect();
+      setPeek({ model, anchor: sheet || !r || narrowScreen() ? null : { left: r.left, top: r.top, width: r.width, height: r.height } });
+    },
+    [clearTimers],
+  );
+  const closePeek = useCallback(() => {
+    clearTimers();
+    setPeek(null);
+  }, [clearTimers]);
+  /** Moving off a card or the peek closes it after a beat, so the pointer can cross the gap between them. */
+  const leaveSoon = useCallback(() => {
+    if (hoverTimer.current) clearTimeout(hoverTimer.current);
+    hoverTimer.current = null;
+    if (leaveTimer.current) clearTimeout(leaveTimer.current);
+    leaveTimer.current = setTimeout(() => setPeek((p) => (p && p.anchor ? null : p)), 260);
+  }, []);
+  const stay = useCallback(() => {
+    if (leaveTimer.current) clearTimeout(leaveTimer.current);
+    leaveTimer.current = null;
+  }, []);
+  useEscape(!!peek, closePeek, ESC.overlay);
+  // A floating peek is pinned to where its card was: scrolling moves the card away, so the peek goes too.
+  useEffect(() => {
+    if (!peek?.anchor) return;
+    const gone = () => closePeek();
+    window.addEventListener("scroll", gone, true);
+    window.addEventListener("resize", gone);
+    return () => {
+      window.removeEventListener("scroll", gone, true);
+      window.removeEventListener("resize", gone);
+    };
+  }, [peek, closePeek]);
+  // A new place, search or the bin closes it.
+  useEffect(() => closePeek(), [bin, folder, project, q, closePeek]);
+
   // Back online: fetch again without waiting to be asked.
   useEffect(() => {
     if (problem?.kind !== "offline") return;
@@ -766,6 +827,8 @@ export function Library({ bin = false, folder, project }: { bin?: boolean; folde
         ]
       : [
           { id: "open", label: "Open", icon: "folder", onSelect: () => go(`#/edit/${m.id}`) },
+          { id: "preview", label: "Preview", icon: "eye", onSelect: () => openPeek(m, document.querySelector(`[data-model="${CSS.escape(m.id)}"]`), true) },
+          { id: "share", label: "Share…", icon: "share", onSelect: () => setSharing(m) },
           { id: "rename", label: "Rename", icon: "pencil", onSelect: () => setRenaming(m.id) },
           { id: "move", label: "Move to…", icon: "move", onSelect: () => setMoving({ item: { kind: "model", id: m.id, name: m.name }, from: m }) },
           { id: "duplicate", label: "Duplicate", icon: "copy", onSelect: () => void act(() => api.duplicate(m.id), `Made ${m.name} copy`) },
@@ -1080,13 +1143,26 @@ export function Library({ bin = false, folder, project }: { bin?: boolean; folde
                   return (
                     <li
                       key={m.id}
-                      className={cx("bc-card", on && "bc-picked")}
+                      data-model={m.id}
+                      className={cx("bc-card", on && "bc-picked", peek?.model.id === m.id && "bc-peeking")}
                       {...(bin ? {} : dragProps(dragged))}
                       {...press}
                       onPointerDown={(e) => {
                         pressed.current = false;
                         press.onPointerDown(e);
+                        // Pressing (to open, pick or drag) cancels a peek that's about to grow.
+                        if (hoverTimer.current) clearTimeout(hoverTimer.current);
+                        hoverTimer.current = null;
                       }}
+                      onPointerEnter={(e) => {
+                        // A mouse resting on a card peeks; touch has Preview in the menu instead.
+                        if (e.pointerType !== "mouse" || bin || picked.length || renaming === m.id || e.buttons) return;
+                        if (peek?.model.id === m.id) return stay();
+                        const card = e.currentTarget;
+                        if (hoverTimer.current) clearTimeout(hoverTimer.current);
+                        hoverTimer.current = setTimeout(() => openPeek(m, card), peek ? PEEK_DELAY_MS / 3 : PEEK_DELAY_MS);
+                      }}
+                      onPointerLeave={(e) => e.pointerType === "mouse" && leaveSoon()}
                       onContextMenu={menuAt((at) => modelMenu(m, at))}
                     >
                       <input
@@ -1290,6 +1366,30 @@ export function Library({ bin = false, folder, project }: { bin?: boolean; folde
         </Dialog>
       )}
       {uploads && <UploadCard rows={uploads} onClose={() => setUploads(null)} />}
+      {peek && (
+        <Suspense fallback={null}>
+          <ModelPeek
+            key={peek.model.id}
+            api={api}
+            model={peek.model}
+            anchor={peek.anchor}
+            onOpen={() => go(`#/edit/${peek.model.id}`)}
+            onShare={() => {
+              const m = peek.model;
+              closePeek();
+              setSharing(m);
+            }}
+            onClose={closePeek}
+            onPointerEnter={stay}
+            onPointerLeave={(e) => e.pointerType === "mouse" && leaveSoon()}
+          />
+        </Suspense>
+      )}
+      {sharing && (
+        <Suspense fallback={null}>
+          <ShareDialog api={api} modelId={sharing.id} name={sharing.name} onClose={() => setSharing(null)} say={(text) => setStatus(text)} />
+        </Suspense>
+      )}
       <footer className="bc-page-note bc-lib-foot">
         <a href="#/privacy">Privacy</a> · <a href="#/terms">Terms</a>
       </footer>

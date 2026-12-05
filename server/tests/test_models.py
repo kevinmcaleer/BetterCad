@@ -276,3 +276,35 @@ def test_renders_are_kept_beside_the_model(user, make_client):
     assert user.delete(f"{url}/shot-1").json() == {"ok": True}
     assert user.get(f"{url}/shot-1").status_code == 404
     assert user.get(url).json() == {"renders": []}
+
+
+def test_peek_shows_facts_renders_versions_and_the_share_link(user, make_client):
+    data = json.loads(bcad("Rover"))
+    data["document"]["features"] = [{"id": "c1", "type": "link", "name": "Chassis", "parts": []}, {"id": "j1", "type": "joint"}]
+    data["document"]["renders"] = [{"id": "b", "name": "Side"}, {"id": "a", "name": "Front"}, {"id": "c", "name": "Not yet"}]
+    m = user.post("/api/models", json={"name": "Rover", "bcad": json.dumps(data)}).json()
+    url = f"/api/models/{m['id']}"
+    jpeg = "data:image/jpeg;base64,/9j/4AAQ"
+    user.put(f"{url}/renders/a", json={"image": jpeg, "key": "k1"})
+    user.put(f"{url}/renders/b", json={"image": jpeg, "key": "k2"})
+    user.put(url, json={"bcad": json.dumps(data)})
+    p = user.get(f"{url}/peek").json()
+    assert p["name"] == "Rover" and p["versions"] == 2 and p["size"] > 0 and p["shared"] is None
+    assert p["facts"]["components"] == [{"id": "c1", "name": "Chassis"}] and p["facts"]["joints"] == 1
+    # In strip order, and only shots that have a picture.
+    assert [(r["shot"], r["name"]) for r in p["renders"]] == [("b", "Side"), ("a", "Front")]
+    assert user.get(p["renders"][0]["url"]).headers["content-type"] == "image/jpeg"
+    token = user.post(f"{url}/share").json()["token"]
+    assert user.get(f"{url}/peek").json()["shared"] == token
+    assert user.get("/api/models/nope/peek").status_code == 404
+    with make_client() as other:
+        assert other.get(f"{url}/peek").status_code == 401
+
+
+def test_peek_reads_facts_of_a_model_saved_before_they_were_kept(user):
+    m = create(user)
+    db = user.app.state.db
+    with db:
+        db.execute("UPDATE models SET facts = NULL WHERE id = ?", (m["id"],))
+    assert user.get(f"/api/models/{m['id']}/peek").json()["facts"]["steps"] == 0
+    assert db.execute("SELECT facts FROM models WHERE id = ?", (m["id"],)).fetchone()[0]
