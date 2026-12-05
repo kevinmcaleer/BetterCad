@@ -55,11 +55,10 @@ export interface ModelPeekProps {
   onPointerLeave?: (e: ReactPointerEvent) => void;
 }
 
-/** The narrowest a floating peek is; it grows a little wider than its card, up to PEEK_MAX. */
-export const PEEK_WIDTH = 360;
-const PEEK_MAX = 480;
-/** Components listed before "and N more". */
-export const PEEK_COMPONENTS = 8;
+/** A floating peek spans the window, this far in from each side, with the picture beside the details. */
+export const PEEK_MARGIN = 24;
+/** Components listed before "and N more": the sheet has room for fewer than the wide peek's columns. */
+export const PEEK_COMPONENTS = { sheet: 8, wide: 24 };
 
 /** "3 components", "1 joint". */
 const many = (n: number, one: string, more = `${one}s`) => `${n} ${n === 1 ? one : more}`;
@@ -117,23 +116,20 @@ export function ModelPeek(p: ModelPeekProps) {
     };
   }, [api, model.id]);
 
-  // Centred over the card, then kept inside the window once its real height is known.
-  const [pos, setPos] = useState<{ left: number; top: number } | null>(null);
-  const width = anchor ? Math.min(Math.max(PEEK_WIDTH, Math.round(anchor.width * 1.12)), PEEK_MAX, window.innerWidth - 24) : 0;
+  // As wide as the window, level with the card, then kept inside the window once its real height is known.
+  const [top, setTop] = useState<number | null>(null);
   useLayoutEffect(() => {
     if (!anchor) return;
     const h = ref.current?.offsetHeight ?? 480;
-    const w = window.innerWidth;
-    const left = Math.min(Math.max(anchor.left + anchor.width / 2 - width / 2, 12), Math.max(12, w - width - 12));
-    const top = Math.min(Math.max(anchor.top - 16, 12), Math.max(12, window.innerHeight - h - 12));
-    setPos({ left, top });
-  }, [anchor, data, width]);
+    setTop(Math.min(Math.max(anchor.top - 16, PEEK_MARGIN / 2), Math.max(PEEK_MARGIN / 2, window.innerHeight - h - PEEK_MARGIN / 2)));
+  }, [anchor, data]);
+  const shownRows = sheet ? PEEK_COMPONENTS.sheet : PEEK_COMPONENTS.wide;
 
   const thumb = model.thumbnail ? api.url(model.thumbnail) : null;
   const render = data?.renders.find((r) => r.shot === shown);
   const picture = render ? api.url(render.url) : thumb;
   const rows = data ? componentRows(data.facts.components) : [];
-  const more = data ? data.facts.component_count - Math.min(rows.length, PEEK_COMPONENTS) : 0;
+  const more = data ? data.facts.component_count - Math.min(rows.length, shownRows) : 0;
   const chips = data ? factChips(data.facts) : [];
 
   return (
@@ -141,44 +137,47 @@ export function ModelPeek(p: ModelPeekProps) {
       {sheet && <div className="bc-peek-scrim" onClick={p.onClose} aria-hidden />}
       <div
         ref={ref}
-        className={cx("bc-peek", sheet && "bc-peek-sheet")}
+        className={cx("bc-peek", sheet ? "bc-peek-sheet" : "bc-peek-wide")}
         role="dialog"
         aria-label={`${model.name} preview`}
-        style={sheet ? undefined : { left: pos?.left ?? -9999, top: pos?.top ?? 0, width }}
+        style={sheet ? undefined : { left: PEEK_MARGIN, right: PEEK_MARGIN, top: top ?? -9999 }}
         onPointerEnter={p.onPointerEnter}
         onPointerLeave={p.onPointerLeave}
       >
-        {sheet && <button type="button" className="bc-peek-grip" onClick={p.onClose} aria-label="Close the preview" />}
-        <div className="bc-peek-stage">
-          {picture ? <img src={picture} alt={render ? `${render.name} render of ${model.name}` : `${model.name}`} /> : <Icon name="cube" size={48} />}
-        </div>
-        {data && data.renders.length > 0 && (
-          <div className="bc-peek-strip" role="group" aria-label="Renders">
-            <button
-              type="button"
-              className={cx("bc-peek-tile", shown === null && "bc-on")}
-              aria-pressed={shown === null}
-              aria-label="The model"
-              title="The model"
-              onClick={() => setShown(null)}
-            >
-              {thumb ? <img src={thumb} alt="" /> : <Icon name="cube" size={16} />}
-            </button>
-            {data.renders.map((r) => (
-              <button
-                key={r.shot}
-                type="button"
-                className={cx("bc-peek-tile", shown === r.shot && "bc-on")}
-                aria-pressed={shown === r.shot}
-                aria-label={r.name}
-                title={r.name}
-                onClick={() => setShown(r.shot)}
-              >
-                <img src={api.url(r.url)} alt="" loading="lazy" />
-              </button>
-            ))}
+        {sheet && <button type="button" className="bc-peek-grip" onClick={p.onClose} aria-hidden tabIndex={-1} />}
+        <Button className="bc-peek-close" icon="close" title="Close (Esc)" aria-label="Close the preview" onClick={p.onClose} />
+        <div className="bc-peek-media">
+          <div className="bc-peek-stage">
+            {picture ? <img src={picture} alt={render ? `${render.name} render of ${model.name}` : `${model.name}`} /> : <Icon name="cube" size={48} />}
           </div>
-        )}
+          {data && data.renders.length > 0 && (
+            <div className="bc-peek-strip" role="group" aria-label="Renders">
+              <button
+                type="button"
+                className={cx("bc-peek-tile", shown === null && "bc-on")}
+                aria-pressed={shown === null}
+                aria-label="The model"
+                title="The model"
+                onClick={() => setShown(null)}
+              >
+                {thumb ? <img src={thumb} alt="" /> : <Icon name="cube" size={16} />}
+              </button>
+              {data.renders.map((r) => (
+                <button
+                  key={r.shot}
+                  type="button"
+                  className={cx("bc-peek-tile", shown === r.shot && "bc-on")}
+                  aria-pressed={shown === r.shot}
+                  aria-label={r.name}
+                  title={r.name}
+                  onClick={() => setShown(r.shot)}
+                >
+                  <img src={api.url(r.url)} alt="" loading="lazy" />
+                </button>
+              ))}
+            </div>
+          )}
+        </div>
         <div className="bc-peek-body">
           <h3 className="bc-peek-name">{model.name}</h3>
           <p className="bc-peek-meta">
@@ -216,8 +215,8 @@ export function ModelPeek(p: ModelPeekProps) {
               )}
               <h4 className="bc-peek-h">Components</h4>
               {rows.length ? (
-                <ul className="bc-peek-comps" aria-label="Components">
-                  {rows.slice(0, PEEK_COMPONENTS).map((c) => (
+                <ul className={cx("bc-peek-comps", rows.length > 12 && "bc-peek-comps-cols")} aria-label="Components">
+                  {rows.slice(0, shownRows).map((c) => (
                     <li key={c.id} className="bc-peek-comp" style={{ paddingInlineStart: `calc(${c.depth} * var(--bc-space-5))` }}>
                       <Icon name={c.inserted ? "link" : "component"} size={14} />
                       <span className="bc-peek-comp-name">{c.name}</span>
@@ -235,7 +234,6 @@ export function ModelPeek(p: ModelPeekProps) {
             <Button variant="primary" icon="folder" label="Open" onClick={p.onOpen} />
             <Button variant="secondary" icon="share" label="Share" title="Make a view-only link" onClick={p.onShare} />
           </div>
-          <p className="bc-peek-hint">{sheet ? "Tap outside to close" : "Move away or press Esc to close"}</p>
         </div>
       </div>
     </>
