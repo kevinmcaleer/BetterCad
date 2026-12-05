@@ -83,6 +83,7 @@ describe("tokens.css", () => {
   const sheets = [
     ...readdirSync(join(__dirname, "styles")).map((f) => join(__dirname, "styles", f)),
     join(__dirname, "..", "..", "..", "web", "src", "app.css"),
+    join(__dirname, "..", "..", "..", "web", "src", "welcome", "welcome.css"),
   ];
   for (const file of sheets) {
     it(`${file.split("/").slice(-2).join("/")} uses tokens, never literal colours`, () => {
