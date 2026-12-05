@@ -484,6 +484,7 @@ export function useViewport(d: ViewportDeps) {
         when: () => !!live.current.doc.home,
         keywords: "view cube camera corner",
       },
+      { id: "view.sitOnFloor", label: "Sit on floor", group: "View", run: sitOnFloor, keywords: "drop lift ground bottom z origin" },
       { id: "view.save", label: "Save this view…", group: "View", icon: "camera", run: startSaveView, keywords: "named view camera" },
       {
         id: "view.clearSection",
