@@ -5,12 +5,14 @@
 import { tidy, type CataloguePart, type HolePattern } from "./index";
 import { PARTS } from "./parts";
 
+export { sharedPartUrl } from "./index";
+
 type V2 = [number, number];
 
 export const CATALOGUE: readonly CataloguePart[] = PARTS;
 
 export function cataloguePart(id: string): CataloguePart | undefined {
-  return CATALOGUE.find((p) => p.id === id);
+  return CATALOGUE.find((p) => p.id === id) ?? CATALOGUE.find((p) => p.aliases?.includes(id));
 }
 
 /** Hole patterns (#189): the catalogue parts with two or more screw holes, each centred on its own middle. */

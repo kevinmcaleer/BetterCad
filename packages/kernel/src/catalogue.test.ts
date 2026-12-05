@@ -14,10 +14,40 @@ describe("robot parts catalogue (#186)", () => {
   it("has the first parts, each with a unique id in a known category", () => {
     const ids = CATALOGUE.map((p) => p.id);
     expect(new Set(ids).size).toBe(ids.length);
-    for (const id of ["sg90", "mg90s", "mg996r", "n20", "tt-motor", "pico", "pico-w", "pi-zero-2-w", "pi-4", "pi-5", "hc-sr04", "608", "623", "18650"])
+    for (const id of [
+      "sg90",
+      "mg90s",
+      "mg996r",
+      "n20-motor",
+      "tt-motor",
+      "pico",
+      "pico-w",
+      "raspberry-pi-zero-2w",
+      "pi-4",
+      "pi-5",
+      "hc-sr04",
+      "608",
+      "623",
+      "battery-18650",
+    ])
       expect(cataloguePart(id), id).toBeDefined();
     const cats = new Set(CATALOGUE_CATEGORIES.map((c) => c.id));
     for (const p of CATALOGUE) expect(cats.has(p.category), p.id).toBe(true);
+  });
+
+  it("finds parts by the ids they had before they joined the shared catalogue (Snakie #1445)", () => {
+    expect(cataloguePart("n20")?.id).toBe("n20-motor");
+    expect(cataloguePart("pi-zero-2-w")?.id).toBe("raspberry-pi-zero-2w");
+    expect(cataloguePart("18650")?.id).toBe("battery-18650");
+    const ids = new Set(CATALOGUE.map((p) => p.id));
+    for (const p of CATALOGUE) for (const a of p.aliases ?? []) expect(ids.has(a), a).toBe(false);
+  });
+
+  it("marks the parts the shared catalogue (snakie-parts) has under the same id", () => {
+    const shared = CATALOGUE.filter((p) => p.shared)
+      .map((p) => p.id)
+      .sort();
+    expect(shared).toEqual(["battery-18650", "hc-sr04", "n20-motor", "pico", "pico-w", "raspberry-pi-zero-2w", "sg90", "tt-motor"]);
   });
 
   it.each(CATALOGUE.map((p) => [p.id, p] as const))("%s validates", (_, p) => {
