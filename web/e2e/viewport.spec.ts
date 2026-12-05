@@ -76,7 +76,7 @@ test("the view cube's house and menu", async ({ page }) => {
   await page.getByRole("application", { name: /3D view/ }).focus();
   await page.keyboard.press("2");
   await cube.getByRole("button", { name: "View cube options" }).click();
-  await page.getByRole("menuitem", { name: "Set this view as home" }).click();
+  await page.getByRole("menuitem", { name: "Set as home view" }).click();
   await page.getByRole("application", { name: /3D view/ }).focus();
   await page.keyboard.press("4");
   await expect(page.getByRole("application", { name: /3D view/ })).toHaveAttribute("data-view", "top");
@@ -86,6 +86,17 @@ test("the view cube's house and menu", async ({ page }) => {
   await page.getByRole("menuitem", { name: "Reset home" }).click();
   await page.keyboard.press("Home");
   await expect(page.getByRole("application", { name: /3D view/ })).not.toHaveAttribute("data-view", "front");
+});
+
+test("sit on floor: the cube menu drops the model onto the floor as a timeline step", async ({ page }) => {
+  await page.goto("/");
+  await addShape(page, "Box");
+  await page.keyboard.press("Escape");
+  // A new box already sits on the floor, so nothing moves and no step is added.
+  await openViewMenu(page);
+  await expect(page.getByRole("menuitem", { name: "Set as home view" })).toBeVisible();
+  await page.getByRole("menuitem", { name: "Sit on floor" }).click();
+  await expect(page.getByText("The model already sits on the floor").first()).toBeVisible();
 });
 
 test("section: click a face, then type how far", async ({ page }) => {

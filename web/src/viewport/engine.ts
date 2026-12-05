@@ -1612,6 +1612,25 @@ export class Engine {
     return { min: b.min.toArray() as V3, max: b.max.toArray() as V3 };
   }
 
+  /** A body's lowest point in world space, from its corners (a turned box's box would sit too low), or null. */
+  bodyLow(bodyId: string): number | null {
+    const o = this.bodies.get(bodyId);
+    const pos = o?.geometry?.getAttribute("position");
+    if (!o || !pos) return null;
+    o.group.updateMatrixWorld(true);
+    const m = o.group.matrixWorld.elements;
+    let low = Infinity;
+    for (let i = 0; i < pos.count; i++) {
+      const x = pos.getX(i),
+        y = pos.getY(i),
+        z = pos.getZ(i);
+      const w = m[3]! * x + m[7]! * y + m[11]! * z + m[15]!;
+      const wz = (m[2]! * x + m[6]! * y + m[10]! * z + m[14]!) / (w || 1);
+      if (wz < low) low = wz;
+    }
+    return low === Infinity ? null : low;
+  }
+
   /** Each body on show with its edge and corner counts, for snapping a sketch to the model. */
   bodyCounts(): { id: string; edges: number; vertices: number }[] {
     return this.order.map((o) => ({ id: o.body.id, edges: o.body.mesh.edgeSegs.length - 1, vertices: (o.body.mesh.vertices?.length ?? 0) / 3 }));
