@@ -620,6 +620,8 @@ def router(settings) -> APIRouter:
         own(db, user, model_id)
         with db:
             db.execute("DELETE FROM shares WHERE model_id = ?", (model_id,))
+            # No link, no community card: taking the link away takes back the suggestion too.
+            db.execute("DELETE FROM community WHERE model_id = ?", (model_id,))
         return {"ok": True}
 
     def shared_model(db: sqlite3.Connection, token: str) -> sqlite3.Row:
