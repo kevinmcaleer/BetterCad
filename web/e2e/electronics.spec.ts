@@ -792,9 +792,11 @@ test.describe("on a wide screen", () => {
     }).toPass({ timeout: 20_000 });
     await expect(props).toBeVisible();
     await expect(page.getByRole("group", { name: "Net 5V" })).toBeVisible();
-    // Back over the model, the panel stays put away as you left it there.
+    // Back over the model, the panel stays put away as you left it there. The 3D view builds the sample's board first,
+    // which on a CI runner's software renderer can hold the page for several seconds.
     await page.getByRole("tab", { name: "Model" }).click();
-    await expect(props).toBeHidden();
+    await expect(page.getByRole("group", { name: "View cube" })).toBeVisible({ timeout: 20_000 });
+    await expect(props).toBeHidden({ timeout: 20_000 });
   });
 
   test("autoroute: the connections left are routed, and one undo takes them out", async ({ page }) => {

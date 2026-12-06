@@ -1,0 +1,424 @@
+/* The welcome card (useWelcome): one card over the empty view, floating above the panels (10-12) while it's up. */
+.bc-welcome-host {
+  position: absolute;
+  z-index: 13;
+  inset: var(--bc-view-top, 0px) var(--bc-space-6) var(--bc-view-bottom, 0px);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: var(--bc-space-3);
+  pointer-events: none;
+}
+.bc-welcome-host > * {
+  pointer-events: auto;
+}
+.bc-welcome {
+  display: flex;
+  flex-direction: column;
+  flex: 0 1 auto;
+  min-height: 0;
+  width: min(1120px, 100%);
+  color: var(--bc-color-ink);
+  background: var(--bc-color-bar);
+  border: 1px solid var(--bc-color-line);
+  border-radius: var(--bc-radius-xl);
+  box-shadow: var(--bc-shadow-dialog);
+  overflow: hidden;
+}
+.bc-welcome-head {
+  display: flex;
+  align-items: center;
+  gap: var(--bc-space-3);
+  padding: var(--bc-space-5) var(--bc-space-6) var(--bc-space-3);
+}
+.bc-welcome-logo {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  color: var(--bc-color-accent);
+  background: var(--bc-color-accent-soft);
+  border-radius: var(--bc-radius-lg);
+}
+.bc-welcome-heading {
+  min-width: 0;
+}
+.bc-welcome-heading h2 {
+  margin: 0;
+  font-size: var(--bc-type-page-title-size);
+  font-weight: var(--bc-type-page-title-weight);
+  line-height: var(--bc-type-page-title-line);
+}
+.bc-welcome-heading p {
+  margin: 2px 0 0;
+  font-size: var(--bc-type-panel-title-size);
+  color: var(--bc-color-muted);
+}
+.bc-welcome-close {
+  align-self: flex-start;
+  margin-left: auto;
+}
+.bc-welcome-body {
+  display: grid;
+  grid-template-columns: 1.15fr 1.25fr 0.9fr;
+  gap: var(--bc-space-6);
+  min-height: 0;
+  padding: var(--bc-space-3) var(--bc-space-6) var(--bc-space-5);
+  overflow: auto;
+}
+.bc-welcome-col {
+  min-width: 0;
+}
+.bc-welcome-sub {
+  display: flex;
+  align-items: center;
+  gap: var(--bc-space-2);
+  margin: 0 0 var(--bc-space-3);
+  font-size: var(--bc-type-ui-strong-size);
+  font-weight: var(--bc-type-ui-strong-weight);
+  line-height: var(--bc-type-ui-strong-line);
+  color: var(--bc-color-muted);
+}
+.bc-welcome-more {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  margin-left: auto;
+  padding: 2px var(--bc-space-1);
+  font: inherit;
+  color: var(--bc-color-accent);
+  background: none;
+  border: 0;
+  border-radius: var(--bc-radius-sm);
+  cursor: pointer;
+}
+.bc-welcome-more:hover {
+  text-decoration: underline;
+}
+.bc-welcome-new {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: var(--bc-space-2);
+}
+.bc-welcome-new-btn {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--bc-space-2);
+  padding: var(--bc-space-4) var(--bc-space-2) var(--bc-space-3);
+  font: inherit;
+  font-size: var(--bc-type-panel-title-size);
+  font-weight: var(--bc-type-ui-strong-weight);
+  color: var(--bc-color-ink);
+  background: var(--bc-color-rail);
+  border: 1px solid var(--bc-color-line);
+  border-radius: var(--bc-radius-lg);
+  cursor: pointer;
+}
+.bc-welcome-new-btn svg {
+  color: var(--bc-color-accent);
+}
+.bc-welcome-drop {
+  margin: var(--bc-space-2) 0 var(--bc-space-4);
+  font-size: var(--bc-type-ui-size);
+  text-align: center;
+  color: var(--bc-color-muted);
+}
+.bc-welcome-lesson {
+  display: flex;
+  align-items: center;
+  gap: var(--bc-space-3);
+  width: 100%;
+  margin-bottom: var(--bc-space-4);
+  padding: var(--bc-space-3);
+  font: inherit;
+  text-align: left;
+  color: var(--bc-color-ink);
+  background: var(--bc-color-accent-soft);
+  border: 1px solid transparent;
+  border-radius: var(--bc-radius-lg);
+  cursor: pointer;
+}
+.bc-welcome-lesson > svg {
+  flex: none;
+  margin-left: auto;
+  color: var(--bc-color-muted);
+}
+.bc-welcome-lesson-icon {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 34px;
+  height: 34px;
+  color: var(--bc-color-on-accent);
+  background: var(--bc-color-accent);
+  border-radius: var(--bc-radius-pill);
+}
+.bc-welcome-lesson-text {
+  display: grid;
+  gap: 2px;
+}
+.bc-welcome-lesson-title {
+  font-size: var(--bc-type-panel-title-size);
+  font-weight: var(--bc-type-panel-title-weight);
+}
+.bc-welcome-lesson-note {
+  font-size: var(--bc-type-ui-size);
+  color: var(--bc-color-muted);
+}
+.bc-welcome-tiles,
+.bc-welcome-projects,
+.bc-welcome-notes {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.bc-welcome-tiles {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: var(--bc-space-2);
+}
+.bc-welcome-projects {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: var(--bc-space-3);
+}
+.bc-welcome-tile,
+.bc-welcome-project {
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  min-width: 0;
+  height: 100%;
+  padding: var(--bc-space-1);
+  font: inherit;
+  text-align: left;
+  color: var(--bc-color-ink);
+  background: var(--bc-color-bar);
+  border: 1px solid var(--bc-color-line);
+  border-radius: var(--bc-radius-md);
+  cursor: pointer;
+}
+.bc-welcome-project {
+  padding: 0 0 var(--bc-space-2);
+  border-radius: var(--bc-radius-lg);
+  overflow: hidden;
+}
+.bc-welcome-new-btn:hover,
+.bc-welcome-tile:hover,
+.bc-welcome-project:hover,
+.bc-welcome-lesson:hover {
+  border-color: var(--bc-color-accent);
+}
+.bc-welcome-new-btn:focus-visible,
+.bc-welcome-tile:focus-visible,
+.bc-welcome-project:focus-visible,
+.bc-welcome-lesson:focus-visible,
+.bc-welcome-more:focus-visible {
+  outline: 2px solid var(--bc-color-accent);
+  outline-offset: 2px;
+}
+.bc-welcome-thumb {
+  display: grid;
+  place-items: center;
+  width: 100%;
+  aspect-ratio: 16 / 10;
+  color: var(--bc-color-thumb-ink);
+  background: var(--bc-color-thumb-bg);
+  border-radius: var(--bc-radius-sm);
+  overflow: hidden;
+}
+.bc-welcome-project .bc-welcome-thumb {
+  border-radius: 0;
+}
+.bc-welcome-thumb img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+}
+.bc-welcome-tile-name,
+.bc-welcome-project-name {
+  margin: var(--bc-space-1) 2px 0;
+  font-size: var(--bc-type-ui-strong-size);
+  font-weight: var(--bc-type-ui-strong-weight);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.bc-welcome-project-name {
+  margin: var(--bc-space-2) var(--bc-space-3) 0;
+  font-size: var(--bc-type-panel-title-size);
+}
+.bc-welcome-tile-note,
+.bc-welcome-project-note {
+  margin: 0 2px 2px;
+  font-size: var(--bc-type-small-size);
+  color: var(--bc-color-muted);
+}
+.bc-welcome-project-note {
+  margin: 2px var(--bc-space-3) 0;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+.bc-welcome-notes {
+  display: flex;
+  flex-direction: column;
+}
+.bc-welcome-note {
+  display: grid;
+  gap: 2px;
+  padding: var(--bc-space-2) 0;
+  border-top: 1px solid var(--bc-color-line);
+}
+.bc-welcome-note:first-child {
+  padding-top: 0;
+  border-top: 0;
+}
+.bc-welcome-note-day {
+  display: flex;
+  align-items: center;
+  gap: var(--bc-space-2);
+  font-size: var(--bc-type-small-size);
+  color: var(--bc-color-muted);
+}
+.bc-welcome-fresh {
+  padding: 0 6px;
+  font-size: var(--bc-type-micro-strong-size);
+  font-weight: var(--bc-type-micro-strong-weight);
+  line-height: 18px;
+  color: var(--bc-color-accent);
+  background: var(--bc-color-accent-soft);
+  border-radius: var(--bc-radius-pill);
+}
+.bc-welcome-note-title {
+  font-size: var(--bc-type-panel-title-size);
+  font-weight: var(--bc-type-panel-title-weight);
+}
+.bc-welcome-note-body {
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+  font-size: var(--bc-type-ui-size);
+  line-height: 18px;
+  color: var(--bc-color-muted);
+}
+.bc-welcome-foot {
+  display: flex;
+  align-items: center;
+  gap: var(--bc-space-3);
+  padding: var(--bc-space-3) var(--bc-space-6);
+  font-size: var(--bc-type-ui-size);
+  color: var(--bc-color-muted);
+  background: var(--bc-color-rail);
+  border-top: 1px solid var(--bc-color-line);
+}
+.bc-welcome-stage {
+  display: flex;
+  align-items: center;
+  gap: var(--bc-space-2);
+  min-width: 0;
+}
+.bc-welcome-pill {
+  flex: none;
+  padding: 2px 7px;
+  font-size: var(--bc-type-micro-strong-size);
+  font-weight: var(--bc-type-micro-strong-weight);
+  color: var(--bc-color-warn-ink);
+  background: var(--bc-color-warn-soft);
+  border-radius: var(--bc-radius-pill);
+}
+.bc-welcome-keep {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: var(--bc-space-2);
+  margin-left: auto;
+  color: var(--bc-color-ink);
+  cursor: pointer;
+}
+.bc-welcome-keep input {
+  width: 16px;
+  height: 16px;
+  margin: 0;
+  accent-color: var(--bc-color-accent);
+}
+
+/* Tablets and narrow windows: starting points and What's new on the left, the community on the right. */
+@media (max-width: 1100px) {
+  .bc-welcome-host {
+    inset-inline: var(--bc-space-4);
+  }
+  .bc-welcome-body {
+    grid-template-columns: 1fr 1fr;
+    grid-template-rows: auto 1fr;
+    column-gap: var(--bc-space-5);
+    row-gap: var(--bc-space-2);
+  }
+  .bc-welcome-start {
+    grid-column: 1;
+    grid-row: 1;
+  }
+  .bc-welcome-community {
+    grid-column: 2;
+    grid-row: 1 / 3;
+  }
+  .bc-welcome-news {
+    grid-column: 1;
+    grid-row: 2;
+  }
+}
+
+/* Phones: a sheet up from the bottom, one column, rows that scroll sideways. */
+@media (max-width: 640px) {
+  .bc-welcome-host {
+    inset: var(--bc-view-top, 0px) var(--bc-space-2) var(--bc-view-bottom, 0px);
+    justify-content: flex-end;
+  }
+  .bc-welcome {
+    width: 100%;
+  }
+  .bc-welcome-head {
+    padding: var(--bc-space-2) var(--bc-space-4);
+  }
+  .bc-welcome-heading h2 {
+    font-size: 18px;
+  }
+  .bc-welcome-body {
+    display: flex;
+    flex-direction: column;
+    gap: var(--bc-space-5);
+    padding: var(--bc-space-2) var(--bc-space-4) var(--bc-space-4);
+  }
+  .bc-welcome-drop {
+    display: none;
+  }
+  .bc-welcome-new {
+    margin-bottom: var(--bc-space-3);
+  }
+  .bc-welcome-tiles,
+  .bc-welcome-projects {
+    display: flex;
+    margin-right: calc(-1 * var(--bc-space-4));
+    padding-right: var(--bc-space-4);
+    overflow-x: auto;
+  }
+  .bc-welcome-tiles > li {
+    flex: 0 0 128px;
+  }
+  .bc-welcome-projects > li {
+    flex: 0 0 168px;
+  }
+  .bc-welcome-foot {
+    flex-wrap: wrap;
+    padding: var(--bc-space-3) var(--bc-space-4) var(--bc-space-5);
+  }
+  .bc-welcome-keep {
+    margin-left: 0;
+  }
+}

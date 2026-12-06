@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { Button, Dialog } from "@bettercad/ui";
-import type { Api } from "./api";
+import type { Api, CommunityState } from "./api";
 
 /** Share a model with a view-only link (#92). The link opens /view/<token>, which previews and then shows the model. */
 export interface ShareDialogProps {
@@ -11,12 +11,42 @@ export interface ShareDialogProps {
   say: (text: string, bad?: boolean) => void;
 }
 
+const COMMUNITY_NOTE: Record<CommunityState | "none", string> = {
+  none: "Once it's approved, it shows on BetterCad's welcome card for everyone, with your name, and anyone can open a copy.",
+  suggested: "Suggested. It shows on the welcome card once it's approved.",
+  approved: "It's on the welcome card. Untick this or turn off the link to take it off.",
+  rejected: "It wasn't picked this time. Untick and tick again to ask again after a change.",
+};
+
 export const shareLink = (token: string, origin = window.location.origin) => `${origin}/view/${token}`;
 
 export function ShareDialog(p: ShareDialogProps) {
   const [link, setLink] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+  // Suggested for the community (the welcome card); undefined while it loads.
+  const [community, setCommunity] = useState<CommunityState | null | undefined>(undefined);
   const { api, modelId } = p;
+
+  useEffect(() => {
+    let gone = false;
+    api.communityState(modelId).then(
+      (r) => !gone && setCommunity(r.state),
+      () => !gone && setCommunity(null),
+    );
+    return () => {
+      gone = true;
+    };
+  }, [api, modelId]);
+
+  const suggest = async (on: boolean) => {
+    try {
+      const r = await api.suggest(modelId, on);
+      setCommunity(r.state);
+      p.say(on ? "Suggested. It shows on the welcome card once it's approved." : "Suggestion taken back");
+    } catch (e) {
+      p.say((e as Error).message, true);
+    }
+  };
 
   useEffect(() => {
     let gone = false;
@@ -78,6 +108,11 @@ export function ShareDialog(p: ShareDialogProps) {
             <Button size="dense" icon="copy" label="Copy" disabled={!link} onClick={() => void copy()} />
           </span>
           <p className="bc-note">Anyone with the link can view the model, measure it and download it. They can&rsquo;t change yours.</p>
+          <label className="bc-check">
+            <input type="checkbox" checked={!!community} disabled={community === undefined || !link} onChange={(e) => void suggest(e.target.checked)} />
+            Suggest it for the community
+          </label>
+          <p className="bc-note">{COMMUNITY_NOTE[community ?? "none"]}</p>
         </>
       )}
     </Dialog>

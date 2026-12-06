@@ -29,6 +29,29 @@ interface Session extends AuthLinks {
   csrf_token: string;
 }
 
+/** A model its maker suggested for the community and an admin approved: shown on the welcome card. */
+export interface CommunityProject {
+  id: string;
+  name: string;
+  /** The maker's name. */
+  maker: string;
+  /** The model's share link token ("#/view/<token>"). */
+  token: string;
+  /** A path under the API, or null when the model has no picture. */
+  thumbnail: string | null;
+}
+
+export type CommunityState = "suggested" | "approved" | "rejected";
+
+/** A suggestion as the admin console lists it. */
+export interface CommunitySuggestion extends Omit<CommunityProject, "token"> {
+  state: CommunityState;
+  suggested: string;
+  decided: string | null;
+  /** Null when the maker has since turned the link off. */
+  token: string | null;
+}
+
 export interface ModelSummary {
   id: string;
   name: string;
@@ -332,6 +355,10 @@ export function createApi(base = "api/", f: Fetch = (i, o) => fetch(i, o)) {
     restoreVersion: (id: string, n: number) => call<{ version: number }>("POST", `${m(id)}/versions/${n}/restore`),
     share: (id: string) => call<{ token: string }>("POST", `${m(id)}/share`),
     unshare: (id: string) => call<{ ok: true }>("DELETE", `${m(id)}/share`),
+    /** Whether the model is suggested for the community (the welcome card), and how an admin decided. */
+    communityState: (id: string) => call<{ state: CommunityState | null }>("GET", `${m(id)}/community`),
+    /** Suggests the model for the community, sharing it by link, or takes the suggestion back. */
+    suggest: (id: string, suggest: boolean) => call<{ state: CommunityState | null; token: string | null }>("PUT", `${m(id)}/community`, { suggest }),
     shared: (token: string) => call<Shared>("GET", `shared/${encodeURIComponent(token)}`),
     hasBlob: (hash: string) => call<boolean>("HEAD", `blobs/${hash}`),
     putBlob: (hash: string, bytes: Uint8Array, mime = "application/octet-stream") =>
@@ -362,6 +389,12 @@ export function createApi(base = "api/", f: Fetch = (i, o) => fetch(i, o)) {
     /** Opens someone's model read-only for an admin. The server writes nothing for it. */
     adminModel: (id: string) => call<AdminLook>("GET", `admin/models/${encodeURIComponent(id)}`),
     adminUsers: () => call<{ users: AdminUser[]; totals: { users: number; models: number; size: number } }>("GET", "admin/users"),
+    /** The community projects on the welcome card, newest first. */
+    community: () => call<{ projects: CommunityProject[] }>("GET", "community"),
+    /** The admin console: every suggestion, the ones waiting first. 403 unless the account is an admin. */
+    adminCommunity: () => call<{ projects: CommunitySuggestion[] }>("GET", "admin/community"),
+    decideCommunity: (id: string, state: CommunityState) =>
+      call<{ id: string; state: CommunityState }>("POST", `admin/community/${encodeURIComponent(id)}`, { state }),
     /** An API path (thumbnails) as a URL the page can load. */
     url: (path: string) => base + path.replace(/^\/?api\//, ""),
   };

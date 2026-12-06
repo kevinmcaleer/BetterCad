@@ -175,7 +175,8 @@ import { lastError, onCaught, watchWindow, type Caught } from "../report/errors"
 import { APP_VERSION } from "../version";
 import { useWhatsNew } from "../whatsnew/useWhatsNew";
 import { useTips } from "../tips/useTips";
-import { useStageNotice } from "../stage/useStageNotice";
+import { STAGE, useStageNotice } from "../stage/useStageNotice";
+import { useWelcome, welcomeOff } from "../welcome/useWelcome";
 import { saveBcad } from "@bettercad/kernel/bcad";
 import { importFormat, type BodyMass, type Clash, type ExportFormat, type Mate } from "@bettercad/kernel";
 import { Matrix4 } from "three";
@@ -242,6 +243,8 @@ const WhatsNewCard = lazy(() => import("../whatsnew/WhatsNew").then((m) => ({ de
 // The tips card (Help → Tips) loads only when it shows.
 const TipsCard = lazy(() => import("../tips/Tips").then((m) => ({ default: m.TipsCard })));
 // "BetterCad is in alpha": once, on your first visit.
+// The welcome card: starting points, community projects and What's new, in its own chunk.
+const WelcomeHost = lazy(() => import("../welcome/WelcomeHost").then((m) => ({ default: m.WelcomeHost })));
 const StageNotice = lazy(() => import("../stage/StageNotice").then((m) => ({ default: m.StageNotice })));
 const ReportDialog = lazy(() => import("../report/ReportDialog").then((m) => ({ default: m.ReportDialog })));
 const ParamsDialog = lazy(() => import("./ParamsPanel").then((m) => ({ default: m.ParamsDialog })));
@@ -2227,13 +2230,10 @@ export function Editor({ active = true, model, share: shareToken, sample, frame 
     armTool,
     openExport: () => setExportOpen(true),
     openSample: (id) => filesRef.current.openSample(id),
+    // The welcome card offers the tour ("Make your first part") instead of starting it on its own.
+    autoStart: welcomeOff(),
   });
   tourCamera.current = tour.onCamera;
-  // Tips wait for the tour and the What's new card.
-  const tips = useTips(active && !share && tour.card === null && !whatsNew.card && !eview);
-  const showTips = tips.show;
-  // The alpha notice waits for the What's new card, which sits in the same corner.
-  const stage = useStageNotice(!whatsNew.card);
   // "#/sample/<id>": the library's and the tour's sample links.
   useEffect(() => {
     if (sample) filesRef.current.openSample(sample);
@@ -2273,6 +2273,18 @@ export function Editor({ active = true, model, share: shareToken, sample, frame 
     !doc.canvases?.length &&
     !sketch.editing;
   const dropZone = useDrop({ view: vp.ref, openFiles: files.openFiles });
+  // The welcome card: each time BetterCad opens on an empty model, but not while a saved model or sample link loads.
+  const [fromLink, setFromLink] = useState(!!model || !!sample);
+  useEffect(() => {
+    if (doc.features.length) setFromLink(false);
+  }, [doc.features.length]);
+  const welcome = useWelcome(active && emptyState && !fromLink && !frame && !eview && !render, doc.features.length > 0);
+  const showWelcome = welcome.show;
+  // Tips wait for the tour, the What's new card and the welcome card.
+  const tips = useTips(active && !share && tour.card === null && !whatsNew.card && !welcome.open && !eview);
+  const showTips = tips.show;
+  // The alpha notice waits for the What's new card, which sits in the same corner. The welcome card says it in its foot.
+  const stage = useStageNotice(!whatsNew.card && !welcome.open);
 
   // ---- timeline
   const selectFeature = useCallback((f: Feature) => {
@@ -3474,6 +3486,14 @@ export function Editor({ active = true, model, share: shareToken, sample, frame 
         run: () => window.open(COURSE_URL, "_blank", "noopener"),
         keywords: "course lessons tutorial kevsrobots",
       },
+      {
+        id: "help.welcome",
+        label: "Welcome",
+        group: "Help",
+        icon: "home",
+        run: showWelcome,
+        keywords: "start splash community starting points samples recent",
+      },
       { id: "help.tips", label: "Tips", group: "Help", icon: "bulb", run: showTips, keywords: "hints help getting started" },
       { id: "help.whatsNew", label: "What's new", group: "Help", icon: "star", run: showWhatsNew, keywords: "release notes changes update changelog" },
       { id: "help.about", label: "About BetterCad", group: "Help", icon: "info", run: () => setAboutOpen(true), keywords: "version licence licenses" },
@@ -3482,7 +3502,7 @@ export function Editor({ active = true, model, share: shareToken, sample, frame 
       list.push({ id: "help.gallery", label: "Component gallery", group: "Help", icon: "template", run: () => (window.location.hash = "#/gallery") });
     }
     return registry.register(list);
-  }, [registry, showWhatsNew, showTips, setHidden]);
+  }, [registry, showWhatsNew, showTips, showWelcome, setHidden]);
 
   // One keyboard handler for the whole editor. Escape goes through the layered stack instead.
   useEffect(() => {
@@ -4341,6 +4361,7 @@ export function Editor({ active = true, model, share: shareToken, sample, frame 
   // Help (#110): the same commands as the palette's Help group.
   const helpEntries: MenuEntry[] = [
     { id: "shortcuts", label: "Keyboard shortcuts", icon: "keyboard", keys: "?", onSelect: () => registry.run("help.shortcuts") },
+    { id: "welcome", label: "Welcome", icon: "home", onSelect: () => registry.run("help.welcome") },
     { id: "tour", label: "Take the tour", icon: "info", onSelect: () => registry.run("help.tour") },
     { id: "tips", label: "Tips", icon: "bulb", onSelect: () => registry.run("help.tips") },
     { id: "learn", label: "Learn BetterCad", icon: "link", onSelect: () => registry.run("help.learn") },
@@ -4820,7 +4841,24 @@ export function Editor({ active = true, model, share: shareToken, sample, frame 
               )}
             </div>
             {paramsDialog}
-            {whatsNew.card && !frame && (
+            {welcome.open && (
+              <Suspense fallback={null}>
+                <WelcomeHost
+                  welcome={welcome}
+                  stageSeen={stage.dismiss}
+                  files={files}
+                  tour={tour.start}
+                  whatsNew={whatsNew}
+                  library={() => setPanel("library")}
+                  sketch={() => armTool("sketch")}
+                  open={open}
+                  api={accountsOn ? api : null}
+                  signedIn={!!account}
+                  stage={STAGE}
+                />
+              </Suspense>
+            )}
+            {whatsNew.card && !frame && !welcome.open && (
               <Suspense fallback={null}>
                 <WhatsNewCard fresh={whatsNew.fresh} onOpen={whatsNew.show} onDismiss={whatsNew.dismiss} />
               </Suspense>
@@ -5371,7 +5409,7 @@ export function Editor({ active = true, model, share: shareToken, sample, frame 
                 />
               </Suspense>
             )}
-            {emptyState && (
+            {emptyState && !welcome.open && welcome.startOff && !welcome.closed && (
               <Suspense fallback={null}>
                 <EmptyState
                   onShape={() => setPanel("library")}
