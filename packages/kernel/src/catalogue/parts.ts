@@ -53,16 +53,19 @@ function microServo(o: { id: string; name: string; w: number; d: number; tabs: n
   };
 }
 
-const sg90 = microServo({
-  id: "sg90",
-  name: "SG90 micro servo",
-  w: 22.2,
-  d: 11.8,
-  tabs: 32.2,
-  mass: 9,
-  description: "The common 9 g plastic-geared micro servo. 180° travel, about 1.8 kg·cm.",
-  source: "Sizes from the Tower Pro SG90 sheet as widely copied. Clones vary by a few tenths: measure yours.",
-});
+const sg90: CataloguePart = {
+  ...microServo({
+    id: "sg90",
+    name: "SG90 micro servo",
+    w: 22.2,
+    d: 11.8,
+    tabs: 32.2,
+    mass: 9,
+    description: "The common 9 g plastic-geared micro servo. 180° travel, about 1.8 kg·cm.",
+    source: "Sizes from the Tower Pro SG90 sheet as widely copied. Clones vary by a few tenths: measure yours.",
+  }),
+  shared: true,
+};
 
 const mg90s = microServo({
   id: "mg90s",
@@ -91,7 +94,9 @@ const mg996r: CataloguePart = {
 };
 
 const n20: CataloguePart = {
-  id: "n20",
+  id: "n20-motor",
+  aliases: ["n20"],
+  shared: true,
   version: 1,
   name: "N20 gear motor",
   category: "motor",
@@ -107,6 +112,7 @@ const n20: CataloguePart = {
 
 const ttMotor: CataloguePart = {
   id: "tt-motor",
+  shared: true,
   version: 1,
   name: "TT gear motor",
   category: "motor",
@@ -123,6 +129,7 @@ const ttMotor: CataloguePart = {
 /** A Raspberry Pi Pico or Pico W: the board's underside at z = 0, on standoffs. */
 const pico = (id: string, name: string, description: string): CataloguePart => ({
   id,
+  shared: true,
   version: 1,
   name,
   category: "board",
@@ -136,7 +143,9 @@ const pico = (id: string, name: string, description: string): CataloguePart => (
 });
 
 const piZero2w: CataloguePart = {
-  id: "pi-zero-2-w",
+  id: "raspberry-pi-zero-2w",
+  aliases: ["pi-zero-2-w"],
+  shared: true,
   version: 1,
   name: "Raspberry Pi Zero 2 W",
   category: "board",
@@ -195,6 +204,7 @@ const pi5 = bigPi(
 
 const hcsr04: CataloguePart = {
   id: "hc-sr04",
+  shared: true,
   version: 1,
   name: "HC-SR04 ultrasonic sensor",
   category: "sensor",
@@ -224,7 +234,9 @@ const bearing = (id: string, outer: number, bore: number, width: number, mass: n
 });
 
 const cell18650: CataloguePart = {
-  id: "18650",
+  id: "battery-18650",
+  aliases: ["18650"],
+  shared: true,
   version: 1,
   name: "18650 cell",
   category: "power",

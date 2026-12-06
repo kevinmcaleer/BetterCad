@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { Icon, cx, type IconName } from "@bettercad/ui";
-import { CATALOGUE } from "@bettercad/kernel/catalogue";
+import { CATALOGUE, sharedPartUrl } from "@bettercad/kernel/catalogue";
 import { CATALOGUE_CATEGORIES, type CatalogueCategory, type CataloguePart } from "../state/document";
 
 /** Each category's icon in the list. */
@@ -15,7 +15,7 @@ const ICON: Record<CatalogueCategory, IconName> = {
 
 /** Whether a part matches what's typed: every word somewhere in its name, id or description. */
 export function matches(p: CataloguePart, q: string): boolean {
-  const hay = `${p.name} ${p.id} ${p.description}`.toLowerCase();
+  const hay = `${p.name} ${p.id} ${(p.aliases ?? []).join(" ")} ${p.description}`.toLowerCase();
   return q
     .toLowerCase()
     .split(/\s+/)
@@ -33,12 +33,21 @@ export interface CataloguePanelProps {
 export function CataloguePanel({ placing, onPick }: CataloguePanelProps) {
   const [q, setQ] = useState("");
   const found = CATALOGUE.filter((p) => matches(p, q));
+  const picked = placing ? CATALOGUE.find((p) => p.id === placing) : undefined;
   return (
     <>
       <h2 className="bc-panel-title">Robot parts catalogue</h2>
       <p className="bc-note">Pick a part, then click a face to put it there. It comes in as a reference body to design round.</p>
       <input className="bc-text" type="search" aria-label="Search parts" placeholder="Search parts" value={q} onChange={(e) => setQ(e.target.value)} />
       {found.length === 0 && <p className="bc-note">No parts match “{q}”.</p>}
+      {picked?.shared && (
+        <p className="bc-note">
+          {picked.name} is in the shared parts catalogue that Snakie uses too.{" "}
+          <a href={sharedPartUrl(picked)} target="_blank" rel="noreferrer">
+            Pins, notes and where to buy
+          </a>
+        </p>
+      )}
       {CATALOGUE_CATEGORIES.map((c) => {
         const list = found.filter((p) => p.category === c.id);
         if (!list.length) return null;

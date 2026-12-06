@@ -64,6 +64,8 @@
     "source": { "type": "string" },
     "checked": { "type": "boolean" },
     "licence": { "const": "MIT" },
-    "buy": { "type": "string" }
+    "buy": { "type": "string" },
+    "aliases": { "type": "array", "items": { "type": "string", "pattern": "^[a-z0-9][a-z0-9-]*$" } },
+    "shared": { "type": "boolean" }
   }
 }

@@ -61,6 +61,18 @@ export interface CataloguePart {
   checked: boolean;
   licence: "MIT";
   buy?: string;
+  /** Ids it used to have, so a design that names one still finds it. The ids follow the shared parts catalogue. */
+  aliases?: string[];
+  /**
+   * Also in the shared parts catalogue (github.com/kevinmcaleer/snakie-parts) under the same id, which Snakie and
+   * kevsrobots read: its pins, how-to notes and where to buy are on {@link sharedPartUrl}.
+   */
+  shared?: boolean;
+}
+
+/** The part's page in the shared parts catalogue on kevsrobots.com. */
+export function sharedPartUrl(p: Pick<CataloguePart, "id">): string {
+  return `https://www.kevsrobots.com/parts/${encodeURIComponent(p.id)}/`;
 }
 
 export const CATALOGUE_CATEGORIES: { id: CatalogueCategory; label: string }[] = [
