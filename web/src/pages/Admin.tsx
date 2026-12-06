@@ -13,6 +13,7 @@ import { Page } from "./Page";
  * the server checks on every call.
  */
 
+const AdminCommunity = lazy(() => import("./AdminCommunity").then((m) => ({ default: m.AdminCommunity })));
 const AdminParts = lazy(() => import("./AdminParts").then((m) => ({ default: m.AdminParts })));
 
 const when = (t: string | null) => (t ? ago(Date.now() - serverTime(t)) : "never");
@@ -243,6 +244,9 @@ export function AdminPage() {
           ))}
         </ul>
       )}
+      <Suspense fallback={null}>
+        <AdminCommunity api={api} />
+      </Suspense>
       <Suspense fallback={null}>
         <AdminParts api={api} />
       </Suspense>
