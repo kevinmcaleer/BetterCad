@@ -227,7 +227,7 @@ export function useFiles(d: FilesDeps) {
       void new Promise((r) => (typeof requestIdleCallback === "undefined" ? setTimeout(r, 500) : requestIdleCallback(r, { timeout: 3000 })))
         .then(() => import("../render/thumbnail"))
         .then((t) => t.renderThumbnail(bodies, o))
-        .then((url) => (url ? api.setThumbnail(id, version, url) : null))
+        .then((p) => (p ? api.setThumbnail(id, version, p.thumbnail, p.picture) : null))
         .catch(() => undefined)
         .finally(() => {
           q.busy = false;

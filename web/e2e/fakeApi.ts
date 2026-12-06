@@ -14,6 +14,8 @@ interface Version {
   created: string;
   /** A rendered picture sent after the save, in place of the one in the .bcad. */
   thumbnail?: string;
+  /** The same render, large, for the peek in My models. */
+  picture?: string;
 }
 interface Model {
   id: string;
@@ -331,6 +333,7 @@ export async function fakeApi(context: BrowserContext): Promise<FakeServer> {
       }
       if (action === "thumbnail" && method === "PUT") {
         v.thumbnail = body().thumbnail;
+        v.picture = body().picture;
         return json(route, 200, summary(m));
       }
       if (method === "PATCH") {

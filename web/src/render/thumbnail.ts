@@ -28,14 +28,38 @@ function bounds(bodies: RenderBody[]): Box3 {
   return box;
 }
 
+/** A saved model's pictures: the small thumbnail for cards and rows, and a large one for the peek in My models. */
+export interface Pictures {
+  thumbnail: string;
+  picture?: string;
+}
+
+/** The peek's picture: as wide as a window on a big screen, so it stays sharp when it fills the peek. */
+export const PICTURE_SIZE = { width: 1600, height: 1000 };
+/** More samples for the large picture, which isn't shrunk four to one to hide the grain. */
+const PICTURE_SAMPLES = 24;
+
 /**
- * A JPEG data URL of the bodies, or null when there is nothing to draw, the browser has no WebGL2, or it takes too
- * long. Each call makes its own WebGL context and gives it back.
+ * JPEG data URLs of the bodies, or null when there is nothing to draw, the browser has no WebGL2, or it takes too
+ * long. The large picture and the thumbnail come from one render; when that is too slow for this browser, only the
+ * thumbnail is rendered, as before. Each call makes its own WebGL context and gives it back.
  */
-export async function renderThumbnail(bodies: RenderBody[], o: ThumbnailOptions = {}): Promise<string | null> {
+export async function renderThumbnail(bodies: RenderBody[], o: ThumbnailOptions = {}): Promise<Pictures | null> {
   const { width = 320, height = 200, samples = THUMB_SAMPLES, timeout = GIVE_UP_MS } = o;
   const box = bounds(bodies);
   if (box.isEmpty()) return null;
+  const big = await render(bodies, box, PICTURE_SIZE.width, PICTURE_SIZE.height, o.samples ?? PICTURE_SAMPLES, timeout);
+  if (big) {
+    const [thumbnail, picture] = await Promise.all([jpeg(big, width, height), jpeg(big, PICTURE_SIZE.width, PICTURE_SIZE.height, 0.82)]);
+    return { thumbnail, picture };
+  }
+  // Rendered at twice the size and shrunk: each pixel averages four, which takes the grain out of a few samples.
+  const small = await render(bodies, box, width * 2, height * 2, samples, timeout);
+  return small ? { thumbnail: await jpeg(small, width, height) } : null;
+}
+
+/** One path-traced PNG framed from the default view, or null when it can't be made in time. */
+async function render(bodies: RenderBody[], box: Box3, width: number, height: number, samples: number, timeout: number): Promise<Blob | null> {
   const canvas = document.createElement("canvas");
   let pr: PathRender;
   try {
@@ -50,11 +74,9 @@ export async function renderThumbnail(bodies: RenderBody[], o: ThumbnailOptions 
     pr.setPreset("studio");
     pr.setStyle("finishes");
     pr.setCamera(fitPoints(DEFAULT_CAMERA, boxCorners(box.min.toArray(), box.max.toArray()), width, height));
-    // Rendered at twice the size and shrunk: each pixel averages four, which takes the grain out of a few samples.
-    const png = await pr.snapshot(width * 2, height * 2, samples, () => {
+    return await pr.snapshot(width, height, samples, () => {
       if (performance.now() > until) throw new Error("Too slow");
     });
-    return await jpeg(png, width, height);
   } catch {
     return null;
   } finally {
@@ -63,8 +85,8 @@ export async function renderThumbnail(bodies: RenderBody[], o: ThumbnailOptions 
   }
 }
 
-/** Shrinks the render to the thumbnail's size, as a JPEG: a tenth the size of a PNG and the same to look at. */
-async function jpeg(png: Blob, width: number, height: number): Promise<string> {
+/** Shrinks the render to a size, as a JPEG: a tenth the size of a PNG and the same to look at. */
+async function jpeg(png: Blob, width: number, height: number, quality = 0.85): Promise<string> {
   const img = await createImageBitmap(png);
   const c = document.createElement("canvas");
   c.width = width;
@@ -73,5 +95,5 @@ async function jpeg(png: Blob, width: number, height: number): Promise<string> {
   ctx.imageSmoothingQuality = "high";
   ctx.drawImage(img, 0, 0, width, height);
   img.close();
-  return c.toDataURL("image/jpeg", 0.85);
+  return c.toDataURL("image/jpeg", quality);
 }

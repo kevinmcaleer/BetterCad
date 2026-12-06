@@ -31,6 +31,8 @@ export interface PeekData extends ModelSummary {
   versions: number;
   size: number;
   shared: string | null;
+  /** The newest large render of the model, sharp across the window; null until a save renders one. */
+  picture?: string | null;
 }
 
 export const peekOf = (api: Api, id: string) => api.call<PeekData>("GET", `models/${encodeURIComponent(id)}/peek`);
@@ -127,7 +129,9 @@ export function ModelPeek(p: ModelPeekProps) {
 
   const thumb = model.thumbnail ? api.url(model.thumbnail) : null;
   const render = data?.renders.find((r) => r.shot === shown);
-  const picture = render ? api.url(render.url) : thumb;
+  // The large render when there is one; the small thumbnail stretched only until the next save renders it.
+  const own = data?.picture ? api.url(data.picture) : thumb;
+  const picture = render ? api.url(render.url) : own;
   const rows = data ? componentRows(data.facts.components) : [];
   const more = data ? data.facts.component_count - Math.min(rows.length, shownRows) : 0;
   const chips = data ? factChips(data.facts) : [];
