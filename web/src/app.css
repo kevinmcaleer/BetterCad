@@ -1323,6 +1323,13 @@ kbd {
   border-radius: var(--bc-radius-lg);
   cursor: pointer;
 }
+.bc-empty-describe {
+  grid-column: 1 / -1;
+  grid-auto-flow: column;
+  justify-content: center;
+  align-items: center;
+  padding: var(--bc-space-4);
+}
 .bc-empty-action:hover {
   border-color: var(--bc-color-accent);
 }

@@ -1,0 +1,582 @@
+/**
+ * ASK AI: WHAT THE AI CAN DO TO A MODEL
+ * =============================================================================
+ *
+ * People asked for an MCP into BetterCad; what they want is to describe a part and get a model (Kev, 2026-12-07). So
+ * the AI builds with the same document actions the tools use: every call here makes ordinary timeline steps (Box 1,
+ * Move 2, Group 1…), which the person can edit, scrub and undo like their own. Nothing here is a script or a mesh.
+ *
+ * Pure: `runTool(doc, name, input)` returns the next document and a short result for the AI to read. The panel
+ * applies every call of one answer as a single undo step. The same list could later be offered over MCP or WebMCP.
+ */
+import {
+  DEFAULT_SIZE,
+  PRIMITIVES,
+  addCombine,
+  addParam,
+  addPart,
+  addPattern,
+  build,
+  changeParts,
+  duplicateParts,
+  groupParams,
+  newId,
+  paramNameProblem,
+  paramScope,
+  placePart,
+  removeParts,
+  setExpr,
+  setLook,
+  updateParam,
+  type Feature,
+  type ModelDoc,
+  type Part,
+  type Vec3,
+} from "@bettercad/kernel/document";
+import { evaluate } from "@bettercad/ui";
+
+/** One tool, as every provider describes it: a name, what it does, and a JSON schema for its input. */
+export interface AiTool {
+  name: string;
+  description: string;
+  input_schema: { type: "object"; properties: Record<string, unknown>; required?: string[]; additionalProperties?: false };
+}
+
+/** What a call did: the next document (or the same one), and what to tell the AI. */
+export interface ToolOutcome {
+  doc: ModelDoc;
+  /** For the AI: what happened, with ids and the steps made. */
+  result: string;
+  /** For the person: the same without the ids. */
+  note?: string;
+  error?: boolean;
+  /** Bodies the call made, so the panel can pick them when the answer is done. */
+  made?: string[];
+}
+
+const num = { anyOf: [{ type: "number" }, { type: "string" }] };
+const vec = (what: string) => ({
+  type: "object",
+  description: `${what}, mm. Each axis is a number or an expression using parameters, such as "width + 4".`,
+  properties: { x: num, y: num, z: num },
+  additionalProperties: false,
+});
+const ids = (what: string) => ({ type: "array", items: { type: "string" }, description: `${what}: body ids or names from get_model.` });
+
+export const TOOLS: AiTool[] = [
+  {
+    name: "get_model",
+    description:
+      "Read the open model: its bodies (id, name, shape, size, position, rotation, hole or solid, colour), its parameters and its timeline steps, with any step that failed. Call it first if you need ids.",
+    input_schema: { type: "object", properties: {}, additionalProperties: false },
+  },
+  {
+    name: "add_shape",
+    description:
+      "Add one body: box, cylinder, sphere, cone, torus or wedge. Size is the bounding box (x across, y deep, z tall; a cylinder's diameter is x and y). Position is the centre of the shape's base: shapes sit on z = position.z, centred on x and y. Set hole: true to make a hole, which a group cuts away.",
+    input_schema: {
+      type: "object",
+      properties: {
+        shape: { type: "string", enum: [...PRIMITIVES] },
+        name: { type: "string" },
+        size: vec("Size"),
+        position: vec("Centre of the base"),
+        rotation: vec("Turn about X, Y and Z, degrees (Z first)"),
+        hole: { type: "boolean" },
+        colour: { type: "string", description: 'sRGB colour such as "#e07a1f"' },
+      },
+      required: ["shape"],
+      additionalProperties: false,
+    },
+  },
+  {
+    name: "move_bodies",
+    description: "Place bodies at a position (the centre of each base) and, if given, a turn. Axes left out stay as they are.",
+    input_schema: {
+      type: "object",
+      properties: { bodies: ids("Bodies to move"), position: vec("New position"), rotation: vec("New turn, degrees") },
+      required: ["bodies"],
+      additionalProperties: false,
+    },
+  },
+  {
+    name: "resize_bodies",
+    description: "Set the size of boxes, cylinders, spheres, cones, tori or wedges. Axes left out stay as they are.",
+    input_schema: {
+      type: "object",
+      properties: { bodies: ids("Bodies to resize"), size: vec("New size") },
+      required: ["bodies", "size"],
+      additionalProperties: false,
+    },
+  },
+  {
+    name: "set_hole",
+    description: 'Make bodies holes (hole: true) or solids again. A hole can carry a printed fit: "press", "sliding" or "loose".',
+    input_schema: {
+      type: "object",
+      properties: { bodies: ids("Bodies"), hole: { type: "boolean" }, fit: { type: "string", enum: ["press", "sliding", "loose"] } },
+      required: ["bodies", "hole"],
+      additionalProperties: false,
+    },
+  },
+  {
+    name: "group",
+    description:
+      "Tinkercad-style Group: the first solid keeps its name, the other solids join it and every hole is cut from it, in one step. Use this to cut holes.",
+    input_schema: { type: "object", properties: { bodies: ids("Two or more bodies") }, required: ["bodies"], additionalProperties: false },
+  },
+  {
+    name: "combine",
+    description: "Join, cut or intersect tool bodies with a target body. The tool bodies are used up unless keep_tools is true.",
+    input_schema: {
+      type: "object",
+      properties: {
+        target: { type: "string", description: "The body that is changed: an id or name." },
+        tools: ids("Tool bodies"),
+        operation: { type: "string", enum: ["join", "cut", "intersect"] },
+        keep_tools: { type: "boolean" },
+      },
+      required: ["target", "tools", "operation"],
+      additionalProperties: false,
+    },
+  },
+  {
+    name: "pattern",
+    description:
+      'Copy bodies in a pattern. "rect": count1 copies along dir1 every spacing1 mm, and count2 along dir2. "circle": count copies round the world axis through the origin over angle degrees. "mirror": copies across the plane XY, XZ or YZ moved offset mm along its normal. join: true joins the copies to the original.',
+    input_schema: {
+      type: "object",
+      properties: {
+        bodies: ids("Bodies to copy"),
+        kind: { type: "string", enum: ["rect", "circle", "mirror"] },
+        dir1: { type: "string", enum: ["x", "y", "z"] },
+        count1: { type: "integer" },
+        spacing1: { type: "number" },
+        dir2: { type: "string", enum: ["x", "y", "z"] },
+        count2: { type: "integer" },
+        spacing2: { type: "number" },
+        axis: { type: "string", enum: ["x", "y", "z"] },
+        count: { type: "integer" },
+        angle: { type: "number" },
+        plane: { type: "string", enum: ["XY", "XZ", "YZ"] },
+        offset: { type: "number" },
+        join: { type: "boolean" },
+      },
+      required: ["bodies", "kind"],
+      additionalProperties: false,
+    },
+  },
+  {
+    name: "duplicate",
+    description: "Copy bodies in place. Move the copies afterwards with move_bodies.",
+    input_schema: { type: "object", properties: { bodies: ids("Bodies to copy") }, required: ["bodies"], additionalProperties: false },
+  },
+  {
+    name: "set_colour",
+    description: 'Colour bodies, sRGB such as "#3b82f6".',
+    input_schema: {
+      type: "object",
+      properties: { bodies: ids("Bodies"), colour: { type: "string" } },
+      required: ["bodies", "colour"],
+      additionalProperties: false,
+    },
+  },
+  {
+    name: "rename",
+    description: "Rename one body.",
+    input_schema: {
+      type: "object",
+      properties: { body: { type: "string" }, name: { type: "string" } },
+      required: ["body", "name"],
+      additionalProperties: false,
+    },
+  },
+  {
+    name: "delete_bodies",
+    description: "Delete bodies.",
+    input_schema: { type: "object", properties: { bodies: ids("Bodies to delete") }, required: ["bodies"], additionalProperties: false },
+  },
+  {
+    name: "set_parameter",
+    description:
+      'Add a named parameter, or change it if the name is taken. The value is a number or an expression such as "wall * 2". Use parameters for sizes someone may want to change later, and use their names in sizes and positions.',
+    input_schema: {
+      type: "object",
+      properties: { name: { type: "string" }, value: num, unit: { type: "string", enum: ["mm", "deg", "none"] }, comment: { type: "string" } },
+      required: ["name", "value"],
+      additionalProperties: false,
+    },
+  },
+];
+
+const TOOL_NAMES = new Set(TOOLS.map((t) => t.name));
+export const isToolName = (name: string) => TOOL_NAMES.has(name);
+
+// ── Helpers ─────────────────────────────────────────────────────────────────
+
+class ToolError extends Error {}
+
+const round = (n: number) => Math.round(n * 1000) / 1000;
+const fmt = (v: Vec3) => `${round(v.x)} × ${round(v.y)} × ${round(v.z)} mm`;
+
+type Axis = "x" | "y" | "z";
+type Loose = Partial<Record<Axis, number | string>>;
+
+/** Numbers for each axis given, and the expressions to keep (a string that isn't a plain number). */
+function readVec(v: unknown, scope: Record<string, number>, what: string): { nums: Partial<Vec3>; exprs: Partial<Record<Axis, string>> } {
+  const nums: Partial<Vec3> = {};
+  const exprs: Partial<Record<Axis, string>> = {};
+  if (v == null) return { nums, exprs };
+  if (typeof v !== "object") throw new ToolError(`${what} must be an object with x, y and z`);
+  for (const axis of ["x", "y", "z"] as const) {
+    const raw = (v as Loose)[axis];
+    if (raw === undefined || raw === null) continue;
+    if (typeof raw === "number") {
+      if (!Number.isFinite(raw)) throw new ToolError(`${what}.${axis} isn't a number`);
+      nums[axis] = raw;
+      continue;
+    }
+    const text = String(raw).trim();
+    if (/^-?\d+(\.\d+)?$/.test(text)) {
+      nums[axis] = Number(text);
+      continue;
+    }
+    try {
+      nums[axis] = evaluate(text, scope);
+    } catch (e) {
+      throw new ToolError(`${what}.${axis}: ${e instanceof Error ? e.message : `can't read ${text}`}`);
+    }
+    exprs[axis] = text;
+  }
+  return { nums, exprs };
+}
+
+/** Finds bodies by id or by name (names are matched without case). */
+function resolve(parts: Part[], refs: unknown): Part[] {
+  if (!Array.isArray(refs) || !refs.length) throw new ToolError("Name at least one body");
+  return refs.map((r) => {
+    const key = String(r);
+    const p = parts.find((x) => x.id === key) ?? parts.find((x) => x.name.toLowerCase() === key.toLowerCase());
+    if (!p) throw new ToolError(`There is no body called ${key}. Call get_model for the ids.`);
+    return p;
+  });
+}
+
+const one = (parts: Part[], ref: unknown) => resolve(parts, [ref])[0]!;
+
+/** The steps added since `before`, by name, so the AI and the person see what changed. */
+function newSteps(before: ModelDoc, after: ModelDoc): string {
+  const had = new Set(before.features.map((f) => f.id));
+  const added = after.features.filter((f) => !had.has(f.id)).map((f) => f.name);
+  return added.length ? ` Steps: ${added.join(", ")}.` : "";
+}
+
+/** A failure that a step of this call met at build time. */
+function failures(before: ModelDoc, after: ModelDoc): string {
+  const had = new Set(before.features.map((f) => f.id));
+  const b = build(after);
+  const out = after.features.filter((f) => b.failed.has(f.id) && (!had.has(f.id) || !build(before).failed.has(f.id)));
+  return out.map((f) => ` ${f.name} failed: ${b.failed.get(f.id)}.`).join("");
+}
+
+/** The parts as the end of the timeline builds them. */
+const partsNow = (doc: ModelDoc) => build(doc).parts;
+
+/** Where expressions live on an Add step: the part's own size and position. */
+function keepExprs(doc: ModelDoc, f: Feature, key: "size" | "position" | "rotation", exprs: Partial<Record<Axis, string>>, prefix: string): ModelDoc {
+  let out = doc;
+  for (const [axis, e] of Object.entries(exprs)) out = setExpr(out, f.id, `${prefix}${key}.${axis}`, e);
+  return out;
+}
+
+// ── Running a call ──────────────────────────────────────────────────────────
+
+/** Runs one tool call against the document. Never throws: a bad call comes back as an error for the AI to fix. */
+export function runTool(doc: ModelDoc, name: string, input: unknown): ToolOutcome {
+  try {
+    return run(doc, name, (input ?? {}) as Record<string, unknown>);
+  } catch (e) {
+    return { doc, result: e instanceof Error ? e.message : String(e), error: true };
+  }
+}
+
+function run(doc: ModelDoc, name: string, a: Record<string, unknown>): ToolOutcome {
+  const scope = paramScope(doc);
+  const finish = (next: ModelDoc, said: string, made?: string[], forAi = ""): ToolOutcome => {
+    const failed = failures(doc, next);
+    return { doc: next, result: said + forAi + newSteps(doc, next) + failed, note: said + failed, made };
+  };
+  switch (name) {
+    case "get_model":
+      return { doc, result: describeModel(doc) };
+
+    case "add_shape": {
+      const shape = String(a.shape) as (typeof PRIMITIVES)[number];
+      if (!PRIMITIVES.includes(shape)) throw new ToolError(`Pick a shape: ${PRIMITIVES.join(", ")}`);
+      const size = readVec(a.size, scope, "size");
+      const pos = readVec(a.position, scope, "position");
+      const rot = readVec(a.rotation, scope, "rotation");
+      for (const axis of ["x", "y", "z"] as const) {
+        if (size.nums[axis] !== undefined && size.nums[axis]! <= 0) throw new ToolError(`size.${axis} must be more than 0 mm`);
+      }
+      const id = newId();
+      let next = addPart(doc, shape, id);
+      const f = next.features.find((x) => x.type === "add" && x.part.id === id)!;
+      if (f.type !== "add") throw new ToolError("The shape wasn't added");
+      const label = typeof a.name === "string" && a.name.trim() ? a.name.trim() : f.part.name;
+      const part = {
+        ...f.part,
+        name: label,
+        size: { ...DEFAULT_SIZE[shape], ...size.nums },
+        position: { x: 0, y: 0, z: 0, ...pos.nums },
+        ...(Object.keys(rot.nums).length ? { rotation: { x: 0, y: 0, z: 0, ...rot.nums } } : {}),
+      };
+      const named = { ...f, part, ...(label !== f.part.name ? { name: label } : {}) };
+      next = { ...next, features: next.features.map((x) => (x.id === f.id ? named : x)) };
+      next = keepExprs(next, f, "size", size.exprs, "part.");
+      next = keepExprs(next, f, "position", pos.exprs, "part.");
+      next = keepExprs(next, f, "rotation", rot.exprs, "part.");
+      const look: { hole?: boolean; colour?: string } = {};
+      if (a.hole === true) look.hole = true;
+      if (typeof a.colour === "string" && /^#[0-9a-f]{6}$/i.test(a.colour)) look.colour = a.colour.toLowerCase();
+      if (Object.keys(look).length) next = setLook(next, [id], () => look);
+      return finish(next, `Added ${label} (${a.hole === true ? "hole, " : ""}${shape}, ${fmt(part.size)}).`, [id], ` Its id is ${id}.`);
+    }
+
+    case "move_bodies": {
+      const bodies = resolve(partsNow(doc), a.bodies);
+      const pos = readVec(a.position, scope, "position");
+      const rot = readVec(a.rotation, scope, "rotation");
+      if (!Object.keys(pos.nums).length && !Object.keys(rot.nums).length) throw new ToolError("Give a position or a rotation");
+      let next = doc;
+      const list = bodies.map((p) => p.id);
+      if (bodies.length === 1 && Object.keys(pos.nums).length === 3 && !Object.keys(pos.exprs).length && !Object.keys(rot.exprs).length) {
+        const p = bodies[0]!;
+        next = placePart(doc, p.id, pos.nums as Vec3, { x: 0, y: 0, z: 0, ...p.rotation, ...rot.nums });
+      } else {
+        if (Object.keys(pos.nums).length) next = changeParts(next, list, "position", pos.nums);
+        if (Object.keys(rot.nums).length) next = changeParts(next, list, "rotation", rot.nums);
+        const move = next.features[next.features.length - 1];
+        if (move?.type === "move") {
+          next = keepExprs(next, move, "position", pos.exprs, "");
+          next = keepExprs(next, move, "rotation", rot.exprs, "");
+        }
+      }
+      return finish(next, `Moved ${bodies.map((p) => p.name).join(", ")}.`);
+    }
+
+    case "resize_bodies": {
+      const bodies = resolve(partsNow(doc), a.bodies);
+      const bad = bodies.find((p) => p.kind === "solid");
+      if (bad) throw new ToolError(`${bad.name} was made from a sketch, so it can't be resized here`);
+      const size = readVec(a.size, scope, "size");
+      if (Object.values(size.nums).some((n) => n <= 0)) throw new ToolError("Sizes must be more than 0 mm");
+      let next = changeParts(
+        doc,
+        bodies.map((p) => p.id),
+        "size",
+        size.nums,
+      );
+      const step = next.features[next.features.length - 1];
+      if (step?.type === "resize") next = keepExprs(next, step, "size", size.exprs, "");
+      return finish(next, `Resized ${bodies.map((p) => p.name).join(", ")}.`);
+    }
+
+    case "set_hole": {
+      const bodies = resolve(partsNow(doc), a.bodies);
+      const hole = a.hole === true;
+      const fit = hole && typeof a.fit === "string" && ["press", "sliding", "loose"].includes(a.fit) ? (a.fit as "press" | "sliding" | "loose") : undefined;
+      const next = setLook(
+        doc,
+        bodies.map((p) => p.id),
+        () => (hole ? { hole: true, ...(fit ? { fit } : {}) } : { hole: false }),
+      );
+      return finish(
+        next,
+        `${bodies.map((p) => p.name).join(", ")} ${bodies.length > 1 ? "are" : "is"} now ${hole ? "a hole" : "solid"}${fit ? ` with a ${fit} fit` : ""}.`,
+      );
+    }
+
+    case "group": {
+      const parts = partsNow(doc);
+      const bodies = resolve(parts, a.bodies);
+      const params = groupParams(
+        parts,
+        bodies.map((p) => p.id),
+        doc.print,
+      );
+      if (typeof params === "string") throw new ToolError(params);
+      return finish(addCombine(doc, params), `Grouped ${bodies.map((p) => p.name).join(", ")} into ${parts.find((p) => p.id === params.target)?.name}.`);
+    }
+
+    case "combine": {
+      const parts = partsNow(doc);
+      const target = one(parts, a.target);
+      const tools = resolve(parts, a.tools).filter((p) => p.id !== target.id);
+      if (!tools.length) throw new ToolError("Pick tool bodies other than the target");
+      const op = a.operation === "cut" || a.operation === "intersect" ? a.operation : "join";
+      const next = addCombine(doc, { mode: "combine", target: target.id, tools: tools.map((p) => ({ id: p.id, op })), keepTools: a.keep_tools === true });
+      return finish(
+        next,
+        `${op === "join" ? "Joined" : op === "cut" ? "Cut" : "Intersected"} ${tools.map((p) => p.name).join(", ")} ${op === "join" ? "to" : "with"} ${target.name}.`,
+      );
+    }
+
+    case "pattern": {
+      const bodies = resolve(partsNow(doc), a.bodies);
+      const kind = a.kind === "circle" || a.kind === "mirror" ? a.kind : "rect";
+      const pick = <T>(k: string, ok: (v: unknown) => boolean): Partial<Record<string, T>> => (ok(a[k]) ? { [k]: a[k] as T } : {});
+      const isAxis = (v: unknown) => v === "x" || v === "y" || v === "z";
+      const isCount = (v: unknown) => Number.isInteger(v) && (v as number) >= 1 && (v as number) <= 200;
+      const isNum = (v: unknown) => typeof v === "number" && Number.isFinite(v);
+      const params = {
+        parts: bodies.map((p) => p.id),
+        kind,
+        ...pick("dir1", isAxis),
+        ...pick("count1", isCount),
+        ...pick("spacing1", isNum),
+        ...pick("dir2", isAxis),
+        ...pick("count2", isCount),
+        ...pick("spacing2", isNum),
+        ...pick("axis", isAxis),
+        ...pick("count", isCount),
+        ...pick("angle", isNum),
+        ...pick("plane", (v) => v === "XY" || v === "XZ" || v === "YZ"),
+        ...pick("offset", isNum),
+        ...(a.join === true ? { join: true } : {}),
+      };
+      const before = new Set(partsNow(doc).map((p) => p.id));
+      const next = addPattern(doc, params as Parameters<typeof addPattern>[1]);
+      const made = partsNow(next)
+        .filter((p) => !before.has(p.id))
+        .map((p) => p.id);
+      return finish(next, `Patterned ${bodies.map((p) => p.name).join(", ")} (${kind}), ${made.length} new bodies.`, made);
+    }
+
+    case "duplicate": {
+      const bodies = resolve(partsNow(doc), a.bodies);
+      const copies = bodies.map(() => newId());
+      const next = duplicateParts(
+        doc,
+        bodies.map((p) => p.id),
+        copies,
+      );
+      const names = partsNow(next).filter((p) => copies.includes(p.id));
+      return finish(next, `Copied: ${names.map((p) => p.name).join(", ")}.`, copies, ` Ids: ${names.map((p) => p.id).join(", ")}.`);
+    }
+
+    case "set_colour": {
+      const bodies = resolve(partsNow(doc), a.bodies);
+      const colour = String(a.colour ?? "").toLowerCase();
+      if (!/^#[0-9a-f]{6}$/.test(colour)) throw new ToolError('Give a colour as "#rrggbb"');
+      return finish(
+        setLook(
+          doc,
+          bodies.map((p) => p.id),
+          () => ({ colour }),
+        ),
+        `Coloured ${bodies.map((p) => p.name).join(", ")} ${colour}.`,
+      );
+    }
+
+    case "rename": {
+      const body = one(partsNow(doc), a.body);
+      const to = String(a.name ?? "").trim();
+      if (!to) throw new ToolError("Give a name");
+      return finish(
+        setLook(doc, [body.id], () => ({ name: to })),
+        `Renamed ${body.name} to ${to}.`,
+      );
+    }
+
+    case "delete_bodies": {
+      const bodies = resolve(partsNow(doc), a.bodies);
+      return finish(
+        removeParts(
+          doc,
+          bodies.map((p) => p.id),
+        ),
+        `Deleted ${bodies.map((p) => p.name).join(", ")}.`,
+      );
+    }
+
+    case "set_parameter": {
+      const pname = String(a.name ?? "").trim();
+      const expression = typeof a.value === "number" ? String(a.value) : String(a.value ?? "").trim();
+      if (!expression) throw new ToolError("Give a value");
+      const unit = a.unit === "deg" || a.unit === "none" ? a.unit : "mm";
+      const comment = typeof a.comment === "string" ? a.comment : undefined;
+      const had = (doc.params ?? []).find((p) => p.name === pname);
+      if (had) {
+        const next = updateParam(doc, had.id, { expression, unit, ...(comment ? { comment } : {}) });
+        return finish(next, `Set ${pname} = ${expression}.`);
+      }
+      const problem = paramNameProblem(doc, pname);
+      if (problem) throw new ToolError(problem);
+      try {
+        evaluate(expression, scope);
+      } catch (e) {
+        throw new ToolError(`${pname}: ${e instanceof Error ? e.message : `can't read ${expression}`}`);
+      }
+      return finish(addParam(doc, { name: pname, expression, unit, ...(comment ? { comment } : {}) }), `Added parameter ${pname} = ${expression}.`);
+    }
+  }
+  throw new ToolError(`There is no tool called ${name}`);
+}
+
+// ── What the AI is told about the model ─────────────────────────────────────
+
+/** The model in a few lines: bodies, parameters and the timeline. Plain text, kept short. */
+export function describeModel(doc: ModelDoc): string {
+  const b = build(doc);
+  const lines: string[] = [`Model "${doc.name}".`];
+  const parts = b.parts.filter((p) => !p.hidden);
+  if (!parts.length) lines.push("No bodies yet.");
+  else {
+    lines.push(`Bodies (${parts.length}):`);
+    for (const p of parts.slice(0, 80)) {
+      const r =
+        p.rotation && (p.rotation.x || p.rotation.y || p.rotation.z) ? `, turned ${round(p.rotation.x)}/${round(p.rotation.y)}/${round(p.rotation.z)}°` : "";
+      const what = p.kind === "solid" ? "sketch-made solid" : p.kind;
+      const look = [p.hole ? "hole" : "", p.colour ?? "", p.reference ? "reference" : ""].filter(Boolean).join(", ");
+      lines.push(
+        `- ${p.name} (id ${p.id}): ${what}, ${fmt(p.size)}, base at ${round(p.position.x)}, ${round(p.position.y)}, ${round(p.position.z)}${r}${look ? `, ${look}` : ""}`,
+      );
+    }
+    if (parts.length > 80) lines.push(`…and ${parts.length - 80} more.`);
+  }
+  const params = doc.params ?? [];
+  if (params.length) {
+    const scope = paramScope(doc);
+    lines.push(
+      `Parameters: ${params.map((p) => `${p.name} = ${p.expression}${scope[p.name] !== undefined ? ` (${round(scope[p.name]!)})` : ""} ${p.unit}`).join("; ")}.`,
+    );
+  }
+  if (doc.features.length) {
+    const tail = doc.features.slice(-30);
+    const n = doc.features.length;
+    lines.push(
+      `Timeline (${n} step${n === 1 ? "" : "s"}${n > 30 ? ", last 30" : ""}): ${tail.map((f) => f.name + (b.failed.has(f.id) ? " [failed]" : "")).join(", ")}.`,
+    );
+  }
+  return lines.join("\n");
+}
+
+/** The fixed instructions every provider gets, kept the same between requests so they can be cached. */
+export const SYSTEM_PROMPT = `You are Ask AI inside BetterCad, a free browser CAD tool for 3D printing robot parts. You build and change the open model by calling tools; each call becomes ordinary timeline steps the person can edit and undo.
+
+How BetterCad works:
+- Millimetres everywhere. Z is up. The floor is z = 0.
+- Shapes sit on their base: position is the centre of the base, so a 10 mm tall box at z = 0 spans z 0 to 10.
+- To cut a hole, add a shape with hole: true where the hole goes, then group it with the solid. Make a through hole taller than the solid and start it below it (for a 5 mm plate at z = 0, a hole from z = -1, 7 mm tall).
+- Cylinder diameter is size.x and size.y. Common printed clearances: M3 screw hole 3.4 mm, M3 nut 6.4 mm across flats.
+- Use set_parameter for the main sizes, then use their names in sizes and positions, so the person can change the model later from Parameters.
+- Name bodies after what they are ("Base plate", "Motor mount").
+
+How to answer:
+- If the request is clear enough to build, build it straight away; don't ask first. Pick sensible sizes for a 3D printed part and say which you picked.
+- If it is too vague to start, ask one short question.
+- Check ids with get_model before changing bodies you didn't make in this answer.
+- When a tool reports an error, fix the call and try again.
+- Finish with one or two short sentences: what you made and the sizes you chose. Second person, sentence case, units shown ("5 mm"), no emoji, no exclamation marks.
+- You can't make fillets, chamfers, sketches or extrudes yet. If someone needs one, build what you can and tell them which tool to use for the rest.`;

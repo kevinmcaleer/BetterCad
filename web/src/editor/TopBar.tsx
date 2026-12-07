@@ -34,6 +34,9 @@ export interface TopBarProps {
   /** The Parameters dialog, open over the view, and opening or closing it. */
   paramsOpen?: boolean;
   onParams?: () => void;
+  /** Ask AI (Kev, 2026-12-07): describe a part and the AI builds it. */
+  aiOpen?: boolean;
+  onAskAi?: () => void;
   canUndo: boolean;
   canRedo: boolean;
   undoLabel: string;
@@ -431,6 +434,17 @@ function rightSide(p: TopBarProps) {
           )}
           <FileMenu {...p} />
         </>
+      )}
+      {p.onAskAi && !p.shared && (
+        <Button
+          icon="sparkle"
+          label={p.ribbon ? "Ask AI" : undefined}
+          aria-label="Ask AI"
+          title="Ask AI: describe a part and it's built for you"
+          shortcut={formatCombo("mod+i")}
+          on={!!p.aiOpen}
+          onClick={p.onAskAi}
+        />
       )}
       {p.helpEntries && !p.phone && (
         <MenuButton label="Help" align="end" entries={p.helpEntries} trigger={(t) => <Button {...t} icon="help" title="Help" data-help-button="" />} />

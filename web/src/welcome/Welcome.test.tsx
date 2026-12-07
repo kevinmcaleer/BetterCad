@@ -56,6 +56,16 @@ describe("Welcome", () => {
     expect(card).toHaveTextContent("BetterCad is in alpha");
   });
 
+  it("offers Describe it with AI when Ask AI is there", async () => {
+    const onDescribe = vi.fn();
+    const { unmount } = render(<Welcome {...props()} />);
+    expect(screen.queryByRole("button", { name: "Describe it with AI" })).toBeNull();
+    unmount();
+    render(<Welcome {...props({ onDescribe })} />);
+    await userEvent.click(screen.getByRole("button", { name: "Describe it with AI" }));
+    expect(onDescribe).toHaveBeenCalled();
+  });
+
   it("puts your recent models first when you come back", async () => {
     const p = props({ recent: [{ id: "r1", name: "Rover chassis", date: Date.now() - 2 * 3600_000 } as WelcomeProps["recent"][number]] });
     render(<Welcome {...p} />);

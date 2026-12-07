@@ -1,0 +1,150 @@
+/* Ask AI (AskAi.tsx): a card at the right of the view. Loads with the card. */
+.bc-ai {
+  position: absolute;
+  z-index: 12;
+  top: var(--bc-view-top);
+  right: var(--bc-view-right);
+  display: flex;
+  flex-direction: column;
+  width: min(380px, calc(100% - var(--bc-view-left) - var(--bc-view-right)));
+  max-height: calc(100% - var(--bc-view-top) - var(--bc-view-bottom));
+  color: var(--bc-color-ink);
+  background: var(--bc-color-bar);
+  border: 1px solid var(--bc-color-line);
+  border-radius: var(--bc-radius-lg);
+  box-shadow: var(--bc-shadow-float);
+  overflow: hidden;
+}
+.bc-ai-head {
+  display: flex;
+  align-items: center;
+  gap: var(--bc-space-3);
+  padding: var(--bc-space-3) var(--bc-space-3) var(--bc-space-3) var(--bc-space-6);
+  border-bottom: 1px solid var(--bc-color-line);
+}
+.bc-ai-head > svg {
+  flex: none;
+  color: var(--bc-color-accent);
+}
+.bc-ai-who {
+  color: var(--bc-color-muted);
+  font-size: var(--bc-type-small-size);
+  white-space: nowrap;
+}
+.bc-ai-list {
+  flex: 1;
+  min-height: 80px;
+  overflow-y: auto;
+  padding: var(--bc-space-4) var(--bc-space-6);
+  display: flex;
+  flex-direction: column;
+  gap: var(--bc-space-4);
+}
+.bc-ai-list p {
+  margin: 0;
+}
+.bc-ai-empty,
+.bc-ai-hint,
+.bc-ai-busy {
+  color: var(--bc-color-muted);
+}
+.bc-ai-hint {
+  font-size: var(--bc-type-small-size);
+}
+.bc-ai-you {
+  align-self: flex-end;
+  max-width: 85%;
+  padding: var(--bc-space-3) var(--bc-space-5);
+  background: var(--bc-color-accent-soft);
+  border-radius: var(--bc-radius-md);
+  white-space: pre-wrap;
+}
+.bc-ai-you img,
+.bc-ai-thumb img {
+  display: block;
+  max-width: 100%;
+  max-height: 120px;
+  border-radius: var(--bc-radius-sm);
+}
+.bc-ai-said {
+  white-space: pre-wrap;
+}
+.bc-ai-step {
+  display: flex;
+  gap: var(--bc-space-3);
+  color: var(--bc-color-muted);
+  font-size: var(--bc-type-small-size);
+}
+.bc-ai-step > svg {
+  flex: none;
+  margin-top: 2px;
+}
+.bc-ai-step-error > svg,
+.bc-ai-problem {
+  color: var(--bc-color-danger);
+}
+.bc-ai-pictures {
+  display: flex;
+  gap: var(--bc-space-3);
+  padding: var(--bc-space-3) var(--bc-space-6) 0;
+  border-top: 1px solid var(--bc-color-line);
+}
+.bc-ai-thumb {
+  position: relative;
+}
+.bc-ai-thumb img {
+  max-height: 56px;
+}
+.bc-ai-thumb button {
+  position: absolute;
+  top: -6px;
+  right: -6px;
+  background: var(--bc-color-bar);
+}
+.bc-ai-ask {
+  padding: var(--bc-space-4) var(--bc-space-6) var(--bc-space-6);
+  border-top: 1px solid var(--bc-color-line);
+}
+.bc-ai-ask textarea {
+  height: auto;
+  padding: var(--bc-space-3) var(--bc-space-4);
+  resize: vertical;
+}
+.bc-ai-foot {
+  display: flex;
+  align-items: center;
+  gap: var(--bc-space-3);
+  margin-top: var(--bc-space-4);
+}
+.bc-ai-setup {
+  display: flex;
+  flex-direction: column;
+  gap: var(--bc-space-5);
+  padding: var(--bc-space-6);
+  overflow-y: auto;
+}
+.bc-ai-setup p {
+  margin: 0;
+}
+.bc-ai-field {
+  display: grid;
+  grid-template-columns: 56px 1fr;
+  align-items: center;
+  gap: var(--bc-space-4);
+}
+.bc-ai-field select {
+  height: var(--bc-control);
+  color: var(--bc-color-ink);
+  background: var(--bc-color-bar);
+  border: 1px solid var(--bc-color-line);
+  border-radius: var(--bc-radius-sm);
+  font: inherit;
+}
+.bc-ai-check {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--bc-space-4);
+}
+.bc-ai-check input {
+  margin-top: 3px;
+}

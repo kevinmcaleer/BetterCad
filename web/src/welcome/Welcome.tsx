@@ -16,6 +16,8 @@ export interface WelcomeProps {
   onShape: () => void;
   onSketch: () => void;
   onOpen: () => void;
+  /** Describe it with AI: opens Ask AI. */
+  onDescribe?: () => void;
   onSample: (id: string) => void;
   /** Starts the first-run tour, which makes a part from sketch to STL. */
   onTour: () => void;
@@ -96,6 +98,12 @@ export function Welcome(p: WelcomeProps) {
                   <span>{a.label}</span>
                 </button>
               ))}
+              {p.onDescribe && (
+                <button type="button" className="bc-welcome-new-btn bc-welcome-describe" onClick={p.onDescribe}>
+                  <Icon name="sparkle" size={20} />
+                  <span>Describe it with AI</span>
+                </button>
+              )}
             </div>
             <p className="bc-welcome-drop">or drop an STL, STEP or .bcad file here</p>
 
