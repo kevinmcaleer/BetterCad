@@ -122,7 +122,7 @@ export interface TopBarProps {
   /** The compact bar's last button: the ribbon's tabs and tools as a sheet, for phones and tablets. */
   onMoreTools?: () => void;
   /**
-   * A phone-wide window: Parameters and Help fold into the account menu, so the bar fits on one row with nothing
+   * A phone-wide window: Parameters, Ask AI and Help fold into the account menu, so the bar fits on one row with nothing
    * cut off at either end.
    */
   phone?: boolean;
@@ -435,7 +435,7 @@ function rightSide(p: TopBarProps) {
           <FileMenu {...p} />
         </>
       )}
-      {p.onAskAi && !p.shared && (
+      {p.onAskAi && !p.shared && !p.phone && (
         <Button
           icon="sparkle"
           label={p.ribbon ? "Ask AI" : undefined}
@@ -466,6 +466,7 @@ function rightSide(p: TopBarProps) {
               : [{ id: "signin", label: "Accounts can't be reached here", icon: "cloudOff" as const, disabled: true, onSelect: () => {} }]),
           { kind: "separator", id: "s1" },
           ...(p.phone && !p.shared ? [{ id: "params", label: "Parameters", icon: "sliders" as const, onSelect: () => p.onParams?.() }] : []),
+          ...(p.phone && !p.shared && p.onAskAi ? [{ id: "ai", label: "Ask AI", icon: "sparkle" as const, onSelect: () => p.onAskAi?.() }] : []),
           ...(p.shared ? [] : [{ id: "print", label: "Print settings", icon: "printer" as const, onSelect: () => p.onPanel("print") }]),
           { id: "settings", label: "Settings", icon: "settings" as const, onSelect: () => p.onPanel("settings") },
           ...(p.onInstall ? [{ id: "install", label: "Install BetterCad", icon: "download" as const, onSelect: p.onInstall }] : []),

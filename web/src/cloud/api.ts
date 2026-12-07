@@ -386,6 +386,10 @@ export function createApi(base = "api/", f: Fetch = (i, o) => fetch(i, o)) {
     savePrinter: (id: string, name: string, data: Record<string, unknown>) =>
       call<Record<string, unknown> & { id: string; modified: string }>("PUT", `printers/${encodeURIComponent(id)}`, { name, data }),
     deletePrinter: (id: string) => call<{ ok: true }>("DELETE", `printers/${encodeURIComponent(id)}`),
+    /** Ask AI keys saved to the account (encrypted on the server), by provider. */
+    aiKeys: () => call<{ keys: Record<string, { key: string; modified: string }> }>("GET", "ai/keys"),
+    saveAiKey: (provider: string, key: string) => call<{ ok: true }>("PUT", `ai/keys/${encodeURIComponent(provider)}`, { key }),
+    deleteAiKey: (provider: string) => call<{ ok: true }>("DELETE", `ai/keys/${encodeURIComponent(provider)}`),
     /** The admin console: every user and their models. 403 unless the account is an admin. */
     /** Opens someone's model read-only for an admin. The server writes nothing for it. */
     adminModel: (id: string) => call<AdminLook>("GET", `admin/models/${encodeURIComponent(id)}`),

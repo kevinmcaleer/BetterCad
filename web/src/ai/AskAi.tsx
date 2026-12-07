@@ -11,7 +11,7 @@ import { useEffect, useRef, useState, type ClipboardEvent, type FormEvent, type 
 import { Button, ESC, Icon, IconButton, useEscape } from "@bettercad/ui";
 import type { ModelDoc } from "@bettercad/kernel/document";
 import { PROVIDERS, ask, providerInfo, type Picture, type ProviderId } from "./providers";
-import { forgetKey, readSettings, saveSettings, type AiSettings } from "./settings";
+import { forgetKey, hasKey, holdKey, readSettings, saveSettings, type AiSettings } from "./settings";
 import { describeModel, runTool } from "./tools";
 import "./askAi.css";
 
@@ -32,7 +32,18 @@ export interface AskAiProps {
   start?: string;
   /** The model can't be changed (an old version, someone else's model). */
   readOnly?: boolean;
+  /** Signed in: keys saved to the kevsrobots account, encrypted on BetterCad's server. */
+  account?: AccountKeys | null;
 }
+
+/** The account's saved Ask AI keys (the api's three calls). */
+export interface AccountKeys {
+  aiKeys: () => Promise<{ keys: Record<string, { key: string; modified: string }> }>;
+  saveAiKey: (provider: string, key: string) => Promise<unknown>;
+  deleteAiKey: (provider: string) => Promise<unknown>;
+}
+
+const reason = (e: unknown) => (e instanceof Error ? e.message : String(e));
 
 type Entry =
   | { kind: "you"; text: string; pictures: Picture[] }
@@ -79,7 +90,17 @@ export function answerLabel(question: string): string {
   return `Ask AI: ${words.length > 40 ? `${words.slice(0, 40).trimEnd()}…` : words || "picture"}`;
 }
 
-function Setup({ settings, onDone, onCancel }: { settings: AiSettings; onDone: (s: AiSettings) => void; onCancel?: () => void }) {
+interface SetupProps {
+  settings: AiSettings;
+  onDone: (s: AiSettings) => void;
+  onCancel?: () => void;
+  account?: AccountKeys | null;
+  /** The providers whose key is saved to the account. */
+  saved: Partial<Record<ProviderId, boolean>>;
+  onSaved: (provider: ProviderId, saved: boolean) => void;
+}
+
+function Setup({ settings, onDone, onCancel, account, saved, onSaved }: SetupProps) {
   const [provider, setProvider] = useState<ProviderId>(settings.provider);
   const info = providerInfo(provider);
   const [model, setModel] = useState(settings.provider === provider ? settings.model : info.defaultModel);
@@ -87,24 +108,56 @@ function Setup({ settings, onDone, onCancel }: { settings: AiSettings; onDone: (
   const [remember, setRemember] = useState(settings.remembered);
   const [adult, setAdult] = useState(settings.adult);
   const [problem, setProblem] = useState<string | null>(null);
-  const hasKey = settings.provider === provider && !!settings.key;
+  const [toAccount, setToAccount] = useState(!!saved[provider]);
+  const [busy, setBusy] = useState(false);
+  useEffect(() => setToAccount(!!saved[provider]), [saved, provider]);
+  const keyHere = settings.provider === provider ? !!settings.key : hasKey(provider);
+  const hasAnyKey = keyHere || !!saved[provider];
 
-  const submit = (e: FormEvent) => {
+  const submit = async (e: FormEvent) => {
     e.preventDefault();
     if (!adult) return setProblem("Tick that you're 18 or older: AI providers ask it of anyone using their API.");
-    if (!key.trim() && !hasKey) return setProblem(`Paste your ${info.label} key.`);
+    if (!key.trim() && !hasAnyKey) return setProblem(`Paste your ${info.label} key.`);
     try {
       saveSettings({ provider, model, key, remember, adult });
-      onDone(readSettings());
     } catch (err) {
-      setProblem(err instanceof Error ? err.message : String(err));
+      return setProblem(reason(err));
     }
+    const now = readSettings();
+    if (account && (toAccount || saved[provider])) {
+      setBusy(true);
+      try {
+        if (toAccount && (key.trim() || now.key)) await account.saveAiKey(provider, key.trim() || now.key!);
+        else if (!toAccount) await account.deleteAiKey(provider);
+        onSaved(provider, toAccount);
+      } catch (err) {
+        setBusy(false);
+        return setProblem(`Saved in this browser, but your kevsrobots account didn't take it: ${reason(err)}`);
+      }
+      setBusy(false);
+    }
+    onDone(now);
+  };
+
+  const forget = async () => {
+    forgetKey(provider);
+    if (account && saved[provider]) {
+      try {
+        await account.deleteAiKey(provider);
+        onSaved(provider, false);
+      } catch (err) {
+        setProblem(`Removed from this browser, but not from your kevsrobots account: ${reason(err)}`);
+        return;
+      }
+    }
+    onDone(readSettings());
   };
 
   return (
-    <form className="bc-ai-setup" onSubmit={submit} aria-label="Set up Ask AI">
+    <form className="bc-ai-setup" onSubmit={(e) => void submit(e)} aria-label="Set up Ask AI">
       <p>
-        Ask AI uses your own AI account. Your key, your questions and your model go straight from this browser to the AI you pick. BetterCad never sees them.
+        Ask AI uses your own AI account. Your key, your questions and your model go straight from this browser to the AI you pick. BetterCad never sees them
+        {account ? ", unless you choose to save the key to your kevsrobots account." : "."}
       </p>
       <label className="bc-ai-field">
         <span>AI</span>
@@ -141,7 +194,7 @@ function Setup({ settings, onDone, onCancel }: { settings: AiSettings; onDone: (
           className="bc-text"
           autoComplete="off"
           spellCheck={false}
-          placeholder={hasKey ? "Key saved. Paste a new one to change it" : info.keyHint}
+          placeholder={hasAnyKey ? "Key saved. Paste a new one to change it" : info.keyHint}
           value={key}
           onChange={(e) => setKey(e.target.value)}
         />
@@ -156,6 +209,12 @@ function Setup({ settings, onDone, onCancel }: { settings: AiSettings; onDone: (
         <input type="checkbox" checked={remember} onChange={(e) => setRemember(e.target.checked)} />
         <span>Remember the key on this device. Leave this off on a shared or school computer.</span>
       </label>
+      {account && (
+        <label className="bc-ai-check">
+          <input type="checkbox" checked={toAccount} onChange={(e) => setToAccount(e.target.checked)} />
+          <span>Save it to my kevsrobots account, so Ask AI works wherever I sign in. It's kept encrypted, and only you can use it.</span>
+        </label>
+      )}
       <label className="bc-ai-check">
         <input type="checkbox" checked={adult} onChange={(e) => setAdult(e.target.checked)} />
         <span>I'm 18 or older</span>
@@ -166,19 +225,17 @@ function Setup({ settings, onDone, onCancel }: { settings: AiSettings; onDone: (
         </p>
       )}
       <div className="bc-ai-foot">
-        {hasKey && (
+        {hasAnyKey && (
           <Button
             variant="danger"
             label="Forget key"
-            onClick={() => {
-              forgetKey(provider);
-              onDone(readSettings());
-            }}
+            title={saved[provider] ? "Remove the key from this browser and your kevsrobots account" : "Remove the key from this browser"}
+            onClick={() => void forget()}
           />
         )}
         <span className="bc-grow" />
         {onCancel && <Button label="Cancel" onClick={onCancel} />}
-        <Button type="submit" variant="primary" label="Save" />
+        <Button type="submit" variant="primary" label="Save" busy={busy} />
       </div>
     </form>
   );
@@ -198,6 +255,35 @@ export function AskAi(p: AskAiProps) {
   const listRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLTextAreaElement>(null);
   const fileRef = useRef<HTMLInputElement>(null);
+
+  const [saved, setSaved] = useState<Partial<Record<ProviderId, boolean>>>({});
+  // Signed in: keys saved to the account come back on any browser, for this tab only.
+  const account = p.account;
+  useEffect(() => {
+    if (!account) return;
+    let live = true;
+    account
+      .aiKeys()
+      .then(({ keys }) => {
+        if (!live) return;
+        const mine: Partial<Record<ProviderId, boolean>> = {};
+        for (const [id, k] of Object.entries(keys)) {
+          if (!PROVIDERS.some((x) => x.id === id)) continue;
+          mine[id as ProviderId] = true;
+          if (!hasKey(id as ProviderId)) holdKey(id as ProviderId, k.key);
+        }
+        setSaved(mine);
+        const s = readSettings();
+        setSettings(s);
+        if (s.key && s.adult) setSetup(false);
+      })
+      .catch(() => {
+        /* offline or signed out: the browser's own key still works */
+      });
+    return () => {
+      live = false;
+    };
+  }, [account]);
 
   useEscape(true, () => (busy ? stop.current?.abort() : p.onClose()), ESC.panel);
   useEffect(() => {
@@ -317,6 +403,9 @@ export function AskAi(p: AskAiProps) {
             setSetup(!s.key || !s.adult);
           }}
           onCancel={settings.key && settings.adult ? () => setSetup(false) : undefined}
+          account={account}
+          saved={saved}
+          onSaved={(id, on) => setSaved((had) => ({ ...had, [id]: on }))}
         />
       ) : (
         <>

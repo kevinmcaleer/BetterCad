@@ -18,6 +18,7 @@ from . import (
     __version__,
     accounts,
     admin,
+    aikeys,
     auth,
     chunks,
     community,
@@ -148,6 +149,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.include_router(models.router(settings))
     app.include_router(places.router(settings))
     app.include_router(printers.router())
+    app.include_router(aikeys.router())
     app.include_router(templates.router())
     app.include_router(parts.router())
     app.include_router(community.router())

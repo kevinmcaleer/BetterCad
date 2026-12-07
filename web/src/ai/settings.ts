@@ -77,6 +77,20 @@ export function saveSettings(next: { provider: ProviderId; model: string; key?: 
   if (value) put(next.remember ? s.local : s.session, API_KEY(next.provider), value);
 }
 
+/** Uses a key for this tab only: one loaded from the person's account after they sign in. */
+export function holdKey(provider: ProviderId, key: string, s = stores()): void {
+  try {
+    s.session?.setItem(API_KEY(provider), key.trim());
+  } catch {
+    /* a private window: they can paste it again */
+  }
+}
+
+/** Is there a key for this provider in this tab or on this device? */
+export function hasKey(provider: ProviderId, s = stores()): boolean {
+  return !!(safe(() => s.session?.getItem(API_KEY(provider)) ?? null) || safe(() => s.local?.getItem(API_KEY(provider)) ?? null));
+}
+
 /** Forgets the key for a provider, on this tab and this device. */
 export function forgetKey(provider: ProviderId, s = stores()): void {
   for (const st of [s.session, s.local]) {
