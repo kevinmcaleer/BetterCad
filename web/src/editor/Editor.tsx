@@ -247,6 +247,7 @@ const TipsCard = lazy(() => import("../tips/Tips").then((m) => ({ default: m.Tip
 const WelcomeHost = lazy(() => import("../welcome/WelcomeHost").then((m) => ({ default: m.WelcomeHost })));
 const StageNotice = lazy(() => import("../stage/StageNotice").then((m) => ({ default: m.StageNotice })));
 const ReportDialog = lazy(() => import("../report/ReportDialog").then((m) => ({ default: m.ReportDialog })));
+const AskAi = lazy(() => import("../ai/AskAi"));
 const ParamsDialog = lazy(() => import("./ParamsPanel").then((m) => ({ default: m.ParamsDialog })));
 const CataloguePanel = lazy(() => import("../catalogue/CataloguePanel").then((m) => ({ default: m.CataloguePanel })));
 const ConstructBar = lazy(() => import("../construct/ConstructBar").then((m) => ({ default: m.ConstructBar })));
@@ -449,6 +450,8 @@ export function Editor({ active = true, model, share: shareToken, sample, frame 
   const [panel, setPanel] = useState<PanelId | null>(() => (window.matchMedia?.(NARROW).matches ? null : "parts"));
   /** The Parameters dialog floats over the view, leaving the browser where it is. */
   const [paramsOpen, setParamsOpen] = useState(false);
+  // Ask AI (Kev, 2026-12-07): open, with a description to start from when there is one.
+  const [ai, setAi] = useState<null | { start?: string }>(null);
   const [propsOpen, setPropsOpen] = useState(false);
   // From 900px up the props panel shows unless put away; the choice lasts between visits. The electronics views keep
   // their own choice, so putting the panel away over the model never hides the inspector you change tracks in.
@@ -2279,6 +2282,12 @@ export function Editor({ active = true, model, share: shareToken, sample, frame 
     if (doc.features.length) setFromLink(false);
   }, [doc.features.length]);
   const welcome = useWelcome(active && emptyState && !fromLink && !frame && !eview && !render, doc.features.length > 0);
+  // Ask AI opened from the top bar or Ctrl+I puts the welcome card away, as picking anything on it does.
+  const closeWelcome = welcome.close;
+  const welcomeOpen = welcome.open;
+  useEffect(() => {
+    if (ai && welcomeOpen) closeWelcome();
+  }, [ai, welcomeOpen, closeWelcome]);
   const showWelcome = welcome.show;
   // Tips wait for the tour, the What's new card and the welcome card.
   const tips = useTips(active && !share && tour.card === null && !whatsNew.card && !welcome.open && !eview);
@@ -3464,6 +3473,15 @@ export function Editor({ active = true, model, share: shareToken, sample, frame 
         icon: "expand",
         run: () => void import("./fullscreen").then((m) => m.switchFullscreen(h().say)),
         keywords: "fullscreen phone tablet",
+      },
+      {
+        id: "ai.ask",
+        label: "Ask AI",
+        group: "Tools",
+        icon: "sparkle",
+        keys: ["mod+i"],
+        run: () => setAi((open) => (open ? null : {})),
+        keywords: "ai claude chatgpt gemini describe generate build assistant llm",
       },
       { id: "help.palette", label: "Find a command", group: "Help", icon: "search", keys: ["mod+k", "/"], run: () => setPaletteOpen(true) },
       { id: "print.overhangs", label: "Check overhangs", group: "View", icon: "printer", run: () => h().printCheck("overhang"), keywords: "support print 45" },
@@ -4728,6 +4746,8 @@ export function Editor({ active = true, model, share: shareToken, sample, frame 
             }
             paramsOpen={paramsOpen}
             onParams={() => setParamsOpen(!paramsOpen)}
+            aiOpen={!!ai}
+            onAskAi={() => setAi(ai ? null : {})}
             tool={tool}
             onArmTool={(id) => (id === "pattern" ? toolbarPattern(false) : armTool(id))}
             onConstruct={startConstruct}
@@ -4841,6 +4861,24 @@ export function Editor({ active = true, model, share: shareToken, sample, frame 
               )}
             </div>
             {paramsDialog}
+            {ai && !frame && (
+              <Suspense fallback={null}>
+                <AskAi
+                  start={ai.start}
+                  getDoc={store.get}
+                  apply={(fn, label, key) => store.edit(fn, label, key)}
+                  seal={store.seal}
+                  undoLabel={store.undoLabel}
+                  undo={store.undo}
+                  readOnly={store.isLocked()}
+                  show={(ids) => {
+                    setSelection(ids);
+                    registry.run("view.fit");
+                  }}
+                  onClose={() => setAi(null)}
+                />
+              </Suspense>
+            )}
             {welcome.open && (
               <Suspense fallback={null}>
                 <WelcomeHost
@@ -4851,6 +4889,7 @@ export function Editor({ active = true, model, share: shareToken, sample, frame 
                   whatsNew={whatsNew}
                   library={() => setPanel("library")}
                   sketch={() => armTool("sketch")}
+                  describe={() => setAi({})}
                   open={open}
                   api={accountsOn ? api : null}
                   signedIn={!!account}
@@ -5414,6 +5453,7 @@ export function Editor({ active = true, model, share: shareToken, sample, frame 
                 <EmptyState
                   onShape={() => setPanel("library")}
                   onSketch={() => armTool("sketch")}
+                  onDescribe={() => setAi({})}
                   onOpen={() => void open()}
                   onSample={(id) => files.openSample(id)}
                   notice={

@@ -117,6 +117,12 @@
   border-radius: var(--bc-radius-lg);
   cursor: pointer;
 }
+.bc-welcome-describe {
+  grid-column: 1 / -1;
+  flex-direction: row;
+  justify-content: center;
+  padding: var(--bc-space-3);
+}
 .bc-welcome-new-btn svg {
   color: var(--bc-color-accent);
 }

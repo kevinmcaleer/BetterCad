@@ -22,6 +22,8 @@ export interface WelcomeHostProps {
   whatsNew: { fresh: string[]; show: () => void; dismiss: () => void };
   library: () => void;
   sketch: () => void;
+  /** Opens Ask AI. */
+  describe?: () => void;
   open: () => unknown;
   api: Api | null;
   signedIn: boolean;
@@ -47,6 +49,7 @@ export function WelcomeHost(h: WelcomeHostProps) {
       onShape={then(h.library)}
       onSketch={then(h.sketch)}
       onOpen={then(h.open)}
+      onDescribe={h.describe && then(h.describe)}
       onSample={then(h.files.openSample)}
       onTour={then(h.tour)}
       onClose={close}
