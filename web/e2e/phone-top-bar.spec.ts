@@ -35,7 +35,7 @@ for (const width of [360, 390]) {
   });
 }
 
-test("on a phone, Parameters and Help sit in the account menu", async ({ page }) => {
+test("on a phone, Parameters, Ask AI and Help sit in the account menu", async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 800 });
   await page.goto("/");
   const top = page.getByRole("banner");
@@ -44,6 +44,7 @@ test("on a phone, Parameters and Help sit in the account menu", async ({ page })
   await top.getByRole("button", { name: "Account and settings" }).click();
   const menu = page.getByRole("menu", { name: "Account and settings" });
   await expect(menu.getByRole("menuitem", { name: "Keyboard shortcuts" })).toBeVisible();
+  await expect(menu.getByRole("menuitem", { name: "Ask AI" })).toBeVisible();
   await menu.getByRole("menuitem", { name: "Parameters" }).click();
   await expect(page.getByRole("dialog", { name: "Parameters" })).toBeVisible();
 });
