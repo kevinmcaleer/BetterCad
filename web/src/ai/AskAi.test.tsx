@@ -86,3 +86,65 @@ describe("Ask AI", () => {
     expect(answerLabel("x".repeat(60))).toBe(`Ask AI: ${"x".repeat(40)}…`);
   });
 });
+
+describe("Ask AI keys saved to the account", () => {
+  function withAccount(keys: Record<string, { key: string; modified: string }> = {}) {
+    const account = {
+      aiKeys: vi.fn(async () => ({ keys })),
+      saveAiKey: vi.fn(async () => ({})),
+      deleteAiKey: vi.fn(async () => ({})),
+    };
+    const store = createStore<ModelDoc>(newDoc());
+    render(
+      <AskAi
+        getDoc={store.get}
+        apply={(fn, label, key) => store.edit(fn, label, key)}
+        seal={store.seal}
+        undoLabel={store.undoLabel}
+        undo={store.undo}
+        show={vi.fn()}
+        onClose={vi.fn()}
+        account={account}
+      />,
+    );
+    return account;
+  }
+
+  it("loads a key saved to the account, for this tab only", async () => {
+    localStorage.setItem("bettercad.ai.adult", "1");
+    withAccount({ anthropic: { key: "sk-ant-saved", modified: "2026-12-07" } });
+    expect(await screen.findByLabelText("Describe what to build or change")).toBeInTheDocument();
+    expect(sessionStorage.getItem("bettercad.ai.key.anthropic")).toBe("sk-ant-saved");
+    expect(localStorage.getItem("bettercad.ai.key.anthropic")).toBeNull();
+  });
+
+  it("saves the key to the account only when you tick it", async () => {
+    const account = withAccount();
+    await waitFor(() => expect(account.aiKeys).toHaveBeenCalled());
+    await userEvent.type(screen.getByLabelText("Key"), "sk-ant-test");
+    await userEvent.click(screen.getByLabelText(/Save it to my kevsrobots account/));
+    await userEvent.click(screen.getByLabelText("I'm 18 or older"));
+    await userEvent.click(screen.getByRole("button", { name: "Save" }));
+    await screen.findByLabelText("Describe what to build or change");
+    expect(account.saveAiKey).toHaveBeenCalledWith("anthropic", "sk-ant-test");
+  });
+
+  it("doesn't send the key anywhere when the tick is off", async () => {
+    const account = withAccount();
+    await waitFor(() => expect(account.aiKeys).toHaveBeenCalled());
+    await userEvent.type(screen.getByLabelText("Key"), "sk-ant-test");
+    await userEvent.click(screen.getByLabelText("I'm 18 or older"));
+    await userEvent.click(screen.getByRole("button", { name: "Save" }));
+    await screen.findByLabelText("Describe what to build or change");
+    expect(account.saveAiKey).not.toHaveBeenCalled();
+    expect(account.deleteAiKey).not.toHaveBeenCalled();
+  });
+
+  it("Forget key removes it from the account too", async () => {
+    const account = withAccount({ anthropic: { key: "sk-ant-saved", modified: "2026-12-07" } });
+    expect(await screen.findByLabelText(/Save it to my kevsrobots account/)).toBeChecked();
+    await userEvent.click(screen.getByRole("button", { name: "Forget key" }));
+    await waitFor(() => expect(account.deleteAiKey).toHaveBeenCalledWith("anthropic"));
+    expect(sessionStorage.getItem("bettercad.ai.key.anthropic")).toBeNull();
+  });
+});

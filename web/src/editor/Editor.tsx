@@ -4871,6 +4871,7 @@ export function Editor({ active = true, model, share: shareToken, sample, frame 
                   undoLabel={store.undoLabel}
                   undo={store.undo}
                   readOnly={store.isLocked()}
+                  account={accountsOn && account ? api : null}
                   show={(ids) => {
                     setSelection(ids);
                     registry.run("view.fit");
