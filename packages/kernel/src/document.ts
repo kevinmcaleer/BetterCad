@@ -378,6 +378,11 @@ export interface MoveFeature extends FeatureBase {
    * rather than each going to `position`.
    */
   together?: boolean;
+  /**
+   * Components jointed to the moved bodies come along (see build). Set on every Move made since 2026-11-22; a Move
+   * saved before then left them where they were, and later steps were drawn against that, so it still does.
+   */
+  carry?: boolean;
 }
 export interface ResizeFeature extends FeatureBase {
   type: "resize";
@@ -1592,7 +1597,7 @@ export function build(doc: ModelDoc, upTo = doc.features.length): Build {
         const key = f.type === "move" ? "position" : "size";
         const change = f.type === "move" ? f.position : f.size;
         // Where each moved body was, so the components jointed to it can follow (below).
-        const was = f.type === "move" && joints.length ? new Map(f.parts.map((id) => [id, placeOfPart(parts[find(id)])] as const)) : null;
+        const was = f.type === "move" && f.carry && joints.length ? new Map(f.parts.map((id) => [id, placeOfPart(parts[find(id)])] as const)) : null;
         if (f.type === "move" && f.together) {
           const r = { ...ZERO, ...f.rotation };
           const by = placeMatrix([f.position.x ?? 0, f.position.y ?? 0, f.position.z ?? 0], [r.x, r.y, r.z]);
@@ -2441,7 +2446,7 @@ export function changeParts(doc: ModelDoc, ids: string[], key: "position" | "siz
   }
   const base = { id: newId("f"), name: nextFeatureName(doc, type), parts: [...ids] };
   if (type === "resize") return insert(doc, i, { ...base, type, size: change });
-  return insert(doc, i, key === "rotation" ? { ...base, type, position: {}, rotation: change } : { ...base, type, position: change });
+  return insert(doc, i, key === "rotation" ? { ...base, type, position: {}, rotation: change, carry: true } : { ...base, type, position: change, carry: true });
 }
 
 /**
@@ -2450,7 +2455,15 @@ export function changeParts(doc: ModelDoc, ids: string[], key: "position" | "siz
  */
 export function liftParts(doc: ModelDoc, ids: string[], dz: number, at?: number): ModelDoc {
   if (!ids.length || !dz) return doc;
-  const f: MoveFeature = { id: newId("f"), type: "move", name: nextFeatureName(doc, "move"), parts: [...ids], position: { z: dz }, together: true };
+  const f: MoveFeature = {
+    id: newId("f"),
+    type: "move",
+    name: nextFeatureName(doc, "move"),
+    parts: [...ids],
+    position: { z: dz },
+    together: true,
+    carry: true,
+  };
   return insert(doc, clampAt(doc, at), f);
 }
 
@@ -2463,7 +2476,7 @@ export function placePart(doc: ModelDoc, id: string, position: Vec3, rotation: V
   const moved = (["x", "y", "z"] as const).some((a) => Math.abs(before.position[a] - position[a]) > 1e-9);
   const turned = (["x", "y", "z"] as const).some((a) => Math.abs(r0[a] - rotation[a]) > 1e-9);
   if (!moved && !turned) return doc;
-  const f: MoveFeature = { id: newId("f"), type: "move", name: nextFeatureName(doc, "move"), parts: [id], position: moved ? { ...position } : {} };
+  const f: MoveFeature = { id: newId("f"), type: "move", name: nextFeatureName(doc, "move"), parts: [id], position: moved ? { ...position } : {}, carry: true };
   if (turned) f.rotation = { ...rotation };
   return insert(doc, i, f);
 }

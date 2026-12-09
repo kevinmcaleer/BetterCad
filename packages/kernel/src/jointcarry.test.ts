@@ -76,7 +76,15 @@ describe("moving a component carries what's jointed to it", () => {
 
   it("carries the child when the parent goes to a new place, and turns it with the parent", () => {
     const doc = duck();
-    doc.features.push({ type: "move", id: "fMove2", name: "Move 2", parts: [TOP], position: { x: 10, y: 0, z: 68.575 }, rotation: { z: 90 } } as Feature);
+    doc.features.push({
+      type: "move",
+      id: "fMove2",
+      name: "Move 2",
+      parts: [TOP],
+      position: { x: 10, y: 0, z: 68.575 },
+      rotation: { z: 90 },
+      carry: true,
+    } as Feature);
     const b = build(doc);
     // trunk_bottom was at (35.214, 0.014, -68.575): turned a quarter about Z, then moved by (10, 0, 68.575).
     const p = b.parts.find((x) => x.id === BOTTOM)!;
@@ -97,5 +105,15 @@ describe("moving a component carries what's jointed to it", () => {
     const b = build(doc);
     expect(b.parts.find((x) => x.id === TOP)!.position.z).toBe(0);
     expect(b.joints[0]!.origin[2]).toBeCloseTo(5.1, 3);
+  });
+});
+
+describe("a Move saved before moves carried jointed parts", () => {
+  it("leaves the jointed parts where they were, so the model builds as it did", () => {
+    const doc = duck();
+    doc.features.push({ type: "move", id: "fOld", name: "Move 2", parts: [TOP], position: { x: 10, y: 0, z: 68.575 } } as Feature);
+    const before = build(duck()).parts.find((x) => x.id === BOTTOM)!.position;
+    const after = build(doc).parts.find((x) => x.id === BOTTOM)!.position;
+    expect(after).toEqual(before);
   });
 });

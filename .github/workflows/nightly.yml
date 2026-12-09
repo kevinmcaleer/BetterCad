@@ -45,9 +45,17 @@ jobs:
           path: nightly-summary.md
           retention-days: 14
 
+  # The whole Chromium suite plus the journeys in WebKit, split test by test across four runners as CI's e2e is.
+  # On one runner it outgrew its 30 minutes by December 2026 (326 tests ran past 28) and was cancelled every
+  # night, so no test result came back at all.
   journeys:
     runs-on: ubuntu-latest
     timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3, 4]
+    name: journeys (${{ matrix.shard }} of 4)
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -61,7 +69,7 @@ jobs:
           path: ~/.cache/ms-playwright
           key: playwright-nightly-${{ runner.os }}-${{ hashFiles('package-lock.json') }}
       - run: npx playwright install --with-deps chromium webkit
-      - run: npm run e2e -- --project=chromium --project=webkit ${GREP:+--grep "$GREP"}
+      - run: npm run e2e -- --project=chromium --project=webkit --shard=${{ matrix.shard }}/4 ${GREP:+--grep "$GREP"}
         env:
           CI: "1"
           PW_WEBKIT: "1"
@@ -72,7 +80,7 @@ jobs:
       - if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: nightly-journeys
+          name: nightly-journeys-${{ matrix.shard }}
           path: web/test-results
           retention-days: 14
 
