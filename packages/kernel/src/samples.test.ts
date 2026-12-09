@@ -19,8 +19,10 @@ describe("samples", () => {
     expect(build(doc).failed.size).toBe(0);
     const t = performance.now();
     const r = new ModelBuilder(oc).build(doc);
-    // The coupons are 20 to 40 cuts; shared CI runners are slower than a laptop.
-    expect(performance.now() - t).toBeLessThan(id.endsWith("-calibration") ? 6000 : 2000);
+    // The coupons are 20 to 40 cuts; shared CI runners are slower than a laptop. The board sample builds its case
+    // round a whole circuit board: about 1 s on a laptop and 1.4 to 3 s on a nightly runner, so it gets the coupons'
+    // time too.
+    expect(performance.now() - t).toBeLessThan(id.endsWith("-calibration") || doc.electronics ? 6000 : 2000);
     expect(r.failed).toEqual([]);
     for (const b of r.bodies) expect(b.measure.volume).toBeGreaterThan(0);
     // Small enough to ship beside the app, with room for a thumbnail.
