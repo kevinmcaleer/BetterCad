@@ -6,6 +6,9 @@ name: Nightly
 on:
   schedule:
     - cron: "0 3 * * *"
+  # A change to this file runs it on its pull request, so a fix to the nightly is seen working before it merges.
+  pull_request:
+    paths: [.github/workflows/nightly.yml]
   workflow_dispatch:
     inputs:
       grep:
