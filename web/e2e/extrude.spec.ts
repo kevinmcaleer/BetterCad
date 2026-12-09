@@ -161,7 +161,10 @@ test("cut a hole right through a body with Through all", async ({ page }) => {
   // Cut picks the block it touches; Through all goes right up through it.
   await page.keyboard.press("e");
   const ops = page.getByRole("group", { name: "Operation" });
-  await pickShape(page, 0, 0, ops.getByRole("button", { name: "New body", pressed: true }));
+  // The extrude starts as a new body when the circle is on the ground, or as a cut when the click for Sketch 2 landed
+  // on the block's top face (the view frames the block tightly, so on a slow runner the point at 25, 25 can be
+  // behind it): either way it is then made a cut, and the hole goes right through.
+  await pickShape(page, 0, 0, ops.getByRole("button", { pressed: true }));
   await ops.getByRole("button", { name: "Cut" }).click();
   const bar = page.getByRole("group", { name: "Extrude options" });
   await expect(bar.getByRole("button", { name: /^Body 1/ })).toBeVisible();
@@ -218,7 +221,10 @@ test("cut up to a face, then drag the arrow to set how deep", async ({ page }) =
   // Cut, To object, then a click on the block's top face: the cut goes up to it.
   await page.keyboard.press("e");
   const ops = page.getByRole("group", { name: "Operation" });
-  await pickShape(page, 0, 0, ops.getByRole("button", { name: "New body", pressed: true }));
+  // The extrude starts as a new body when the circle is on the ground, or as a cut when the click for Sketch 2 landed
+  // on the block's top face (the view frames the block tightly, so on a slow runner the point at 25, 25 can be
+  // behind it): either way it is then made a cut, and the hole goes right through.
+  await pickShape(page, 0, 0, ops.getByRole("button", { pressed: true }));
   await ops.getByRole("button", { name: "Cut" }).click();
   const bar = page.getByRole("group", { name: "Extrude options" });
   await bar.getByRole("button", { name: /^Distance/ }).click();
@@ -282,7 +288,10 @@ test("start an extrude level with a face, so one sketch cuts a pocket in the top
   // Cut, starting at the block's top face, 5 mm down from there.
   await page.keyboard.press("e");
   const ops = page.getByRole("group", { name: "Operation" });
-  await pickShape(page, 0, 0, ops.getByRole("button", { name: "New body", pressed: true }));
+  // The extrude starts as a new body when the circle is on the ground, or as a cut when the click for Sketch 2 landed
+  // on the block's top face (the view frames the block tightly, so on a slow runner the point at 25, 25 can be
+  // behind it): either way it is then made a cut, and the hole goes right through.
+  await pickShape(page, 0, 0, ops.getByRole("button", { pressed: true }));
   await ops.getByRole("button", { name: "Cut" }).click();
   const bar = page.getByRole("group", { name: "Extrude options" });
   await bar.getByRole("button", { name: /^Profile plane/ }).click();
