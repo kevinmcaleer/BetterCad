@@ -72,7 +72,9 @@ jobs:
           path: ~/.cache/ms-playwright
           key: playwright-nightly-${{ runner.os }}-${{ hashFiles('package-lock.json') }}
       - run: npx playwright install --with-deps chromium webkit
-      - run: npm run e2e -- --project=chromium --project=webkit --shard=${{ matrix.shard }}/4 ${GREP:+--grep "$GREP"}
+      # Straight to the web workspace, as CI's e2e does: through the root script npm took these flags as its own, so
+      # every shard ran the whole suite and a grep did nothing.
+      - run: npm run e2e -w web -- --project=chromium --project=webkit --shard=${{ matrix.shard }}/4 ${GREP:+--grep "$GREP"}
         env:
           CI: "1"
           PW_WEBKIT: "1"
