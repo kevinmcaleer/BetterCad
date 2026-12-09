@@ -254,7 +254,7 @@ test("project top and side views from a front view; they stay lined up and follo
   await expect(right).toBeVisible();
 });
 
-test("export a drawing as PDF, SVG, DXF and PNG", { tag: "@journey" }, async ({ page }) => {
+test("export a drawing as PDF, SVG, DXF and PNG", { tag: "@journey" }, async ({ page, browserName }) => {
   // No save picker here, so each file comes as a download.
   await page.addInitScript(() => {
     delete (window as unknown as Record<string, unknown>).showSaveFilePicker;
@@ -280,7 +280,9 @@ test("export a drawing as PDF, SVG, DXF and PNG", { tag: "@journey" }, async ({ 
     await expect(card).toHaveCount(0);
     const chunks: Buffer[] = [];
     for await (const c of (await file.createReadStream())!) chunks.push(c as Buffer);
-    return { name: file.suggestedFilename(), bytes: Buffer.concat(chunks) };
+    // Playwright's WebKit on Linux turns the spaces in a download's name into underscores; Safari keeps them.
+    const name = file.suggestedFilename();
+    return { name: browserName === "webkit" ? name.replace(/_/g, " ") : name, bytes: Buffer.concat(chunks) };
   };
 
   // PDF: one A4 landscape page, 297 × 210 mm in points, squeezed.
@@ -680,6 +682,35 @@ test("change the model and the drawing's sizes follow it @journey", async ({ pag
     const text = (await page.getByRole("button", { name }).locator("text").boundingBox())!;
     return text.y - (view.y + view.height);
   };
+  // TEMP diagnostics for WebKit (remove before merge).
+  {
+    const dim = page.getByRole("button", { name: "Dimension, 40 mm" });
+    const info = await dim
+      .evaluate((g) => {
+        const t = g.querySelector("text")!;
+        const grip = g.querySelector(".bc-size-grip")!;
+        const r = (e: Element) => {
+          const b = e.getBoundingClientRect();
+          return [b.x, b.y, b.width, b.height].map((v) => Math.round(v * 10) / 10);
+        };
+        const tb = t.getBoundingClientRect();
+        const hit = document.elementFromPoint(tb.x + tb.width / 2, tb.y + tb.height / 2);
+        const gb = grip.getBoundingClientRect();
+        const hit2 = document.elementFromPoint(gb.x + gb.width / 2, gb.y + gb.height / 2);
+        const bb = (t as SVGTextElement).getBBox();
+        return {
+          text: r(t),
+          grip: r(grip),
+          bbox: [bb.x, bb.y, bb.width, bb.height],
+          attrs: [t.getAttribute("x"), t.getAttribute("y"), t.getAttribute("font-size")],
+          ctm: (t as SVGGraphicsElement).getScreenCTM()?.a,
+          hitText: hit?.getAttribute("class"),
+          hitGrip: hit2?.getAttribute("class"),
+        };
+      })
+      .catch((e) => String(e));
+    console.log("WEBKIT-DIAG", JSON.stringify(info), JSON.stringify(await top.locator(".bc-view-visible").boundingBox()));
+  }
   const gap = await under("Dimension, 40 mm");
   expect(gap).toBeGreaterThan(0);
 
