@@ -3,12 +3,27 @@ import { expect, type Page } from "@playwright/test";
 /** The schematic's and the board's grid pitch for parts, mm. */
 export const PITCH = 2.54;
 
-/** Where a point of the schematic or the board (mm, y up) is on the page. The canvas says where its drawing sits. */
+/**
+ * Where a point of the schematic or the board (mm, y up) is on the page. The canvas says where its drawing sits. A card
+ * closing resizes the canvas and its view follows a frame or two later, so it waits until both hold still: a click
+ * read in between missed the pin it meant (the LED circuit's wire never started, 2026-12-10 nightly).
+ */
 export async function onCanvas(page: Page, x: number, y: number): Promise<[number, number]> {
   const canvas = page.getByRole("img", { name: /^(Schematic|PCB)/ });
-  const [scale, ox, oy] = (await canvas.getAttribute("data-view"))!.split(" ").map(Number) as [number, number, number];
-  const box = (await canvas.boundingBox())!;
-  return [box.x + ox + x * scale, box.y + oy - y * scale];
+  const read = async () => {
+    const box = (await canvas.boundingBox())!;
+    return { view: (await canvas.getAttribute("data-view"))!, box };
+  };
+  let at = await read();
+  for (let i = 0; i < 20; i++) {
+    await page.waitForTimeout(50);
+    const now = await read();
+    const same = now.view === at.view && now.box.x === at.box.x && now.box.y === at.box.y && now.box.width === at.box.width;
+    at = now;
+    if (same) break;
+  }
+  const [scale, ox, oy] = at.view.split(" ").map(Number) as [number, number, number];
+  return [at.box.x + ox + x * scale, at.box.y + oy - y * scale];
 }
 
 /** Clicks, or taps on a touch screen, a point of the drawing. */
