@@ -1,5 +1,6 @@
 import AxeBuilder from "@axe-core/playwright";
 import { expect, test, type Page } from "@playwright/test";
+import { clickText, textBox } from "./pages/drawing";
 import { runCommand } from "./pages/editor";
 
 /** New drawing from Find a command, on the page size given. */
@@ -254,7 +255,7 @@ test("project top and side views from a front view; they stay lined up and follo
   await expect(right).toBeVisible();
 });
 
-test("export a drawing as PDF, SVG, DXF and PNG", { tag: "@journey" }, async ({ page }) => {
+test("export a drawing as PDF, SVG, DXF and PNG", { tag: "@journey" }, async ({ page, browserName }) => {
   // No save picker here, so each file comes as a download.
   await page.addInitScript(() => {
     delete (window as unknown as Record<string, unknown>).showSaveFilePicker;
@@ -280,7 +281,9 @@ test("export a drawing as PDF, SVG, DXF and PNG", { tag: "@journey" }, async ({ 
     await expect(card).toHaveCount(0);
     const chunks: Buffer[] = [];
     for await (const c of (await file.createReadStream())!) chunks.push(c as Buffer);
-    return { name: file.suggestedFilename(), bytes: Buffer.concat(chunks) };
+    // Playwright's WebKit on Linux turns the spaces in a download's name into underscores; Safari keeps them.
+    const name = file.suggestedFilename();
+    return { name: browserName === "webkit" ? name.replace(/_/g, " ") : name, bytes: Buffer.concat(chunks) };
   };
 
   // PDF: one A4 landscape page, 297 × 210 mm in points, squeezed.
@@ -395,14 +398,13 @@ test("dimension an edge and a hole, drag a size by its text and delete it", { ta
   await expect(page.getByRole("button", { name: "Edge, 36 mm long" })).toHaveCount(0);
 
   // Dragging the text moves the size; the view stays where it was.
-  const text = length.locator("text");
-  const before = (await text.boundingBox())!;
+  const before = await textBox(length);
   await page.mouse.move(before.x + before.width / 2, before.y + before.height / 2);
   await page.mouse.down();
   await page.mouse.move(before.x + before.width / 2, before.y + before.height / 2 + 12, { steps: 3 });
   await page.mouse.move(before.x + before.width / 2, before.y + before.height / 2 + 24, { steps: 3 });
   await page.mouse.up();
-  await expect.poll(async () => (await text.boundingBox())!.y - before.y).toBeGreaterThan(20);
+  await expect.poll(async () => (await textBox(length)).y - before.y).toBeGreaterThan(20);
   expect((await top.locator(".bc-view-hit").boundingBox())!.y).toBeCloseTo(box.y, 0);
 
   // Delete takes a size away.
@@ -445,7 +447,7 @@ test("arrange a view's dimensions into rows @journey @visual", async ({ page }) 
   await top.locator(".bc-view-hit").click({ button: "right", position: { x: box.width / 2 + 40, y: 20 } });
   await page.getByRole("menuitem", { name: "Arrange dimensions" }).click();
   const y = async (name: string) => {
-    const b = (await page.getByRole("button", { name }).locator("text").boundingBox())!;
+    const b = await textBox(page.getByRole("button", { name }));
     return b.y + b.height / 2;
   };
   // The two that meet end to end share the first row; the overall length is outside them.
@@ -453,7 +455,7 @@ test("arrange a view's dimensions into rows @journey @visual", async ({ page }) 
   expect((await y("Dimension, 40 mm")) - (await y("Dimension, 36 mm"))).toBeGreaterThan(10);
   expect(await y("Dimension, 36 mm")).toBeGreaterThan(box.y + box.height);
   // The hole's size is on a leader outside the view.
-  const leader = (await page.getByRole("button", { name: "Dimension, Ø4.5 mm" }).locator("text").boundingBox())!;
+  const leader = await textBox(page.getByRole("button", { name: "Dimension, Ø4.5 mm" }));
   expect(leader.x > box.x + box.width || leader.y + leader.height < box.y).toBe(true);
 
   await page.locator(".bc-sheet-paper").click({ position: { x: 5, y: 5 } });
@@ -639,8 +641,8 @@ test("auto dimension a view, turn the slider up and keep the sizes @journey @vis
   await expect(page.locator(".bc-size")).toHaveCount(total);
   // The overall length is under the view, outside the shorter sizes.
   const box = (await top.locator(".bc-view-hit").boundingBox())!;
-  const length = (await page.getByRole("button", { name: "Dimension, 40 mm" }).locator("text").boundingBox())!;
-  const short = (await page.getByRole("button", { name: "Dimension, 4 mm" }).locator("text").boundingBox())!;
+  const length = await textBox(page.getByRole("button", { name: "Dimension, 40 mm" }));
+  const short = await textBox(page.getByRole("button", { name: "Dimension, 4 mm" }));
   expect(short.y).toBeGreaterThan(box.y + box.height);
   expect(length.y).toBeGreaterThan(short.y + 10);
 
@@ -677,7 +679,7 @@ test("change the model and the drawing's sizes follow it @journey", async ({ pag
   const top = page.getByRole("button", { name: /^Top view, / });
   const under = async (name: string) => {
     const view = (await top.locator(".bc-view-visible").boundingBox())!;
-    const text = (await page.getByRole("button", { name }).locator("text").boundingBox())!;
+    const text = await textBox(page.getByRole("button", { name }));
     return text.y - (view.y + view.height);
   };
   const gap = await under("Dimension, 40 mm");
@@ -889,13 +891,13 @@ test("write a hole note, a leader and loose text, and give a size a tolerance @j
 
   // Dragging a note by its text moves it; the view stays where it was.
   const box = (await top.locator(".bc-view-hit").boundingBox())!;
-  const before = (await loose.locator("text").boundingBox())!;
+  const before = await textBox(loose);
   await page.mouse.move(before.x + before.width / 2, before.y + before.height / 2);
   await page.mouse.down();
   await page.mouse.move(before.x + before.width / 2, before.y + before.height / 2 + 40, { steps: 3 });
   await page.mouse.move(before.x + before.width / 2, before.y + before.height / 2 + 80, { steps: 3 });
   await page.mouse.up();
-  await expect.poll(async () => (await loose.locator("text").boundingBox())!.y - before.y).toBeGreaterThan(70);
+  await expect.poll(async () => (await textBox(loose)).y - before.y).toBeGreaterThan(70);
   expect((await top.locator(".bc-view-hit").boundingBox())!.y).toBeCloseTo(box.y, 0);
 
   // Enter on a note changes its words.
@@ -912,7 +914,7 @@ test("write a hole note, a leader and loose text, and give a size a tolerance @j
   await page.getByRole("button", { name: "Edge, 36 mm long" }).last().click();
   await page.mouse.click(box.x + box.width / 2, box.y + box.height + 30);
   await dim.getByRole("button", { name: "Finish" }).click();
-  await page.getByRole("button", { name: "Dimension, 36 mm" }).locator("text").click({ button: "right" });
+  await clickText(page, page.getByRole("button", { name: "Dimension, 36 mm" }), { button: "right" });
   await page.getByRole("menuitem", { name: "Tolerance…" }).click();
   const tol = page.getByRole("dialog", { name: "Tolerance on 36 mm" });
   await tol.getByLabel("Tolerance").selectOption({ label: "Plus and minus" });

@@ -1,4 +1,5 @@
 import { expect, test, type Locator, type Page } from "@playwright/test";
+import { clickText } from "./pages/drawing";
 import { runCommand } from "./pages/editor";
 
 type View = { __bcView: { project(p: number[]): { x: number; y: number }; preset(p: string): void } };
@@ -91,7 +92,7 @@ test("double-click a size on a drawing to edit the sketch dimension that sets it
   await expect(props.getByRole("button", { name: "Edit in model" })).toBeVisible();
 
   // A double-click leaves the drawing for the sketch, with that dimension open for typing.
-  await size.locator("text").dblclick();
+  await clickText(page, size, { double: true });
   await expect(page.getByText("Editing Sketch 1. Enter finishes.").first()).toBeVisible();
   await expect(sheet).toHaveCount(0);
   const input = page.getByRole("textbox", { name: "Size in mm" });
@@ -117,7 +118,7 @@ test("double-click a size on a drawing to edit the sketch dimension that sets it
   await page.getByRole("button", { name: "Edge, 12 mm long" }).first().click({ force: true });
   await card.getByRole("button", { name: "Place" }).click();
   await card.getByRole("button", { name: "Finish" }).click();
-  await page.getByRole("button", { name: "Dimension, 12 mm" }).locator("text").click({ button: "right" });
+  await clickText(page, page.getByRole("button", { name: "Dimension, 12 mm" }), { button: "right" });
   await page.getByRole("menuitem", { name: "Edit in model" }).click();
   await expect(sheet).toHaveCount(0);
   await expect(page.getByRole("textbox", { name: "Distance" })).toHaveValue("12");

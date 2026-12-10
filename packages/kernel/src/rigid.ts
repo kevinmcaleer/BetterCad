@@ -51,7 +51,7 @@ export function placeRigid(doc: ModelDoc, id: string, position: Vec3, rotation: 
   if (still(by.position) && still(by.rotation)) return doc;
   const [x, y, z] = by.position;
   const [rx, ry, rz] = by.rotation;
-  const f: MoveFeature = { id: newId("f"), type: "move", name: nextFeatureName(doc, "move"), parts: ids, position: { x, y, z }, together: true };
+  const f: MoveFeature = { id: newId("f"), type: "move", name: nextFeatureName(doc, "move"), parts: ids, position: { x, y, z }, together: true, carry: true };
   if (!still(by.rotation)) f.rotation = { x: rx, y: ry, z: rz };
   return insert(doc, i, f);
 }
