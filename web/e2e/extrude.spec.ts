@@ -142,10 +142,15 @@ test("cut a hole right through a body with Through all", async ({ page }) => {
   await distance.press("Enter");
   await expect(page.getByText("Extruded one shape 20 mm")).toBeVisible();
 
-  // A 6 mm circle on the ground plane under it. The body is still meshing, so opening the sketch can take a while
-  // on a busy machine.
+  // A 6 mm circle on the ground plane under it. The view frames the new block tightly, close enough that the ray to the
+  // ground at 25, 25 could cross the block's top face (the 2026-12-03 and 2026-12-09 nightlies sketched on it), so
+  // zoom out first. The body is still meshing, so opening the sketch can take a while on a busy machine.
+  const canvas = (await page.getByTestId("view-canvas").boundingBox())!;
+  await page.mouse.move(canvas.x + canvas.width / 2, canvas.y + canvas.height / 2);
+  for (let i = 0; i < 4; i++) await page.mouse.wheel(0, 400);
   await page.keyboard.press("k");
   await click(page, 25, 25);
+  await expect(page.getByText("Sketching on the XY plane. Enter finishes.").first()).toBeVisible({ timeout: 15_000 });
   await expect(page.getByRole("toolbar", { name: "Sketch tools" })).toBeVisible({ timeout: 15_000 });
   await page.waitForTimeout(800);
   await page.keyboard.press("c");
@@ -161,10 +166,7 @@ test("cut a hole right through a body with Through all", async ({ page }) => {
   // Cut picks the block it touches; Through all goes right up through it.
   await page.keyboard.press("e");
   const ops = page.getByRole("group", { name: "Operation" });
-  // The extrude starts as a new body when the circle is on the ground, or as a cut when the click for Sketch 2 landed
-  // on the block's top face (the view frames the block tightly, so on a slow runner the point at 25, 25 can be
-  // behind it): either way it is then made a cut, and the hole goes right through.
-  await pickShape(page, 0, 0, ops.getByRole("button", { pressed: true }));
+  await pickShape(page, 0, 0, ops.getByRole("button", { name: "New body", pressed: true }));
   await ops.getByRole("button", { name: "Cut" }).click();
   const bar = page.getByRole("group", { name: "Extrude options" });
   await expect(bar.getByRole("button", { name: /^Body 1/ })).toBeVisible();
@@ -221,10 +223,7 @@ test("cut up to a face, then drag the arrow to set how deep", async ({ page }) =
   // Cut, To object, then a click on the block's top face: the cut goes up to it.
   await page.keyboard.press("e");
   const ops = page.getByRole("group", { name: "Operation" });
-  // The extrude starts as a new body when the circle is on the ground, or as a cut when the click for Sketch 2 landed
-  // on the block's top face (the view frames the block tightly, so on a slow runner the point at 25, 25 can be
-  // behind it): either way it is then made a cut, and the hole goes right through.
-  await pickShape(page, 0, 0, ops.getByRole("button", { pressed: true }));
+  await pickShape(page, 0, 0, ops.getByRole("button", { name: "New body", pressed: true }));
   await ops.getByRole("button", { name: "Cut" }).click();
   const bar = page.getByRole("group", { name: "Extrude options" });
   await bar.getByRole("button", { name: /^Distance/ }).click();
@@ -288,10 +287,7 @@ test("start an extrude level with a face, so one sketch cuts a pocket in the top
   // Cut, starting at the block's top face, 5 mm down from there.
   await page.keyboard.press("e");
   const ops = page.getByRole("group", { name: "Operation" });
-  // The extrude starts as a new body when the circle is on the ground, or as a cut when the click for Sketch 2 landed
-  // on the block's top face (the view frames the block tightly, so on a slow runner the point at 25, 25 can be
-  // behind it): either way it is then made a cut, and the hole goes right through.
-  await pickShape(page, 0, 0, ops.getByRole("button", { pressed: true }));
+  await pickShape(page, 0, 0, ops.getByRole("button", { name: "New body", pressed: true }));
   await ops.getByRole("button", { name: "Cut" }).click();
   const bar = page.getByRole("group", { name: "Extrude options" });
   await bar.getByRole("button", { name: /^Profile plane/ }).click();
