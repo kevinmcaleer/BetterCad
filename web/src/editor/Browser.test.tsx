@@ -384,6 +384,41 @@ describe("components (#171)", () => {
     expect(reference).toHaveBeenLastCalledWith(null);
   });
 
+  it("exports a component's bodies, nested ones too, or the whole model's, as one", async () => {
+    const onExport = vi.fn();
+    const m = nested();
+    render(
+      <BrowserPanel
+        model={m}
+        selection={[]}
+        onSelect={() => {}}
+        onAdd={() => {}}
+        onToggle={() => {}}
+        onBodiesHidden={() => {}}
+        onSketchesHidden={() => {}}
+        onExportBodies={onExport}
+        onOrigin={() => {}}
+        onPicked={() => {}}
+        onSelectSketch={() => {}}
+        onRename={() => {}}
+        onRenameModel={() => {}}
+        onRenameSketch={() => {}}
+        onReorder={() => {}}
+        onSketchOn={() => {}}
+        partMenu={() => []}
+        sketchMenu={() => []}
+        renameId={null}
+        onRenameIdChange={() => {}}
+      />,
+    );
+    fireEvent.contextMenu(screen.getAllByText("Component 1")[0]!);
+    await userEvent.click(screen.getByRole("menuitem", { name: "Export…" }));
+    expect(onExport).toHaveBeenLastCalledWith(["a", "b", "d"], "Component 1");
+    fireEvent.contextMenu(screen.getAllByText(m.name)[0]!);
+    await userEvent.click(screen.getByRole("menuitem", { name: "Export…" }));
+    expect(onExport).toHaveBeenLastCalledWith(["a", "b", "c", "d"], m.name);
+  });
+
   it("offers Remove on an inserted model's component, but not in a shared model", async () => {
     const onRemove = vi.fn();
     const props = {

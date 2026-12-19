@@ -500,7 +500,7 @@ export function Editor({ active = true, model, share: shareToken, sample, frame 
   /** The format the Export dialog opens on, when something other than your last choice asks (Render's glTF offer). */
   const [exportFormat, setExportFormat] = useState<ExportFormat | undefined>();
   /** Bodies exported from their right-click menu, or null for the whole model. */
-  const [exportBodies, setExportBodies] = useState<string[] | null>(null);
+  const [exportBodies, setExportBodies] = useState<{ ids: string[]; name?: string } | null>(null);
   // Render (#197): the session while the Render view is open, and where its camera got to.
   const [render, setRender] = useState<RenderSession | null>(null);
   const renderCam = useRef<CameraState | null>(null);
@@ -2302,9 +2302,11 @@ export function Editor({ active = true, model, share: shareToken, sample, frame 
   // Ask AI opened from the top bar or Ctrl+I puts the welcome card away, as picking anything on it does.
   const closeWelcome = welcome.close;
   const welcomeOpen = welcome.open;
+  // A put-away card (its conversation kept) doesn't count, or Help → Welcome could never open again.
+  const aiOnScreen = !!ai && aiShown;
   useEffect(() => {
-    if (ai && welcomeOpen) closeWelcome();
-  }, [ai, welcomeOpen, closeWelcome]);
+    if (aiOnScreen && welcomeOpen) closeWelcome();
+  }, [aiOnScreen, welcomeOpen, closeWelcome]);
   const showWelcome = welcome.show;
   // Tips wait for the tour, the What's new card and the welcome card.
   const tips = useTips(active && !share && tour.card === null && !whatsNew.card && !welcome.open && !eview);
@@ -4448,7 +4450,7 @@ export function Editor({ active = true, model, share: shareToken, sample, frame 
         icon: "download",
         disabled: !chosen.length,
         onSelect: () => {
-          setExportBodies(chosen.map((p) => p.id));
+          setExportBodies({ ids: chosen.map((p) => p.id) });
           setExportOpen(true);
         },
       },
@@ -5119,6 +5121,10 @@ export function Editor({ active = true, model, share: shareToken, sample, frame 
               isolateMenu={isolateEntries}
               onBodiesGhost={ghostBodies}
               referenceMenu={referenceEntries}
+              onExportBodies={(ids, name) => {
+                setExportBodies({ ids, name });
+                setExportOpen(true);
+              }}
               componentMenu={(id) => {
                 const f = doc.features.find((x) => x.id === id);
                 if (f?.type === "link")
@@ -5939,7 +5945,8 @@ export function Editor({ active = true, model, share: shareToken, sample, frame 
               setExportFormat(undefined);
               setExportBodies(null);
             }}
-            bodies={exportBodies ?? undefined}
+            bodies={exportBodies?.ids}
+            name={exportBodies?.name}
             onExported={tour.onExported}
             printer={printer.id === "custom" ? "your printer" : `a ${printer.name}`}
             fitProblem={fitProblem}

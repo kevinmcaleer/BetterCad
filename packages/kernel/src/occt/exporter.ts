@@ -34,6 +34,8 @@ export interface ExportRequest {
    * track's pieces, a pattern's copies) share a file, which lists where each copy goes.
    */
   same?: boolean;
+  /** 3MF, one file: the bodies as parts of one object, so a slicer keeps them together (print in place). */
+  whole?: boolean;
   /** Leave bodies where they are instead of putting the lowest point on Z = 0. */
   keepPosition?: boolean;
   /** Export the bodies as the joints are posed (#173) instead of at home. */
@@ -225,7 +227,12 @@ export class Exporter {
         files.push({ name: g.file, data: out.gltf }, { name: bin, data: out.bin });
       } else if (r.format === "glb") files.push({ name: g.file, data: writeGlb(r.name, bodies) });
       else
-        files.push({ name: g.file, data: r.format === "stl" ? writeStl(r.name, bodies) : write3mf(r.name, bodies), centre, parts: g.parts.map((p) => p.id) });
+        files.push({
+          name: g.file,
+          data: r.format === "stl" ? writeStl(r.name, bodies) : write3mf(r.name, bodies, r.whole),
+          centre,
+          parts: g.parts.map((p) => p.id),
+        });
     }
     return { files, triangles: total, skipped };
   }

@@ -498,6 +498,8 @@ export interface BrowserPanelProps {
   partMenu: (ids: string[]) => MenuEntry[];
   /** A component's own entries: Make external for one made here, Remove for an inserted model (#480). */
   componentMenu?: (id: string) => MenuEntry[];
+  /** Export these bodies together (a component's, or the whole model's), named after what they are. */
+  onExportBodies?: (ids: string[], name: string) => void;
   sketchMenu: (id: string) => MenuEntry[];
   renameId: string | null;
   onRenameIdChange: (id: string | null) => void;
@@ -842,6 +844,9 @@ export function BrowserPanel(p: BrowserPanelProps) {
               { id: "sketches", label: "Drawing from sketches", icon: "drawing", onSelect: () => p.onDrawing?.("fromSketches") },
             ],
       };
+    // Print in place (a hinge, a box and its lid): every body of a component or the model in one file.
+    const exportEntry = (ids: string[], name: string): MenuEntry[] =>
+      p.onExportBodies ? [{ id: "export", label: "Export…", icon: "download", disabled: !ids.length, onSelect: () => p.onExportBodies?.(ids, name) }] : [];
     const link = model.links?.find((l) => l.id === id);
     const heldIds = (c: string) => {
       const h = owners(model).held(c);
@@ -859,11 +864,28 @@ export function BrowserPanel(p: BrowserPanelProps) {
           ...(p.isolateMenu?.(heldIds(id), link.name) ?? []),
           ...(model.readOnly ? [] : (p.referenceMenu?.(heldIds(id), link.name) ?? [])),
           { id: "rename", label: "Rename", icon: "pencil", keys: "F2", onSelect: () => p.onRenameIdChange(id) },
+          ...exportEntry(
+            owners(model)
+              .held(id)
+              .parts.map((x) => x.id),
+            link.name,
+          ),
           ...(model.readOnly ? [] : (p.componentMenu?.(id) ?? [])),
         ],
       };
-    if (id === ROW.root && model.active && !model.readOnly)
-      return { title: model.name, entries: [{ id: "activate", label: "Activate the model", icon: "radioOn", onSelect: () => p.onActivate?.(null) }] };
+    if (id === ROW.root)
+      return {
+        title: model.name,
+        entries: [
+          ...(model.active && !model.readOnly
+            ? [{ id: "activate", label: "Activate the model", icon: "radioOn" as const, onSelect: () => p.onActivate?.(null) }]
+            : []),
+          ...exportEntry(
+            model.parts.map((x) => x.id),
+            model.name,
+          ),
+        ],
+      };
     if (model.parts.some((x) => x.id === id)) {
       const chosen = model.parts.filter((x) => p.selection.includes(x.id));
       return { title: chosen.length > 1 ? `${chosen.length} parts` : chosen[0]?.name, entries: p.partMenu(p.selection) };

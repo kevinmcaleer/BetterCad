@@ -66,6 +66,7 @@ export interface LeftPanelProps {
   onBodiesGhost?: BrowserPanelProps["onBodiesGhost"];
   referenceMenu?: BrowserPanelProps["referenceMenu"];
   componentMenu?: BrowserPanelProps["componentMenu"];
+  onExportBodies?: BrowserPanelProps["onExportBodies"];
   onBrowserPicked: (id: string | null) => void;
   onRowPick?: (id: string) => boolean;
   onSketchOn: (plane: WorldPlaneName) => void;
@@ -170,6 +171,7 @@ function PartsPanel(p: LeftPanelProps) {
       onBodiesGhost={p.onBodiesGhost}
       referenceMenu={p.referenceMenu}
       componentMenu={p.componentMenu}
+      onExportBodies={p.onExportBodies}
       onOrigin={p.onOrigin}
       onPicked={p.onBrowserPicked}
       onRowPick={p.onRowPick}
