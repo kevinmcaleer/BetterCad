@@ -7,9 +7,11 @@ changes. The code is in `web/src/drawing/`, a chunk that loads the first time a 
 
 ## Making one
 
-Open the view style menu (Shaded) and choose **New drawing**. Pick a page size and the sheet opens in place of the 3D
-view. Drawings are listed under **Drawings** in the browser; click one to open it (F2 or its right-click menu renames it), and **Finish drawing** goes
-back to the model.
+Choose **New drawing** on the Drawing tab of the ribbon, or right-click **Drawings** in the browser. **Every part**
+makes one drawing with a page per part, and **From sketches** one with a page per sketch. Pick a page size and the
+sheet opens in place of the 3D view. Drawings are listed under **Drawings** in the browser; click one to open it (F2
+or its right-click menu renames it). There is no Finish button: choose another tab, a model tool or a row in the
+browser to go back to the model (**Finish drawing** is still in Ctrl+K).
 
 | Key | Tool | What it does |
 | --- | --- | --- |
