@@ -29,6 +29,8 @@ export interface BodyMesh {
    */
   faceEdgeList?: Uint32Array;
   faceEdgeStart?: Uint32Array;
+  /** A surface (#853): faces with no inside, so both sides show and it has no volume. */
+  open?: true;
 }
 
 export interface Bounds {

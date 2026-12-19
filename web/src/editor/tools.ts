@@ -17,6 +17,8 @@ export type ToolId =
   | "fillet"
   | "shell"
   | "offsetFace"
+  | "offsetSurface"
+  | "thicken"
   | "hole"
   | "mount"
   | "gear"
@@ -143,6 +145,20 @@ export const TOOLS: Tool[] = [
     help: "Click the faces to move: flat ones, or the wall of a hole.",
   },
   {
+    id: "offsetSurface",
+    label: "Offset surface",
+    icon: "offsetSurface",
+    title: "Copy faces as a surface",
+    help: "Click the faces to copy as a surface.",
+  },
+  {
+    id: "thicken",
+    label: "Thicken",
+    icon: "thicken",
+    title: "Give a surface a wall",
+    help: "Click the surface to thicken.",
+  },
+  {
     id: "measure",
     label: "Measure",
     icon: "ruler",
@@ -188,6 +204,7 @@ export const TOOL_GROUPS: { id: string; label: string; tools: Tool[] }[] = [
   { id: "make", label: "Make", tools: byId(["sketch", "extrude", "pushpull", "revolve", "loft", "sweep", "gear", "construct", "canvas"]) },
   { id: "change", label: "Change", tools: byId(["combine", "split", "hole", "fillet", "shell", "offsetFace", "pattern", "mount", "decal", "joint"]) },
   { id: "check", label: "Check", tools: byId(["measure", "section"]) },
+  { id: "surface", label: "Surface", tools: byId(["offsetSurface", "thicken"]) },
 ];
 
 export type ViewId = "iso" | "front" | "side" | "top";

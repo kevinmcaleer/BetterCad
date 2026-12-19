@@ -15,6 +15,7 @@ bar) has the tour, tips, keyboard shortcuts, What's new and the Electronics guid
 | [Gears and drives](gears.md) | Gears, racks, pulleys and driven joints |
 | [Robot parts](parts.md) | Servos, motors, boards and sensors to design round |
 | [Turning a mesh into editable geometry](mesh-to-cad.md) | Making an STL's holes and faces editable |
+| [Surfaces](surfaces.md) | The Surface tab: Offset surface and Thicken, and what comes next |
 | [Print checks](print-checks.md) | The bed, overhangs, thin walls, orientation and print weight |
 | [Drawings](drawings.md) | 2D drawings with views, dimensions, sections, parts lists and title blocks |
 | [Render](render.md) | Path-traced pictures, the film strip, Draw on and camera move videos |

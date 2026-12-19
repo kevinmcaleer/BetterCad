@@ -18,6 +18,7 @@ const TABS: [Tab, string][] = [
   ["drawing", "Drawing"],
   ["render", "Render"],
   ["electronics", "Electronics"],
+  ["surface", "Surface"],
 ];
 
 // Render has no tools of its own on the ribbon: choosing it opens the Render view, as on the desktop ribbon.

@@ -217,6 +217,21 @@ export interface Part {
   mass?: number;
   /** A mirrored or turned copy of another body (#69), made from it as it stood. */
   copy?: CopySpec;
+  /** A surface (#853): faces taken off another body as it stood, with no inside until it is thickened or closed. */
+  sheet?: SheetSpec;
+}
+
+/** Where a surface body comes from (Offset surface, #873): faces of `body`, moved `offset` mm along their normals. */
+export interface SheetSpec {
+  /** The body the faces are on, as it stood then. */
+  body: Part;
+  /** The faces, numbered on that body, and by name (#47) so they are found again when earlier steps change it. */
+  refs: number[];
+  names?: string[];
+  /** Out of the body when positive, into it when negative, a plain copy at 0. */
+  offset: number;
+  /** Where the surface's own origin stood when it was made, so moving the surface later carries it. */
+  at: { position: Vec3; rotation?: Vec3 };
 }
 
 /** Where an imported body comes from: body `index` of the file kept as `blob`. Meshes (STL, 3MF) can't be filleted. */
@@ -232,7 +247,7 @@ export interface ImportSpec {
 /** One boolean made into a part by a later step (the step's id, so a failure lands on its tile). */
 export interface BodyOp {
   /** A boolean with a tool, or a finish on the part's own edges and faces. */
-  op: "join" | "cut" | "intersect" | "fillet" | "chamfer" | "shell" | "pushpull" | "offsetFace" | "hole" | "plug";
+  op: "join" | "cut" | "intersect" | "fillet" | "chamfer" | "shell" | "pushpull" | "offsetFace" | "thicken" | "hole" | "plug";
   /** Edges (fillet, chamfer) or faces left open (shell), numbered on the part as it was before this op. */
   refs?: number[];
   /** The same edges or faces by name (#47), found again when earlier steps change; `refs` is the fallback. */
@@ -241,6 +256,8 @@ export interface BodyOp {
   size?: number;
   /** A shell that grows outward instead of keeping the outer size. */
   outside?: boolean;
+  /** Thicken: which way the wall grows from the surface. */
+  side?: ThickenSide;
   /** An extrude's prism, in the part's own coordinates. */
   tool?: PrismSpec;
   /** Holes (#70) cut into the part, in its own coordinates. */
@@ -563,7 +580,7 @@ export interface FinishFeature extends FeatureBase {
    * Push/pull (#65) moves one flat face along its normal: out joins, in cuts. Offset face (#264) moves several faces,
    * flat or round, with their neighbours stretched to meet them. Both sizes are signed: out is positive.
    */
-  type: "fillet" | "chamfer" | "shell" | "pushpull" | "offsetFace";
+  type: "fillet" | "chamfer" | "shell" | "pushpull" | "offsetFace" | "thicken";
   part: string;
   /** Edges for fillet and chamfer; faces to leave open for shell. */
   refs: number[];
@@ -576,6 +593,25 @@ export interface FinishFeature extends FeatureBase {
   size: number;
   /** Shell only: grow outward. */
   outside?: boolean;
+  /** Thicken (#874) only: the wall grows along the surface's normals, against them, or half each way. */
+  side?: ThickenSide;
+}
+/** Which way Thicken grows a surface's wall. */
+export type ThickenSide = "out" | "in" | "both";
+/**
+ * Offset surface (#873, #876): faces of a body copied as a new surface body, `distance` mm along their normals (0 is
+ * a plain copy). The source body is left as it is, and the surface follows it when earlier steps change.
+ */
+export interface SurfaceFeature extends FeatureBase {
+  type: "surface";
+  /** The body the faces are on. */
+  part: string;
+  refs: number[];
+  names?: string[];
+  /** mm: out of the body when positive, into it when negative. */
+  distance: number;
+  /** The new surface body's part. */
+  body: { id: string; name: string };
 }
 /**
  * A decal (#263): a picture on a flat face of a body. It makes no geometry: the view draws it over the face, and it
@@ -868,6 +904,7 @@ export type Feature =
   | CombineFeature
   | FinishFeature
   | HoleFeature
+  | SurfaceFeature
   | DecalFeature;
 export type FeatureType = Feature["type"];
 
@@ -1051,6 +1088,8 @@ export const FEATURE_LABEL: Record<FeatureType, string> = {
   shell: "Shell",
   pushpull: "Push/pull",
   offsetFace: "Offset face",
+  thicken: "Thicken",
+  surface: "Offset surface",
   revolve: "Revolve",
   loft: "Loft",
   sweep: "Sweep",
@@ -1198,6 +1237,8 @@ const BUILT = new Set<string>([
   "shell",
   "pushpull",
   "offsetFace",
+  "thicken",
+  "surface",
   "hole",
   "decal",
 ]);
@@ -1985,6 +2026,51 @@ export function build(doc: ModelDoc, upTo = doc.features.length): Build {
         src.ops = [...ops, { op: f.keep === "front" ? "intersect" : "cut", half, feature: f.id }];
         break;
       }
+      case "surface": {
+        const src = parts[find(f.part)];
+        if (!src) {
+          failed.set(f.id, "The body its faces are on is gone");
+          break;
+        }
+        if (!f.refs.length) {
+          failed.set(f.id, "Pick the faces to make a surface from");
+          break;
+        }
+        if (find(f.body.id) >= 0) break;
+        const at = { position: { ...src.position }, ...(src.rotation ? { rotation: { ...src.rotation } } : {}) };
+        const sheet: SheetSpec = {
+          body: { ...src, ops: [...(src.ops ?? [])] },
+          refs: [...f.refs],
+          ...(f.names ? { names: [...f.names] } : {}),
+          offset: f.distance,
+          at,
+        };
+        parts.push({
+          id: f.body.id,
+          name: f.body.name,
+          kind: "solid",
+          hidden: false,
+          position: { ...src.position },
+          ...(src.rotation ? { rotation: { ...src.rotation } } : {}),
+          size: { ...src.size },
+          sheet,
+          ...(src.link ? { link: src.link } : {}),
+        });
+        break;
+      }
+      case "thicken": {
+        const t = parts[find(f.part)];
+        if (!t) {
+          failed.set(f.id, "The surface it thickens is gone");
+          break;
+        }
+        if (!(f.size > 0)) {
+          failed.set(f.id, "Give it a thickness above 0 mm");
+          break;
+        }
+        t.ops = [...(t.ops ?? []), { op: "thicken", size: f.size, side: f.side ?? "out", feature: f.id }];
+        break;
+      }
       case "fillet":
       case "chamfer":
       case "shell":
@@ -2363,7 +2449,7 @@ function usedNames(doc: ModelDoc): Set<string> {
     if (f.type === "duplicate") f.copies.forEach((c) => names.add(c.name));
     if (f.type === "convert" || ((f.type === "extrude" || f.type === "revolve" || f.type === "loft" || f.type === "sweep") && f.operation === "new"))
       names.add(f.body.name);
-    if (f.type === "split" && f.keep === "both") names.add(f.body.name);
+    if ((f.type === "split" && f.keep === "both") || f.type === "surface") names.add(f.body.name);
   }
   Object.values(doc.looks).forEach((l) => l.name && names.add(l.name));
   return names;
@@ -2585,11 +2671,14 @@ export function featureParts(f: Feature): string[] {
       return [f.target];
     case "split":
       return f.keep === "both" ? [f.part, f.body.id] : [f.part];
+    case "surface":
+      return [f.body.id];
     case "fillet":
     case "chamfer":
     case "shell":
     case "pushpull":
     case "offsetFace":
+    case "thicken":
     case "hole":
     case "mount":
       return [f.part];
@@ -2636,7 +2725,7 @@ export function featureSummary(doc: ModelDoc, f: Feature): string {
     if (g.type === "duplicate") g.copies.forEach((c) => names.set(c.id, c.name));
     if (g.type === "convert" || ((g.type === "extrude" || g.type === "revolve" || g.type === "loft" || g.type === "sweep") && g.operation === "new"))
       names.set(g.body.id, g.body.name);
-    if (g.type === "split" && g.keep === "both") names.set(g.body.id, g.body.name);
+    if ((g.type === "split" && g.keep === "both") || g.type === "surface") names.set(g.body.id, g.body.name);
   }
   for (const [id, l] of Object.entries(doc.looks)) if (l.name) names.set(id, l.name);
   const who = (ids: string[]) => (ids.length === 1 ? (names.get(ids[0]!) ?? "1 part") : `${ids.length} parts`);
@@ -2760,6 +2849,13 @@ export function featureSummary(doc: ModelDoc, f: Feature): string {
       const n = f.refs.length;
       return `${f.size >= 0 ? "Out" : "In"} ${mm(Math.abs(f.size))}, ${n === 1 ? "1 face" : `${n} faces`} of ${who([f.part])}`;
     }
+    case "thicken":
+      return `${mm(f.size)} ${f.side === "both" ? "both ways" : f.side === "in" ? "inwards" : "outwards"}, ${who([f.part])}`;
+    case "surface": {
+      const n = f.refs.length;
+      const from = `${n === 1 ? "1 face" : `${n} faces`} of ${who([f.part])}`;
+      return f.distance ? `${from}, ${f.distance > 0 ? "out" : "in"} ${mm(Math.abs(f.distance))}` : `Copy of ${from}`;
+    }
     case "hole": {
       const n = f.points.length;
       const head = f.head === "none" ? "" : `, ${f.head}`;
@@ -2854,7 +2950,7 @@ export function updateExtrude(doc: ModelDoc, id: string, change: Partial<Extrude
   return { ...doc, features: doc.features.map((f) => (f.id === id && f.type === "extrude" ? { ...f, ...change } : f)) };
 }
 
-export type FinishParams = Pick<FinishFeature, "type" | "part" | "refs" | "size" | "outside"> & { names?: string[] };
+export type FinishParams = Pick<FinishFeature, "type" | "part" | "refs" | "size" | "outside" | "side"> & { names?: string[] };
 
 /** Adds a Fillet, Chamfer or Shell step at `at` (the marker), or at the end. */
 export function addFinish(doc: ModelDoc, params: FinishParams, id = newId("f"), at?: number): ModelDoc {
@@ -2867,7 +2963,11 @@ export function updateFinish(doc: ModelDoc, id: string, change: Partial<FinishPa
   return {
     ...doc,
     features: doc.features.map((f) => {
-      if (f.id !== id || (f.type !== "fillet" && f.type !== "chamfer" && f.type !== "shell" && f.type !== "pushpull" && f.type !== "offsetFace")) return f;
+      if (
+        f.id !== id ||
+        (f.type !== "fillet" && f.type !== "chamfer" && f.type !== "shell" && f.type !== "pushpull" && f.type !== "offsetFace" && f.type !== "thicken")
+      )
+        return f;
       const next = { ...f, ...change } as FinishFeature;
       // New picks without names drop the old names, which would otherwise win over them.
       if (change.refs && !change.names?.length) delete next.names;
@@ -2919,6 +3019,37 @@ export function addSplit(doc: ModelDoc, params: SplitParams, id = newId("f"), bo
   let k = 2;
   while (taken.has(`${base} (${k})`)) k++;
   return insert(doc, at, { id, type: "split", name: nextFeatureName(doc, "split"), ...params, body: { id: bodyId, name: `${base} (${k})` } });
+}
+
+export type SurfaceParams = Pick<SurfaceFeature, "part" | "refs" | "names" | "distance">;
+
+/** Adds an Offset surface step (#873): the picked faces as a new surface body, part id `bodyId`, named "Surface 1"… */
+export function addSurface(doc: ModelDoc, params: SurfaceParams, id = newId("f"), bodyId = newId(), at?: number): ModelDoc {
+  const taken = usedNames(doc);
+  let k = 1;
+  while (taken.has(`Surface ${k}`)) k++;
+  const { names, ...rest } = params;
+  return insert(doc, at, {
+    id,
+    type: "surface",
+    name: nextFeatureName(doc, "surface"),
+    ...rest,
+    ...(names?.length ? { names } : {}),
+    body: { id: bodyId, name: `Surface ${k}` },
+  });
+}
+
+/** Changes an Offset surface step's faces or distance. */
+export function updateSurface(doc: ModelDoc, id: string, change: Partial<SurfaceParams>): ModelDoc {
+  return {
+    ...doc,
+    features: doc.features.map((f) => {
+      if (f.id !== id || f.type !== "surface") return f;
+      const next = { ...f, ...change };
+      if (change.refs && !change.names?.length) delete next.names;
+      return next;
+    }),
+  };
 }
 
 /** Changes a Split step's settings (the tool edits it live, as one undo step). */
@@ -3678,14 +3809,14 @@ function partsMade(f: Feature): string[] {
     const inner = innerParts(f);
     return typeof inner === "string" ? [] : inner.parts.map((p) => p.id);
   }
-  if (f.type === "gear" || f.type === "convert") return [f.body.id];
+  if (f.type === "gear" || f.type === "convert" || f.type === "surface") return [f.body.id];
   if (f.type === "split") return f.keep === "both" ? [f.body.id] : [];
   if ((f.type === "extrude" || f.type === "revolve" || f.type === "loft" || f.type === "sweep") && f.operation === "new") return [f.body.id];
   return [];
 }
 
 /** Features that pick edges or faces by number need the part exactly as the steps before left it. */
-const PICKS_BY_NUMBER = new Set<FeatureType>(["fillet", "chamfer", "shell", "pushpull", "offsetFace", "hole", "mount", "decal"]);
+const PICKS_BY_NUMBER = new Set<FeatureType>(["fillet", "chamfer", "shell", "pushpull", "offsetFace", "surface", "hole", "mount", "decal"]);
 
 /**
  * The features one feature needs before it on the timeline: the steps that made the parts it reads, its sketch, and
