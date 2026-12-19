@@ -455,16 +455,13 @@ export function Editor({ active = true, model, share: shareToken, sample, frame 
   const [ai, setAiState] = useState<null | { start?: string }>(null);
   // Ask AI keeps building when its card is put away (Kev, 2026-12-19): the card hides and a small one shows it's busy.
   const [aiShown, setAiShown] = useState(true);
-  const [aiBusy, setAiBusy] = useState(false);
-  const aiBusyRef = useRef(false);
-  aiBusyRef.current = aiBusy;
   const setAi = useCallback((next: null | { start?: string }) => {
+    // Closing only puts the card away, so the conversation and a build in progress are there when it opens again (Kev,
+    // 2026-12-19). A new start (Describe it with AI) goes in the box of the same conversation.
     if (next) {
       setAiShown(true);
-      // A building answer keeps its conversation: opening Ask AI shows it rather than starting again.
-      setAiState((had) => (had && aiBusyRef.current ? had : next));
-    } else if (aiBusyRef.current) setAiShown(false);
-    else setAiState(null);
+      setAiState((had) => (had && !next.start ? had : next));
+    } else setAiShown(false);
   }, []);
   const toggleAi = useCallback(() => setAi(aiRef.current && aiShownRef.current ? null : {}), [setAi]);
   const aiRef = useRef(ai);
@@ -4926,7 +4923,6 @@ export function Editor({ active = true, model, share: shareToken, sample, frame 
                   onClose={() => setAi(null)}
                   hidden={!aiShown}
                   onShow={() => setAiShown(true)}
-                  onBusy={setAiBusy}
                   say={say}
                 />
               </Suspense>

@@ -53,7 +53,21 @@ type Entry =
   | { kind: "ai"; text: string }
   | { kind: "step"; text: string; error?: boolean }
   | { kind: "problem"; text: string }
-  | { kind: "done"; label: string; changed: boolean };
+  | { kind: "done"; label: string; changed: boolean }
+  | { kind: "plan"; steps: string[]; done: number[] };
+
+/** Where a plan has got to: how many steps are ticked and which one is next (from 1), or null when all are. (pure) */
+export function planProgress(plan: { steps: string[]; done: number[] }): { done: number; next: number | null } {
+  const done = plan.steps.filter((_, i) => plan.done.includes(i + 1)).length;
+  const at = plan.steps.findIndex((_, i) => !plan.done.includes(i + 1));
+  return { done, next: at < 0 ? null : at + 1 };
+}
+
+/** "12 s", "1 min 5 s". (pure) */
+export function waited(ms: number): string {
+  const sec = Math.max(0, Math.floor(ms / 1000));
+  return sec < 60 ? `${sec} s` : `${Math.floor(sec / 60)} min ${sec % 60} s`;
+}
 
 const MAX_PICTURES = 4;
 const MAX_SIDE = 1568;
@@ -98,6 +112,10 @@ export function AskAi(p: AskAiProps) {
   const [setup, setSetup] = useState(() => !settings.key || !settings.adult);
   const [entries, setEntries] = useState<Entry[]>([]);
   const [text, setText] = useState(p.start ?? "");
+  // Describe it with AI again, with the card already open: the new description goes in the box.
+  useEffect(() => {
+    if (p.start) setText(p.start);
+  }, [p.start]);
   const [pictures, setPictures] = useState<Picture[]>([]);
   const [busy, setBusy] = useState(false);
   const history = useRef<unknown[]>([]);
@@ -131,6 +149,28 @@ export function AskAi(p: AskAiProps) {
   }, [setup]);
 
   const add = (e: Entry) => setEntries((list) => [...list, e]);
+  /** Shows a new plan, or ticks steps off this answer's plan, in place. */
+  const showPlan = (plan: { steps?: string[]; done?: number[] }) =>
+    setEntries((list) => {
+      const at = list.length - 1 - [...list].reverse().findIndex((x) => x.kind === "you");
+      const mine = list.findIndex((x, i) => i > at && x.kind === "plan");
+      const had = mine >= 0 ? (list[mine] as Extract<Entry, { kind: "plan" }>) : null;
+      if (plan.steps?.length) {
+        const next: Entry = { kind: "plan", steps: plan.steps, done: plan.done ?? [] };
+        return had ? list.map((x, i) => (i === mine ? next : x)) : [...list, next];
+      }
+      if (!had) return list;
+      const done = [...new Set([...had.done, ...(plan.done ?? [])])];
+      return list.map((x, i) => (i === mine ? { ...had, done } : x));
+    });
+  // While it builds: when the wait for the AI's reply began, and a clock that ticks each second.
+  const [waitFrom, setWaitFrom] = useState<number | null>(null);
+  const [now, setNow] = useState(() => Date.now());
+  useEffect(() => {
+    if (!busy) return;
+    const t = setInterval(() => setNow(Date.now()), 1000);
+    return () => clearInterval(t);
+  }, [busy]);
 
   const addFiles = async (files: Iterable<File>) => {
     const list = [...files].filter((f) => f.type.startsWith("image/"));
@@ -178,6 +218,10 @@ export function AskAi(p: AskAiProps) {
         pictures: sent,
         signal: controller.signal,
         onText: (t) => add({ kind: "ai", text: t.trim() }),
+        onRound: () => {
+          setWaitFrom(Date.now());
+          setNow(Date.now());
+        },
         onTool: (name, input) => {
           if (controller.signal.aborted) return { result: "Stopped by the person.", error: true };
           const d = p.getDoc();
@@ -187,7 +231,8 @@ export function AskAi(p: AskAiProps) {
             changed = true;
           }
           out.made?.forEach((id) => made.add(id));
-          if (name !== "get_model") add({ kind: "step", text: out.note ?? out.result, error: out.error });
+          if (out.plan) showPlan(out.plan);
+          else if (name !== "get_model") add({ kind: "step", text: out.note ?? out.result, error: out.error });
           return out;
         },
       });
@@ -196,6 +241,7 @@ export function AskAi(p: AskAiProps) {
     } finally {
       p.seal();
       setBusy(false);
+      setWaitFrom(null);
       if (hiddenRef.current) p.say?.(controller.signal.aborted ? "Ask AI stopped." : "Ask AI finished. Press Ask AI to see what it did.");
       stop.current = null;
       if (changed) {
@@ -221,6 +267,12 @@ export function AskAi(p: AskAiProps) {
 
   const info = providerInfo(settings.provider);
   const lastDone = [...entries].reverse().find((x) => x.kind === "done") as Extract<Entry, { kind: "done" }> | undefined;
+  // What it's doing now, for the line under the conversation and the card shown while it's put away.
+  const lastYou = entries.length - 1 - [...entries].reverse().findIndex((x) => x.kind === "you");
+  const plan = busy ? (entries.find((x, i) => i > lastYou && x.kind === "plan") as Extract<Entry, { kind: "plan" }> | undefined) : undefined;
+  const progress = plan ? planProgress(plan) : null;
+  const stepNow = plan && progress?.next ? `Step ${progress.next} of ${plan.steps.length}: ${plan.steps[progress.next - 1]}` : null;
+  const thinking = waitFrom !== null ? `Thinking… ${waited(now - waitFrom)}` : "Building…";
   const canUndo = !!lastDone && !busy && p.undoLabel() === lastDone.label;
 
   if (p.hidden) {
@@ -228,7 +280,7 @@ export function AskAi(p: AskAiProps) {
     return (
       <div className="bc-ai-working" role="status" aria-label="Ask AI is building">
         <Icon name="sparkle" className="bc-ai-pulse" />
-        <span>Ask AI is building…</span>
+        <span>{stepNow ? `Ask AI: step ${progress!.next} of ${plan!.steps.length}` : "Ask AI is building…"}</span>
         <Button size="dense" label="Show" title="Show Ask AI" onClick={p.onShow} />
         <Button
           size="dense"
@@ -247,6 +299,17 @@ export function AskAi(p: AskAiProps) {
         <Icon name="sparkle" />
         <strong className="bc-grow">Ask AI</strong>
         {!setup && <span className="bc-ai-who">{info.models.find((m) => m.id === settings.model)?.label ?? settings.model}</span>}
+        {!setup && entries.length > 0 && (
+          <IconButton
+            icon="plus"
+            title="New conversation: the AI forgets this one, and the model keeps what it built"
+            disabled={busy}
+            onClick={() => {
+              setEntries([]);
+              history.current = [];
+            }}
+          />
+        )}
         {!setup && <IconButton icon="settings" title="Ask AI settings" onClick={() => setSetup(true)} />}
         <IconButton icon="close" title={busy ? "Put Ask AI away: it keeps building" : "Close Ask AI (Esc)"} onClick={p.onClose} />
       </div>
@@ -288,6 +351,24 @@ export function AskAi(p: AskAiProps) {
                   <Icon name={e.error ? "warning" : "check"} size={14} />
                   <span>{e.text}</span>
                 </p>
+              ) : e.kind === "plan" ? (
+                <div key={i} className="bc-ai-plan">
+                  <p className="bc-ai-plan-head">
+                    Plan, {planProgress(e).done} of {e.steps.length} done
+                  </p>
+                  <ol aria-label="Plan">
+                    {e.steps.map((step, j) => {
+                      const ticked = e.done.includes(j + 1);
+                      const current = busy && e === plan && progress?.next === j + 1;
+                      return (
+                        <li key={j} className={ticked ? "bc-ai-plan-done" : current ? "bc-ai-plan-now" : undefined} aria-current={current ? "step" : undefined}>
+                          <Icon name={ticked ? "check" : current ? "sparkle" : "radioOff"} size={14} />
+                          <span>{step}</span>
+                        </li>
+                      );
+                    })}
+                  </ol>
+                </div>
               ) : e.kind === "problem" ? (
                 <p key={i} className="bc-ai-problem" role="alert">
                   {e.text}
@@ -305,7 +386,12 @@ export function AskAi(p: AskAiProps) {
                 </div>
               ) : null,
             )}
-            {busy && <p className="bc-ai-busy">Building…</p>}
+            {busy && (
+              <p className="bc-ai-busy" role="status">
+                <Icon name="sparkle" size={14} className="bc-ai-pulse" />
+                <span>{stepNow ? `${stepNow}. ${thinking}` : thinking}</span>
+              </p>
+            )}
           </div>
           {pictures.length > 0 && (
             <div className="bc-ai-pictures">

@@ -182,3 +182,50 @@
     animation: none;
   }
 }
+/* The AI's plan for this answer, ticked off as it builds. */
+.bc-ai-plan {
+  padding: var(--bc-space-3) var(--bc-space-4);
+  border: 1px solid var(--bc-color-line);
+  border-radius: var(--bc-radius-md);
+}
+.bc-ai-plan-head {
+  color: var(--bc-color-muted);
+  font-size: var(--bc-type-small-size);
+  margin-bottom: var(--bc-space-2) !important;
+}
+.bc-ai-plan ol {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+  gap: var(--bc-space-2);
+}
+.bc-ai-plan li {
+  display: flex;
+  gap: var(--bc-space-3);
+  color: var(--bc-color-muted);
+}
+.bc-ai-plan li > svg {
+  flex: none;
+  margin-top: 2px;
+}
+.bc-ai-plan li.bc-ai-plan-done > svg {
+  color: var(--bc-color-accent);
+}
+.bc-ai-plan li.bc-ai-plan-now {
+  color: var(--bc-color-ink);
+  font-weight: 600;
+}
+.bc-ai-plan li.bc-ai-plan-now > svg {
+  color: var(--bc-color-accent);
+}
+.bc-ai-busy {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--bc-space-3);
+}
+.bc-ai-busy > svg {
+  flex: none;
+  margin-top: 2px;
+}
