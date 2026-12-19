@@ -1,6 +1,7 @@
 # Print checks
 
-The Print panel (the printer icon on the top bar) gets a model ready for the printer (epic #11).
+The Print panel (**Print settings** in the account menu) gets a model ready for the printer (epic #11). The overhang
+and thin-wall checks are also on the Inspect tab's Print group and in Ctrl+K.
 
 ## The bed (#100)
 

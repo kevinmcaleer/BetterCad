@@ -20,6 +20,11 @@ export function tips(): Tip[] {
     },
     { id: "plane", title: "Sketch on any plane", text: "Right-click a plane in the browser to sketch on it." },
     {
+      id: "ai",
+      title: "Ask AI to build it",
+      text: `Press Ask AI, or ${formatCombo("mod+i")}, and describe a part. It builds normal timeline steps you can change, using your own Claude, ChatGPT or Gemini key.`,
+    },
+    {
       id: "browser",
       title: "Pick in the browser",
       text: `Shift-click selects a range, ${mod}-click adds one. Drag bodies to reorder, F2 to rename.`,
@@ -30,9 +35,24 @@ export function tips(): Tip[] {
       text: "Make a component to work in, or one from bodies, then use the Joint tool to hang each from another.",
     },
     {
+      id: "views",
+      title: "Save a view",
+      text: "Named views sit at the top of the browser. Click one to look from it. The view cube's menu has Sit on floor and Set as home view.",
+    },
+    {
+      id: "models",
+      title: "Keep your models in order",
+      text: "Sign in, then open My models at the left edge: folders, projects, and a peek at each model. Right-click one to insert it into this model.",
+    },
+    {
+      id: "render",
+      title: "Render a picture",
+      text: "Open the Render tab, or press Shift+R, for a lifelike picture. Add to strip renders shots in the background, and Draw on makes a video.",
+    },
+    {
       id: "drawing",
       title: "Make a drawing",
-      text: "Choose New drawing from the view style menu. Press B to place a view, then Auto dimension adds the sizes for you.",
+      text: "Choose New drawing on the Drawing tab, or right-click Drawings in the browser. Press B to place a view, then Auto dimension adds the sizes for you.",
     },
     {
       id: "drawing-sizes",
@@ -42,7 +62,7 @@ export function tips(): Tip[] {
     {
       id: "electronics",
       title: "Design a circuit board",
-      text: "Find Schematic with the command finder. Press P to place parts, W to wire their pins, then Push to PCB to lay out the board.",
+      text: "Choose Schematic on the Electronics tab. Press P to place parts, W to wire their pins, then Push to PCB to lay out the board.",
     },
     {
       id: "electronics-order",

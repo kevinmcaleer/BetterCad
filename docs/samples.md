@@ -1,6 +1,8 @@
 # Sample models
 
-The empty editor, the empty library and the tour's last step offer three samples (#99). Each one opens as a new, unsaved model, and each is driven by parameters, so the first change can be a number in the Parameters panel.
+The welcome card, the empty library and the tour's last step offer three samples (#99); the welcome card's More to
+explore column adds the Pico servo board, Track and wheels and the two calibration coupons until there are community
+models to show. Each one opens as a new, unsaved model, and each is driven by parameters, so the first change can be a number in the Parameters panel.
 
 | Sample | Parameters | Prints |
 | --- | --- | --- |

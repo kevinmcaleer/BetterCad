@@ -21,8 +21,8 @@ reached and nothing else changes.
 
 ## Saving to the account
 
-- **Save to your account…** in the Save menu asks for a name the first time; the address becomes `#/edit/<id>`.
-- After that **Ctrl+S** saves a new version to the account; **Save a copy to disk** is in the Save menu.
+- **Save to your account…** in the File menu asks for a name the first time; the address becomes `#/edit/<id>`.
+- After that **Ctrl+S** saves a new version to the account; **Save a copy to disk** is in the File menu.
 - While there are changes, the model saves itself every 30 seconds as a version noted "autosave". The local autosave
   (#84) keeps running underneath, so a failed cloud save loses nothing.
 - Each save sends `If-Match: <version>`. If another tab or computer saved first, a dialog offers **Save anyway**
@@ -42,12 +42,43 @@ The server keeps every version for 30 days, then the newest 10 older ones and an
 
 ## Share links
 
-**Share** in the top bar (for a model in your account) makes a link, `https://<host>/view/<token>`. The server
+**Share…** in the File menu (for a model in your account) makes a link, `https://<host>/view/<token>`. The server
 answers that address with Open Graph tags (name, owner, thumbnail) so a pasted link previews in Discord and Slack, and
 sends the browser to `#/view/<token>`. There the model opens read-only, rebuilt in the visitor's browser from its
-recipe: the parts tree, views, measure, **Download** (STL, 3MF, STEP or `.bcad`) and **Open a copy**, which makes
+recipe: the browser, views, measure, **Download** (STL, 3MF, STEP or `.bcad`) and **Open a copy**, which makes
 it a new unsaved model of the visitor's own. **Turn off the link** in the Share dialog stops it; the viewer then says
 the link isn't active. `frame-ancestors` lets kevsrobots.com frame the viewer (#93).
+
+## My models
+
+**My models** opens from the tab at the left edge of the editor (or `#/library` as a page). It holds:
+
+- **Folders and projects.** Nest folders, drag models onto them or use **Move to…**. A project groups a build's
+  models with its own page, readme and cover picture, and its card shows a mosaic of its newest models and its size.
+- **Model peek.** Rest the pointer on a card, or choose Preview from its menu, to see the model across the window with
+  its renders, components, step and joint counts, and share it from there.
+- **Right-click and pick several.** Each card has a menu (Preview, Move to…, insert, delete and more); pick several to move,
+  delete or restore them at once.
+- **Upload.** `.bcad`, STEP, 3MF and STL files, one model per file, with progress for each.
+- **Insert.** Right-click a model to insert it into the open one as a linked component; an Update badge shows when
+  the saved model changes.
+
+Saved versions are cut into pieces that are stored once per account, so a version that changes one step costs little
+(`server/bettercad/models.py`).
+
+## Community models
+
+Tick **Suggest it for the community** in the Share dialog. Once an admin approves it in the admin console
+(`#/admin`), the model shows on everyone's welcome card with the maker's name, and anyone can open a copy. Turning
+off the share link takes the suggestion back (`server/bettercad/community.py`).
+
+## Ask AI keys
+
+Ask AI runs in the browser with the person's own Claude, ChatGPT or Gemini key; see [ask-ai.md](ask-ai.md). Signed
+in, the key is saved to the kevsrobots account unless they untick **Save it to my kevsrobots account**: the server
+keeps it encrypted with AES-GCM under a key derived from
+`SECRET_KEY`, so it works on any browser they sign in on. Forget key deletes it. If `SECRET_KEY` changes, saved keys
+can't be read and are dropped (`server/bettercad/aikeys.py`).
 
 ## Sign-in
 

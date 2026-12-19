@@ -46,7 +46,7 @@ did not change for it either.
 ## Saving
 
 In Chrome and Edge, Save writes back to the file you opened or last saved, without a dialog, and the file joins
-Recent files in the Save menu. Save as picks a new file, and the model takes the file's name. In Safari and Firefox,
+Recent files in the File menu. Save as picks a new file, and the model takes the file's name. In Safari and Firefox,
 Save downloads a `.bcad`.
 
 | Command     | Keys            |
@@ -64,7 +64,7 @@ keeps the copy for a day before it is gone. The last 20 models are kept.
 
 ## Export
 
-Export (Ctrl+E, or Export in the Save menu) writes files for printing and for other CAD tools. Every export comes from
+Export (Ctrl+E, or Export… in the File menu) writes files for printing and for other CAD tools. Every export comes from
 the exact solids in the geometry engine, never from what the view draws.
 
 | Format | For                                     | What's in it                                                               |
