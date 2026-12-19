@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, within } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { useState } from "react";
 import { addPart, changeParts, featureSummary, newDoc, updateFeature, type Feature } from "../state/document";
 import { Timeline } from "./Timeline";
@@ -398,6 +398,63 @@ describe("Editor timeline", () => {
     expect(within(dialog).getByText(/1 later step comes after Box 1\. It rebuilds without it/)).toBeInTheDocument();
     fireEvent.click(within(dialog).getByRole("button", { name: "Delete" }));
     expect(tiles()).toEqual(["Box 2"]);
+  });
+
+  it("picks several steps with Ctrl-click and Shift-click, then deletes them together with Delete", async () => {
+    render(<Editor />);
+    addBox();
+    addBox();
+    addBox();
+    addBox();
+    fireEvent.click(tile(/^Box 1/), { detail: 1 });
+    fireEvent.click(tile(/^Box 3/), { detail: 1, ctrlKey: true });
+    expect(tile(/^Box 1/)).toHaveAttribute("aria-pressed", "true");
+    expect(tile(/^Box 3/)).toHaveAttribute("aria-pressed", "true");
+    expect(tile(/^Box 2/)).toHaveAttribute("aria-pressed", "false");
+    // Ctrl-click again takes a step back out.
+    fireEvent.click(tile(/^Box 3/), { detail: 1, ctrlKey: true });
+    expect(tile(/^Box 3/)).toHaveAttribute("aria-pressed", "false");
+    fireEvent.click(tile(/^Box 3/), { detail: 1, shiftKey: true });
+    expect(["Box 1", "Box 2", "Box 3", "Box 4"].map((n) => tile(new RegExp(`^${n}`)).getAttribute("aria-pressed"))).toEqual(["true", "true", "true", "false"]);
+    fireEvent.keyDown(window, { key: "Delete" });
+    const dialog = await screen.findByRole("dialog", { name: "Delete 3 steps" }, { timeout: 5000 });
+    expect(within(dialog).getByText(/You picked Box 1, Box 2 and Box 3/)).toBeInTheDocument();
+    fireEvent.click(within(dialog).getByRole("button", { name: "Delete 3 steps" }));
+    await waitFor(() => expect(tiles()).toEqual(["Box 4"]));
+    // One undo brings them all back.
+    fireEvent.keyDown(window, { key: "z", ctrlKey: true });
+    expect(tiles()).toEqual(["Box 1", "Box 2", "Box 3", "Box 4"]);
+  });
+
+  it("deletes the picked steps from a right-click on one of them", async () => {
+    render(<Editor />);
+    addBox();
+    addBox();
+    addBox();
+    fireEvent.click(tile(/^Box 1/), { detail: 1 });
+    fireEvent.click(tile(/^Box 3/), { detail: 1, ctrlKey: true });
+    fireEvent.contextMenu(tile(/^Box 3/));
+    expect(screen.queryByRole("menuitem", { name: /^Delete$/ })).toBeNull();
+    fireEvent.click(screen.getByRole("menuitem", { name: /Delete 2 steps/ }));
+    const dialog = await screen.findByRole("dialog", { name: "Delete 2 steps" }, { timeout: 5000 });
+    fireEvent.click(within(dialog).getByRole("button", { name: "Delete 2 steps" }));
+    await waitFor(() => expect(tiles()).toEqual(["Box 2"]));
+  });
+
+  it("deletes everything after a step from its right-click menu", async () => {
+    render(<Editor />);
+    addBox();
+    addBox();
+    addBox();
+    fireEvent.contextMenu(tile(/^Box 3/));
+    expect(screen.getByRole("menuitem", { name: /Delete everything after this/ })).toBeDisabled();
+    fireEvent.keyDown(window, { key: "Escape" });
+    fireEvent.contextMenu(tile(/^Box 1/));
+    fireEvent.click(screen.getByRole("menuitem", { name: /Delete everything after this/ }));
+    const dialog = await screen.findByRole("dialog", { name: "Delete everything after Box 1" }, { timeout: 5000 });
+    expect(within(dialog).getByText(/These 2 steps go: Box 2 and Box 3/)).toBeInTheDocument();
+    fireEvent.click(within(dialog).getByRole("button", { name: "Delete 2 steps" }));
+    await waitFor(() => expect(tiles()).toEqual(["Box 1"]));
   });
 
   it("still records a delete step for parts picked in the model", () => {
