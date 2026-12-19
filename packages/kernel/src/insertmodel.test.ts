@@ -15,7 +15,7 @@ import {
   type ModelSource,
 } from "./document";
 import { loadBcad, saveBcad } from "./bcad";
-import { insertModel, modelRemoval, removeInsertedModel } from "./insertmodel";
+import { insertModel, modelRemoval, removeInsertedModel, removeSteps, stepsRemoval } from "./insertmodel";
 
 /** A servo horn: a 20 × 6 × 3 mm arm on a 6 mm round hub, coloured, standing on the origin. */
 function horn(): ModelDoc {
@@ -154,5 +154,51 @@ describe("Remove an inserted model (#480)", () => {
   it("does nothing to a step that isn't an inserted model", () => {
     const d = addLink(newDoc(), [], "arm");
     expect(removeInsertedModel(d, "arm")).toBe(d);
+  });
+});
+
+describe("Delete several timeline steps at once", () => {
+  /** Box a, box b, then a resize of a and a move of b. */
+  function four(): ModelDoc {
+    let d = addPart(addPart(newDoc(), "box", "a"), "box", "b");
+    d = changeParts(d, ["a"], "size", { x: 30, y: 20, z: 10 });
+    return changeParts(d, ["b"], "position", { x: 40, y: 0, z: 0 });
+  }
+
+  it("deletes the steps picked as one change, keeping the rest in order", () => {
+    const d = four();
+    const [, b, , moveB] = d.features.map((f) => f.id);
+    const after = removeSteps(d, [b!, moveB!]);
+    expect(after.features.map((f) => f.id)).toEqual(d.features.filter((f) => f.id !== b && f.id !== moveB).map((f) => f.id));
+    expect(build(after).failed.size).toBe(0);
+  });
+
+  it("names later steps that need them, and takes them only with all", () => {
+    const d = four();
+    const [a, , resizeA] = d.features.map((f) => f.id);
+    const { ties, uses } = stepsRemoval(d, [a!]);
+    expect(ties).toEqual([]);
+    expect(uses.map((f) => f.id)).toEqual([resizeA]);
+    expect(removeSteps(d, [a!]).features.map((f) => f.id)).toContain(resizeA);
+    expect(removeSteps(d, [a!], true).features.map((f) => f.id)).not.toContain(resizeA);
+  });
+
+  it("deletes everything after a step", () => {
+    const d = four();
+    const ids = d.features.map((f) => f.id);
+    const after = removeSteps(d, ids.slice(1));
+    expect(after.features.map((f) => f.id)).toEqual(ids.slice(0, 1));
+    expect(stepsRemoval(d, ids.slice(1)).uses).toEqual([]);
+  });
+
+  it("takes an inserted model's joints with it", () => {
+    let d = addLink(addPart(newDoc(), "box", "base"), ["base"], "baseLink");
+    d = insertModel(d, SRC, horn(), { position: { x: 0, y: 0, z: 20 } }, "ins");
+    d = addJoint(d, { kind: "revolute", child: "ins", parent: "baseLink", origin: [0, 0, 20], axis: [0, 0, 1], lower: -90, upper: 90 }, "j");
+    d = setLook(d, ["ins/arm"], () => ({ colour: "#0000ff" }));
+    expect(stepsRemoval(d, ["ins"]).ties.map((f) => f.id)).toEqual(["j"]);
+    const after = removeSteps(d, ["ins", d.features[0]!.id]);
+    expect(after.features.map((f) => f.id)).toEqual(["baseLink"]);
+    expect(after.looks).toEqual({});
   });
 });

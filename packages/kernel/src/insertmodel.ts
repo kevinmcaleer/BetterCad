@@ -86,6 +86,43 @@ export function removeInsertedModel(doc: ModelDoc, id: string, all = false): Mod
   return out;
 }
 
+/**
+ * What deleting several timeline steps at once takes with it: the joints, drives and rigid groups that need an inserted
+ * model among them (`ties`, which always go), and the later steps that need any of them (`uses`, yours to keep or
+ * delete), each in timeline order.
+ */
+export function stepsRemoval(doc: ModelDoc, ids: readonly string[]): { ties: Feature[]; uses: Feature[] } {
+  const chosen = new Set(ids);
+  const models = doc.features.filter((f) => chosen.has(f.id) && f.type === "model");
+  const tied = new Set(models.flatMap((m) => modelRemoval(doc, m.id).ties.map((f) => f.id)));
+  const hit = new Set(ids);
+  const ties: Feature[] = [];
+  const uses: Feature[] = [];
+  for (const f of doc.features) {
+    if (chosen.has(f.id)) continue;
+    if (tied.has(f.id)) ties.push(f);
+    else if (!dependsOn(doc, f.id).some((d) => hit.has(d))) continue;
+    else uses.push(f);
+    hit.add(f.id);
+  }
+  return { ties, uses };
+}
+
+/**
+ * Deletes several steps as one change : the steps, the ties of any inserted model among them,
+ * and with `all` every later step that needs them. Inserted models give back what was made inside them, as
+ * `removeInsertedModel` does.
+ */
+export function removeSteps(doc: ModelDoc, ids: readonly string[], all = false): ModelDoc {
+  const { ties, uses } = stepsRemoval(doc, ids);
+  const models = doc.features.filter((f) => ids.includes(f.id) && f.type === "model").map((f) => f.id);
+  const gone = new Set([...ids, ...ties.map((f) => f.id), ...(all ? uses.map((f) => f.id) : [])]);
+  for (const m of models) gone.delete(m);
+  let out: ModelDoc = { ...doc, features: doc.features.filter((f) => !gone.has(f.id)) };
+  for (const m of models) out = removeInsertedModel(out, m);
+  return out;
+}
+
 /** Every string in a value (deep), for finding the blobs and parameters a set of steps uses. */
 function strings(v: unknown, out: string[] = []): string[] {
   if (typeof v === "string") out.push(v);
