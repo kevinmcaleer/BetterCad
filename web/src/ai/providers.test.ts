@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { ask, explainAiError, geminiSchema, type AskArgs } from "./providers";
+import { ask, explainAiError, keyProblem, geminiSchema, type AskArgs } from "./providers";
 
 const args = (over: Partial<AskArgs> = {}): AskArgs => ({
   apiKey: "k",
@@ -77,9 +77,17 @@ describe("Ask AI providers", () => {
     expect(fetch.mock.calls[0]![1].headers["x-goog-api-key"]).toBe("k");
   });
 
+  it("spots a key that can't be this AI's", () => {
+    expect(keyProblem("anthropic", " sk-ant-api03-abc ")).toBeNull();
+    expect(keyProblem("anthropic", "sk-proj-abc")).toMatch(/start with sk-ant-/);
+    expect(keyProblem("openai", "sk-proj-abc")).toBeNull();
+    expect(keyProblem("gemini", "AIzaSyabc")).toBeNull();
+    expect(keyProblem("gemini", "my password")).toMatch(/no spaces/);
+  });
+
   it("explains a rejected key and an unreachable AI in plain words", async () => {
     vi.stubGlobal("fetch", vi.fn().mockResolvedValue(json({ error: { message: "Incorrect API key" } }, 401)));
-    await expect(ask("openai", args())).rejects.toThrow("ChatGPT didn't accept the key. Check it in Ask AI settings.");
+    await expect(ask("openai", args())).rejects.toThrow("ChatGPT didn't accept the key (Incorrect API key). Paste it again");
     expect(explainAiError(new TypeError("Failed to fetch"), "Gemini").message).toMatch(/Couldn't reach Gemini/);
     expect(explainAiError(Object.assign(new Error("x"), { status: 429 }), "Claude").message).toMatch(/limit/);
   });
