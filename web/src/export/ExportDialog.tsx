@@ -32,6 +32,8 @@ export interface ExportDialogProps {
   format?: ExportFormat;
   /** Export just these bodies, from their right-click menu: the What row and URDF go. */
   bodies?: string[];
+  /** What those bodies are, from a component's or the model's menu: the title and file names use it. */
+  name?: string;
 }
 
 type What = "all" | "selected" | "each";
@@ -124,6 +126,8 @@ export function ExportDialog(p: ExportDialogProps) {
       format,
       deflection,
       separate: what === "each",
+      // A component or model in one file stays one object in a slicer, its parts where they are (print in place).
+      whole: !!pinned && what !== "each",
       keepPosition: c.keepPosition,
       posed: hasPose && c.posed,
       rosPackage: c.rosPackage,
@@ -147,7 +151,7 @@ export function ExportDialog(p: ExportDialogProps) {
 
   const chosen = what === "selected" || pinned ? p.parts.filter((x) => picked.includes(x.id)) : p.parts;
   // A single body's files are named after the body.
-  const name = pinned?.length === 1 ? (chosen[0]?.name ?? p.doc.name) : p.doc.name;
+  const name = p.name ?? (pinned?.length === 1 ? (chosen[0]?.name ?? p.doc.name) : p.doc.name);
 
   const run = async () => {
     const k = p.call("export", { ...req, name });
@@ -190,7 +194,9 @@ export function ExportDialog(p: ExportDialogProps) {
     <Dialog
       open
       modal
-      title={pinned ? (pinned.length === 1 && chosen[0] ? `Export ${chosen[0].name}` : `Export ${pinned.length} bodies`) : "Export"}
+      title={
+        pinned ? (p.name ? `Export ${p.name}` : pinned.length === 1 && chosen[0] ? `Export ${chosen[0].name}` : `Export ${pinned.length} bodies`) : "Export"
+      }
       icon="download"
       onCancel={cancel}
       width={460}
@@ -227,7 +233,12 @@ export function ExportDialog(p: ExportDialogProps) {
                 Files
               </span>
               <span role="group" aria-labelledby="bc-ex-what" className="bc-segmented">
-                <Button label="One file" title="All these bodies in one file" on={what !== "each"} onClick={() => setPinnedEach(false)} />
+                <Button
+                  label="One file"
+                  title="All these bodies in one file, kept together as one object"
+                  on={what !== "each"}
+                  onClick={() => setPinnedEach(false)}
+                />
                 <Button label="Each on its own" title="One file per body" on={what === "each"} onClick={() => setPinnedEach(true)} />
               </span>
             </>

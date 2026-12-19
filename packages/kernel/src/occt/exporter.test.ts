@@ -67,6 +67,16 @@ describe("exports of the model (#80, #81, #86)", () => {
     expect(r.files[0]!.data.byteLength).toBe(fine.bytes);
   });
 
+  it("writes a whole 3MF as one object made of the bodies, for print in place", () => {
+    let d = addPart(newDoc("Hinge"), "box", "a");
+    d = addPart(d, "cylinder", "b");
+    const r = x.export({ doc: d, bodies: ["a", "b"], format: "3mf", deflection: DEFLECTION.draft, whole: true, name: "Hinge" });
+    const text = new TextDecoder().decode([...unzip(new Uint8Array(r.files[0]!.data))].find(([n]) => n.endsWith(".model"))![1]);
+    expect(text).toContain('<object id="3" type="model" name="Hinge"><components><component objectid="1"/><component objectid="2"/></components></object>');
+    expect(text).toContain('<build><item objectid="3"/></build>');
+    expect(read3mf(r.files[0]!.data).map((b) => b.name)).toEqual(["Box 1", "Cylinder 1"]);
+  });
+
   it("writes one 3MF object per body, or one file per body, and skips hole shapes", () => {
     let d = addPart(newDoc("Kit"), "box", "a");
     d = addPart(d, "cylinder", "b");

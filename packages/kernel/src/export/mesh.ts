@@ -129,7 +129,11 @@ function indexed(t: Float32Array) {
 const num = (x: number) => String(Math.round(x * 1e5) / 1e5);
 
 /** 3MF: millimetres, the model's title, and one object per body (named) so a slicer shows the parts separately. */
-export function write3mf(name: string, bodies: MeshBody[]): ArrayBuffer {
+/**
+ * 3MF: one object per body. With `whole`, those objects are parts of one more object, so a slicer loads them as one
+ * object that keeps its parts where they are (print in place) instead of laying each body out on its own.
+ */
+export function write3mf(name: string, bodies: MeshBody[], whole = false): ArrayBuffer {
   const objects: string[] = [];
   const items: string[] = [];
   bodies.forEach((b, i) => {
@@ -144,6 +148,12 @@ export function write3mf(name: string, bodies: MeshBody[]): ArrayBuffer {
     );
     items.push(`<item objectid="${id}"/>`);
   });
+  if (whole && bodies.length > 1) {
+    const id = bodies.length + 1;
+    const parts = bodies.map((_, i) => `<component objectid="${i + 1}"/>`).join("");
+    objects.push(`<object id="${id}" type="model" name="${xml(name)}"><components>${parts}</components></object>`);
+    items.splice(0, items.length, `<item objectid="${id}"/>`);
+  }
   const model = `<?xml version="1.0" encoding="UTF-8"?>
 <model unit="millimeter" xml:lang="en-GB" xmlns="http://schemas.microsoft.com/3dmanufacturing/core/2015/02">
 <metadata name="Title">${xml(name)}</metadata>

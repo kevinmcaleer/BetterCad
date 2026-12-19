@@ -9,7 +9,7 @@ const parts = [
   { id: "b", name: "Axle" },
 ] as Part[];
 
-const setup = (bodies?: string[]) => {
+const setup = (bodies?: string[], name?: string) => {
   const estimate = { solids: 1, triangles: 1200, bytes: 60_000, skipped: 0 };
   const call = vi.fn((method: string) => {
     const v = method === "estimate" ? estimate : { files: [{ name: "Wheel.stl", bytes: new Uint8Array([1]) }] };
@@ -29,6 +29,7 @@ const setup = (bodies?: string[]) => {
       say={vi.fn()}
       onGroup={vi.fn()}
       bodies={bodies}
+      name={name}
     />,
   );
   return { call };
@@ -51,6 +52,16 @@ describe("ExportDialog for one body", () => {
     expect(screen.getByRole("dialog", { name: "Export 2 bodies" })).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "Each on its own" }));
     await waitFor(() => expect(call).toHaveBeenLastCalledWith("estimate", expect.objectContaining({ bodies: ["a", "b"], separate: true })));
+  });
+
+  it("exports a component as one whole file named after it, for print in place", async () => {
+    const { call } = setup(["a", "b"], "Hinge");
+    expect(screen.getByRole("dialog", { name: "Export Hinge" })).toBeTruthy();
+    await waitFor(() => expect(call).toHaveBeenLastCalledWith("estimate", expect.objectContaining({ bodies: ["a", "b"], separate: false, whole: true })));
+    fireEvent.click(screen.getByRole("button", { name: "Export" }));
+    await waitFor(() => expect(call).toHaveBeenCalledWith("export", expect.objectContaining({ whole: true, name: "Hinge" })));
+    fireEvent.click(screen.getByRole("button", { name: "Each on its own" }));
+    await waitFor(() => expect(call).toHaveBeenLastCalledWith("estimate", expect.objectContaining({ separate: true, whole: false })));
   });
 
   it("keeps the whole-model choices for the model's own export", () => {
