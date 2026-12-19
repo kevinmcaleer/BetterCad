@@ -304,8 +304,11 @@ test("start an extrude level with a face, so one sketch cuts a pocket in the top
   await expect(page.getByText("11,858.6 mm³")).toBeVisible({ timeout: 20_000 });
 });
 
-// Make: Surface (#870) leaves the ends off, so the body is four walls with nothing inside.
+// Extrude from the Surface tab (#870) leaves the ends off, so the body is four walls with nothing inside.
 test("extrude a sketched rectangle as a surface", async ({ page }) => {
+  await page.setViewportSize({ width: 1400, height: 900 });
+  // The tests run with the compact tool bar; this one starts from the ribbon's Surface tab.
+  await page.addInitScript(() => localStorage.removeItem("bettercad.toolbar"));
   await page.goto("/");
   await page.evaluate(() => (window as unknown as View).__bcView.preset("top"));
   await page.waitForTimeout(1200);
@@ -324,12 +327,11 @@ test("extrude a sketched rectangle as a surface", async ({ page }) => {
   await page.keyboard.press("Enter");
   await expect(page.getByText("Finished Sketch 1")).toBeVisible();
 
-  await page.keyboard.press("e");
+  await page.getByRole("tab", { name: "Surface" }).click();
+  await page.getByRole("button", { name: /^Extrude as a surface/ }).click();
   const distance = page.getByRole("textbox", { name: "Distance" });
   await pickShape(page, 0, 0, distance);
-  const make = page.getByRole("group", { name: "Make" });
-  await make.getByRole("button", { name: "Surface" }).click();
-  await expect(make.getByRole("button", { name: "Surface" })).toHaveAttribute("aria-pressed", "true");
+  await expect(page.getByRole("group", { name: "Make" }).getByRole("button", { name: "Surface" })).toHaveAttribute("aria-pressed", "true");
   await distance.fill("12");
   await distance.press("Enter");
   await expect(page.getByText("Extruded one shape 12 mm")).toBeVisible();

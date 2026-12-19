@@ -1,6 +1,6 @@
 import { useEffect, type KeyboardEvent, type MutableRefObject } from "react";
 import { Button, FeaturePanel, FeaturePicker, FeatureRow, NumberField, PanelNote, evaluate, type IconName } from "@bettercad/ui";
-import type { FinishFeature, SurfaceFeature, ThickenSide } from "../state/document";
+import type { ExtendHow, FinishFeature, SurfaceFeature, ThickenSide } from "../state/document";
 import type { PreviewBody } from "../viewport/engine";
 import type { Pick } from "../viewport/ids";
 import { usePreview, type PreviewView } from "../kernel/usePreview";
@@ -11,6 +11,12 @@ const SIDES: { id: ThickenSide; label: string; title: string }[] = [
   { id: "out", label: "Out", title: "Add the wall on the side the surface faces" },
   { id: "in", label: "In", title: "Add the wall behind the surface" },
   { id: "both", label: "Both", title: "Half the wall on each side" },
+];
+
+const HOWS: { id: ExtendHow; label: string; title: string }[] = [
+  { id: "natural", label: "Natural", title: "Carry the surface on as it curves" },
+  { id: "tangent", label: "Tangent", title: "Leave the edge in a straight line" },
+  { id: "perpendicular", label: "Square", title: "Turn square to the surface. A minus distance turns the other way" },
 ];
 
 /** What the tool has picked and would make, for the editor to hand to the view. */
@@ -119,6 +125,68 @@ export function SurfacePanel({ x, preview, onCancel }: { x: SurfaceSession; prev
               ? "Edges closer than the tolerance join. With no edge left open, the result is a solid."
               : "The faces become a surface of their own, and the body is left open where they were."}
         </PanelNote>
+        {error}
+      </FeaturePanel>
+    );
+  }
+  if (x.tool === "trim") {
+    const k = x.drop.length;
+    return (
+      <FeaturePanel
+        title="Trim"
+        icon="trimSurface"
+        cancel={cancel}
+        ok={{ title: "Remove the picked pieces", disabled: !x.part || !x.others.length || !k, onClick: () => x.done() }}
+      >
+        <FeatureRow label="Surface">
+          <span>{x.partName ?? "Click a surface"}</span>
+        </FeatureRow>
+        <FeatureRow label="Cut with">
+          <span>{x.otherName ?? (x.part ? "Click a body" : "")}</span>
+        </FeatureRow>
+        <FeaturePicker
+          label="Remove"
+          count={k}
+          empty="Click pieces"
+          picking={!!x.others.length}
+          title="Click pieces of the surface in the view to remove them"
+          onPick={() => {}}
+          onClear={k ? x.restore : undefined}
+          clearTitle="Put every piece back"
+        />
+        <PanelNote>The surface is cut where the other body crosses it. The cutting body stays as it is.</PanelNote>
+        {error}
+      </FeaturePanel>
+    );
+  }
+  if (x.tool === "extend") {
+    return (
+      <FeaturePanel
+        title="Extend"
+        icon="extendSurface"
+        onFieldEnter={onFieldEnter}
+        cancel={cancel}
+        ok={{ title: "Extend the surface", disabled: !n, onClick: () => x.done() }}
+      >
+        <FeaturePicker
+          label="Edges"
+          count={n}
+          empty="Click open edges"
+          picking={!x.editing}
+          title={x.editing ? "The edges this step extends" : "Click open edges in the view to add them"}
+          onPick={() => {}}
+          onClear={x.editing ? undefined : x.clear}
+          clearTitle="Take every edge out"
+        />
+        <NumberField id="bc-surface-size" label="Distance" unit="mm" value={x.reach} onCommit={x.setReach} />
+        <FeatureRow label="Type">
+          <span role="group" aria-label="Type" className="bc-segmented">
+            {HOWS.map((h) => (
+              <Button key={h.id} label={h.label} title={h.title} on={x.how === h.id} onClick={() => x.setHow(h.id)} />
+            ))}
+          </span>
+        </FeatureRow>
+        <PanelNote>An open edge is one where the surface stops. Each edge picked grows by the distance.</PanelNote>
         {error}
       </FeaturePanel>
     );

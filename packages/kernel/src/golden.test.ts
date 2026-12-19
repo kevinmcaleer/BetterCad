@@ -36,7 +36,7 @@ import { bodyRef } from "./construct";
 import { triangles } from "./occt/export";
 import { meshSolid } from "./occt/imports";
 import { plug } from "./occt/plug";
-import { openEdges, patch, sheetOf, stitch, thicken, uncapped, withoutFaces } from "./occt/surfaces";
+import { extend, openEdges, patch, sheetOf, stitch, thicken, trim, uncapped, withoutFaces } from "./occt/surfaces";
 import { recognise } from "./recognise";
 import { extent, pickProfiles, startDistance, upToDistance, splineSeg, type PrismSpec, type ProfileSeg } from "./extrude";
 import { createRequire } from "node:module";
@@ -645,6 +645,19 @@ const cases: Record<string, (oc: OC) => TopoDS_Shape> = {
     const b = box(oc, { x: 20, y: 20, z: 20 });
     const open = withoutFaces(oc, b, [faceToward(oc, b, [0, 0, 1])]);
     return stitch(oc, open, patch(oc, open, [rimEdge(oc, open)]));
+  },
+  // Trim (#877): an open box cut by a cylinder standing through its floor, the disc inside the cylinder taken away.
+  // Extend (#879): a tube's wall carried 5 mm on past its top rim, following its curve.
+  "trim-open-box": (oc) => {
+    const b = box(oc, { x: 30, y: 30, z: 10 });
+    const open = withoutFaces(oc, b, [faceToward(oc, b, [0, 0, 1])]);
+    const tool = place(oc, cylinder(oc, { x: 10, y: 10, z: 20 }), { position: { x: 0, y: 0, z: -10 } });
+    return trim(oc, open, tool, [[0, 0, 0]]);
+  },
+  "extend-tube": (oc) => {
+    const c = cylinder(oc, { x: 20, y: 20, z: 30 });
+    const wall = withoutFaces(oc, c, [faceToward(oc, c, [0, 0, 1]), faceToward(oc, c, [0, 0, -1])]);
+    return extend(oc, wall, [rimEdge(oc, wall)], 5, "natural");
   },
   // Holes (#70), into the top of a plate.
   "hole-m3-plate": (oc) => holes(oc, box(oc, { x: 20, y: 20, z: 5 }), holeOn(5, { size: "M3", fit: "printed", head: "none", depth: null })),

@@ -35,7 +35,7 @@ import {
 import { tessellate, type Quality } from "./tessellate";
 import { NAMING_LIMIT, Namer, edgeNames, resolveNames } from "./naming";
 import { plug } from "./plug";
-import { isSurface, patch, sheetOf, stitch, thicken, uncapped, withoutFaces } from "./surfaces";
+import { extend, isSurface, patch, sheetOf, stitch, thicken, trim, uncapped, withoutFaces } from "./surfaces";
 import { fromPartLocal } from "../extrude";
 import type { Recognition, RecogniseOptions, V3 } from "../recognise";
 import { build, poseNesting, printed, type BodyOp, type ModelDoc, type Part } from "../document";
@@ -521,7 +521,8 @@ export class ModelBuilder {
           for (let j = flips.length - 1; j >= 0; j--) move(undoMove(flips[j]!));
           // Picks stored by name are found again by name; picks without, or on a body too big to name, by number.
           let refs = o.refs ?? [];
-          const kind = o.op === "fillet" || o.op === "chamfer" ? "edge" : "face";
+          const edgy = o.op === "fillet" || o.op === "chamfer" || o.op === "extend";
+          const kind = edgy ? "edge" : "face";
           const copyOf = o.from ? sourceOf(o) : -1;
           if (o.from) {
             // A copy (#426): the body is moved back so this copy sits where the original did, so its edges or faces
@@ -536,7 +537,7 @@ export class ModelBuilder {
             }
           } else if (o.names?.length && !namer.off) {
             const fs = namer.namesOf(s);
-            const r = resolveNames(o.names, o.op === "fillet" || o.op === "chamfer" ? edgeNames(oc, s, fs) : fs, refs);
+            const r = resolveNames(o.names, edgy ? edgeNames(oc, s, fs) : fs, refs);
             refs = r.refs;
             if (r.recovered) recovered.push([o.feature, "Its edges or faces changed in an earlier step. Check it's on the right ones."]);
           }
@@ -556,7 +557,8 @@ export class ModelBuilder {
           else if (o.op === "thicken") {
             s = thicken(oc, s, o.size ?? 0, o.side ?? "out", namer);
             open = false;
-          } else if (o.op === "unface") {
+          } else if (o.op === "extend") s = extend(oc, s, refs, o.size ?? 0, o.how ?? "natural");
+          else if (o.op === "unface") {
             s = withoutFaces(oc, s, refs);
             open = true;
           } else if (o.op === "hole") s = holes(oc, s, o.holes!, namer);
@@ -592,7 +594,8 @@ export class ModelBuilder {
               if (o.op === "stitch") {
                 s = stitch(oc, s, tool, o.size);
                 open = isSurface(oc, s);
-              } else s = boolean(oc, o.op, s, [o.op === "cut" && o.gap ? grow(oc, tool, o.gap) : tool], namer);
+              } else if (o.op === "trim") s = trim(oc, s, tool, o.drop ?? []);
+              else s = boolean(oc, o.op, s, [o.op === "cut" && o.gap ? grow(oc, tool, o.gap) : tool], namer);
             } catch (e) {
               // A split whose plane misses the body leaves one half empty.
               if (o.half && isKernelError(e)) throw new KernelError("failed", "The plane misses the body, so there is nothing on one side of it");

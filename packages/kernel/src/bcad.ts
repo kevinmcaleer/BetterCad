@@ -77,6 +77,7 @@ const KNOWN: ReadonlySet<FeatureType> = new Set<FeatureType>([
   "pushpull",
   "offsetFace",
   "thicken",
+  "extend",
   "surface",
   "hole",
   "decal",

@@ -1,7 +1,7 @@
 import type { TopoDS_Shape, TopoDS_Face } from "replicad-opencascadejs";
 import type { OC } from "./oc";
 import { KernelError, mm } from "../errors";
-import { boolean, boundingBox, count, edgeNumbering, elements, guard, valid, type Tracker } from "./shapes";
+import { boolean, boundingBox, count, edgeNumbering, elements, guard, shapesOfList, valid, type Tracker } from "./shapes";
 
 /**
  * Surface bodies (epic #842): bodies with no inside, one face or many joined at their edges. A surface is taken off
@@ -445,4 +445,250 @@ export function uncapped(oc: OC, solid: TopoDS_Shape, how: { across: V3 } | { ro
     surf.delete();
   });
   return withoutFaces(oc, solid, caps);
+}
+
+/** How far a point is from a shape, in mm. */
+function distanceTo(oc: OC, at: V3, shape: TopoDS_Shape): number {
+  const p = new oc.gp_Pnt(...at);
+  const mkv = new oc.BRepBuilderAPI_MakeVertex(p);
+  const dist = new oc.BRepExtrema_DistShapeShape();
+  try {
+    dist.LoadS1(mkv.Vertex());
+    dist.LoadS2(shape);
+    dist.Perform(range(oc));
+    return dist.IsDone() && dist.NbSolution() > 0 ? dist.Value() : Infinity;
+  } catch {
+    return Infinity;
+  } finally {
+    for (const x of [p, mkv, dist]) x.delete();
+  }
+}
+
+/**
+ * A surface cut along where `tool` crosses it, as its pieces: each a list of face numbers of `shape`. Faces stay in
+ * one piece when they share an edge the cut did not make.
+ */
+function cutPieces(oc: OC, sheet: TopoDS_Shape, tool: TopoDS_Shape): { shape: TopoDS_Shape; pieces: number[][] } {
+  const mk = new oc.BRepAlgoAPI_Splitter();
+  const args = new oc.NCollection_List_TopoDS_Shape();
+  const tools = new oc.NCollection_List_TopoDS_Shape();
+  try {
+    args.Append(sheet);
+    tools.Append(tool);
+    mk.SetArguments(args);
+    mk.SetTools(tools);
+    mk.SetNonDestructive(true);
+    mk.Build(range(oc));
+    if (!mk.IsDone()) throw new KernelError("failed", "That cut could not be worked out. Try moving the cutting body slightly.");
+    const shape = mk.Shape();
+    const faces = elements(oc, shape, "face");
+    const edges = elements(oc, shape, "edge");
+    const number = edgeNumbering(oc, edges);
+    const cut = new Set(shapesOfList(oc, mk.SectionEdges()).map((e) => number(e)));
+    // Faces joined across every edge the cut did not make.
+    const group = faces.map((_f, i) => i);
+    const top = (i: number): number => (group[i] === i ? i : (group[i] = top(group[i]!)));
+    const first = new Map<number, number>();
+    faces.forEach((f, i) => {
+      for (const e of elements(oc, f, "edge")) {
+        const n = number(e);
+        if (n < 0 || cut.has(n)) continue;
+        const other = first.get(n);
+        if (other === undefined) first.set(n, i);
+        else group[top(i)] = top(other);
+      }
+    });
+    const by = new Map<number, number[]>();
+    faces.forEach((_f, i) => by.set(top(i), [...(by.get(top(i)) ?? []), i]));
+    return { shape, pieces: [...by.values()] };
+  } finally {
+    for (const x of [mk, args, tools]) x.delete();
+  }
+}
+
+/**
+ * Trim (#877): a surface cut along where `tool` (a surface or a solid) crosses it, with the pieces at the `drop`
+ * points taken away. With no points every piece stays, its faces split along the cut, ready to be clicked.
+ */
+export function trim(oc: OC, sheet: TopoDS_Shape, tool: TopoDS_Shape, drop: V3[] = []): TopoDS_Shape {
+  if (!isSurface(oc, sheet)) throw new KernelError("failed", "Trim cuts surfaces. To cut a solid, use Combine or Split body.");
+  return guard(oc, "failed", "That cut could not be worked out. Try moving the cutting body slightly.", () => {
+    const { shape, pieces } = cutPieces(oc, sheet, tool);
+    if (pieces.length < 2)
+      throw new KernelError("failed", "The cutting body doesn't cut this surface in two. Move it so it crosses the surface from edge to edge.");
+    const faces = elements(oc, shape, "face");
+    const gone = new Set<number>();
+    for (const at of drop) {
+      let best = -1;
+      let bestOff = Infinity;
+      pieces.forEach((piece, i) => {
+        for (const f of piece) {
+          const off = distanceTo(oc, at, faces[f]!);
+          if (off < bestOff) [best, bestOff] = [i, off];
+        }
+      });
+      if (best >= 0) gone.add(best);
+    }
+    if (gone.size >= pieces.length) throw new KernelError("failed", "That would trim the whole surface away. Leave at least one piece.");
+    const kept = pieces.filter((_p, i) => !gone.has(i)).flat();
+    return sew(
+      oc,
+      kept.map((i) => faces[i]!),
+    );
+  });
+}
+
+/** How an extended surface leaves its edge: carrying on as it curves, straight on at a tangent, or square to it. */
+export type ExtendHow = "natural" | "tangent" | "perpendicular";
+
+const add = (a: V3, b: V3, s = 1): V3 => [a[0] + b[0] * s, a[1] + b[1] * s, a[2] + b[2] * s];
+
+/** A surface's point and its two tangents at (u, v). */
+function surfaceAt(oc: OC, surf: InstanceType<OC["BRepAdaptor_Surface"]>, u: number, v: number): { p: V3; du: V3; dv: V3 } {
+  const p = new oc.gp_Pnt();
+  const du = new oc.gp_Vec();
+  const dv = new oc.gp_Vec();
+  surf.D1(u, v, p, du, dv);
+  const out = { p: [p.X(), p.Y(), p.Z()] as V3, du: [du.X(), du.Y(), du.Z()] as V3, dv: [dv.X(), dv.Y(), dv.Z()] as V3 };
+  for (const x of [p, du, dv]) x.delete();
+  return out;
+}
+
+/** A smooth edge through points, or null. */
+function curveThrough(oc: OC, points: V3[]): TopoDS_Shape | null {
+  const pts = new oc.NCollection_Array1_gp_Pnt(1, points.length);
+  try {
+    points.forEach((p, i) => pts.SetValue(i + 1, new oc.gp_Pnt(...p)));
+    const fit = new oc.GeomAPI_PointsToBSpline(pts, 3, 8, oc.GeomAbs_Shape.GeomAbs_C2, 1e-6);
+    if (!fit.IsDone()) return null;
+    return new oc.BRepBuilderAPI_MakeEdge(fit.Curve()).Edge();
+  } catch {
+    return null;
+  } finally {
+    pts.delete();
+  }
+}
+
+/** The strip that carries a surface `distance` mm on past one of its open edges. */
+function strip(oc: OC, face: TopoDS_Face, edge: TopoDS_Shape, distance: number, how: ExtendHow): TopoDS_Shape | null {
+  // The edge as its face walks it: the face is on the left, looking down its normal.
+  const own = elements(oc, face, "edge").find((e) => e.IsSame(edge)) ?? edge;
+  const back = own.Orientation() === oc.TopAbs_Orientation.TopAbs_REVERSED;
+  const turned = face.Orientation() === oc.TopAbs_Orientation.TopAbs_REVERSED;
+  const curve = new oc.BRepAdaptor_Curve(oc.TopoDS.Edge(edge));
+  const surf = new oc.BRepAdaptor_Surface(face, true);
+  const handle = oc.BRep_Tool.Surface(face);
+  const flat = surf.GetType() === oc.GeomAbs_SurfaceType.GeomAbs_Plane;
+  const N = 24;
+  const STEPS = 8;
+  const rows: V3[][] = [];
+  const outs: V3[] = [];
+  try {
+    for (let i = 0; i <= N; i++) {
+      const t = curve.FirstParameter() + ((curve.LastParameter() - curve.FirstParameter()) * i) / N;
+      const p = new oc.gp_Pnt();
+      const d = new oc.gp_Vec();
+      curve.D1(t, p, d);
+      const at: V3 = [p.X(), p.Y(), p.Z()];
+      let along = unit([d.X(), d.Y(), d.Z()]);
+      if (back) along = [-along[0], -along[1], -along[2]];
+      const proj = new oc.GeomAPI_ProjectPointOnSurf(p, handle);
+      if (!proj.IsDone() || proj.NbPoints() < 1) return null;
+      const r = proj.LowerDistanceParameters();
+      let [u, v] = [r.U, r.V];
+      for (const x of [p, d, proj]) x.delete();
+      let s = surfaceAt(oc, surf, u, v);
+      let n = unit(cross(s.du, s.dv));
+      if (turned) n = [-n[0], -n[1], -n[2]];
+      // Away from the face, in the surface.
+      let out = how === "perpendicular" ? n : unit(cross(along, n));
+      outs.push(out);
+      const row: V3[] = [at];
+      if (how === "natural" && !flat) {
+        // Walk the surface itself past its edge, a step at a time, keeping straight on.
+        for (let k = 0; k < STEPS; k++) {
+          const [a, b, c] = [dot(s.du, s.du), dot(s.du, s.dv), dot(s.dv, s.dv)];
+          const det = a * c - b * b;
+          if (Math.abs(det) < 1e-18) return null;
+          const [x, y] = [dot(out, s.du), dot(out, s.dv)];
+          const step = distance / STEPS;
+          u += ((x * c - y * b) / det) * step;
+          v += ((y * a - x * b) / det) * step;
+          const next = surfaceAt(oc, surf, u, v);
+          const m = unit(cross(next.du, next.dv));
+          const heading: V3 = [next.p[0] - row[row.length - 1]![0], next.p[1] - row[row.length - 1]![1], next.p[2] - row[row.length - 1]![2]];
+          out = unit(add(heading, m, -dot(heading, m)));
+          s = next;
+          row.push(next.p);
+        }
+      } else row.push(add(at, out, distance));
+      rows.push(row);
+    }
+  } finally {
+    curve.delete();
+    surf.delete();
+  }
+  if (how === "natural" && !flat) {
+    const grid = new oc.NCollection_Array2_gp_Pnt(1, N + 1, 1, STEPS + 1);
+    rows.forEach((row, i) => row.forEach((p, k) => grid.SetValue(i + 1, k + 1, new oc.gp_Pnt(...p))));
+    const fit = new oc.GeomAPI_PointsToBSplineSurface(grid, 3, 8, oc.GeomAbs_Shape.GeomAbs_C2, 1e-5);
+    try {
+      if (!fit.IsDone()) return null;
+      const mk = new oc.BRepBuilderAPI_MakeFace(fit.Surface(), 1e-6);
+      return mk.IsDone() ? mk.Face() : null;
+    } finally {
+      grid.delete();
+      fit.delete();
+    }
+  }
+  // Straight out: the edge swept along one direction when it has only one, or a ruled strip to where its points land.
+  const one = outs.every((o) => dot(o, outs[0]!) > 1 - 1e-12);
+  if (one) {
+    const o = outs[0]!;
+    const vec = new oc.gp_Vec(o[0] * distance, o[1] * distance, o[2] * distance);
+    const mk = new oc.BRepPrimAPI_MakePrism(edge, vec, false, true);
+    try {
+      mk.Build(range(oc));
+      return mk.IsDone() ? mk.Shape() : null;
+    } finally {
+      vec.delete();
+      mk.delete();
+    }
+  }
+  const far = curveThrough(
+    oc,
+    rows.map((r) => r[1]!),
+  );
+  return far ? ruled(oc, edge, far) : null;
+}
+
+/**
+ * Extend (#879): a surface carried `distance` mm on past the open edges picked (numbered as `elements` lists them).
+ * `natural` follows the surface's own curve, `tangent` leaves straight, and `perpendicular` turns square to the
+ * surface (a negative distance turns the other way).
+ */
+export function extend(oc: OC, sheet: TopoDS_Shape, edgeIndices: number[], distance: number, how: ExtendHow = "natural"): TopoDS_Shape {
+  if (!isSurface(oc, sheet)) throw new KernelError("failed", "Extend grows surfaces. To grow a solid, use Push/Pull.");
+  if (!(Math.abs(distance) > 1e-9) || (how !== "perpendicular" && distance < 0)) throw new KernelError("invalid-size", "Extend needs a distance above 0 mm.");
+  if (!edgeIndices.length) throw new KernelError("reference-missing", "Pick at least one open edge to extend.");
+  const all = elements(oc, sheet, "edge");
+  const open = edgeFaces(oc, sheet).filter((e) => e.faces.length === 1);
+  const why = `This surface can't be extended ${mm(Math.abs(distance))} from there. Try a smaller distance, or another type.`;
+  return guard(oc, "failed", why, () => {
+    const strips: TopoDS_Shape[] = [];
+    for (const i of [...new Set(edgeIndices)]) {
+      const edge = all[i];
+      if (!edge) throw new KernelError("reference-missing", "An edge picked to extend is not there any more. Pick it again.");
+      const own = open.find((e) => e.edge.IsSame(edge));
+      if (!own) throw new KernelError("failed", "Extend works on open edges: the ones where the surface stops.");
+      const s = strip(oc, own.faces[0]!, edge, distance, how);
+      if (!s) throw new KernelError("failed", why);
+      strips.push(...elements(oc, s, "face"));
+    }
+    const before = openEdges(oc, sheet).length;
+    const out = sew(oc, [...elements(oc, sheet, "face"), ...strips], 1e-3);
+    // Every strip must have joined on: one that hasn't leaves all four of its edges open.
+    if (openEdges(oc, out).length > before + 2 * strips.length) throw new KernelError("failed", why);
+    return out;
+  });
 }

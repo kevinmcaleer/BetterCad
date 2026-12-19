@@ -194,14 +194,24 @@ export const RIBBON: Record<Exclude<RibbonTab, "sketch">, Group[]> = {
     {
       id: "create",
       label: "Create",
-      sections: [["", [{ id: "tool.offsetSurface", short: "Offset" }, "tool.patch"]]],
-      pins: ["tool.offsetSurface", "tool.patch"],
+      sections: [
+        [
+          "",
+          [
+            { id: "surface.extrude", short: "Extrude" },
+            { id: "surface.revolve", short: "Revolve" },
+            { id: "tool.offsetSurface", short: "Offset" },
+            "tool.patch",
+          ],
+        ],
+      ],
+      pins: ["surface.extrude", "surface.revolve", "tool.offsetSurface", "tool.patch"],
     },
     {
       id: "modify",
       label: "Modify",
-      sections: [["", ["tool.thicken", "tool.stitch", "tool.unstitch"]]],
-      pins: ["tool.thicken", "tool.stitch", "tool.unstitch"],
+      sections: [["", ["tool.thicken", "tool.trim", "tool.extend", "tool.stitch", "tool.unstitch"]]],
+      pins: ["tool.thicken", "tool.trim", "tool.extend", "tool.stitch", "tool.unstitch"],
     },
   ],
 };

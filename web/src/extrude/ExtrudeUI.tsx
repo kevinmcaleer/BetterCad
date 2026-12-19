@@ -270,7 +270,7 @@ export function ExtrudeBar({ x, parts, error, scope }: { x: ExtrudeSession; part
           ))}
         </span>
       </FeatureRow>
-      {f.operation === "new" && (
+      {f.operation === "new" && (x.surfaceMode || f.surface) && (
         <FeatureRow label="Make">
           <span role="group" aria-label="Make" className="bc-segmented">
             <Button label="Solid" title="A solid body, closed at both ends" on={!f.surface} onClick={() => x.change({ surface: undefined })} />

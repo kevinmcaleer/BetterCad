@@ -251,7 +251,22 @@ export interface ImportSpec {
 /** One boolean made into a part by a later step (the step's id, so a failure lands on its tile). */
 export interface BodyOp {
   /** A boolean with a tool, or a finish on the part's own edges and faces. */
-  op: "join" | "cut" | "intersect" | "stitch" | "unface" | "fillet" | "chamfer" | "shell" | "pushpull" | "offsetFace" | "thicken" | "hole" | "plug";
+  op:
+    | "join"
+    | "cut"
+    | "intersect"
+    | "stitch"
+    | "trim"
+    | "unface"
+    | "fillet"
+    | "chamfer"
+    | "shell"
+    | "pushpull"
+    | "offsetFace"
+    | "thicken"
+    | "extend"
+    | "hole"
+    | "plug";
   /** Edges (fillet, chamfer) or faces left open (shell), numbered on the part as it was before this op. */
   refs?: number[];
   /** The same edges or faces by name (#47), found again when earlier steps change; `refs` is the fallback. */
@@ -262,6 +277,10 @@ export interface BodyOp {
   outside?: boolean;
   /** Thicken: which way the wall grows from the surface. */
   side?: ThickenSide;
+  /** Extend: how the surface leaves its edge. */
+  how?: ExtendHow;
+  /** Trim: a point on each piece taken away, in the part's own coordinates. */
+  drop?: [number, number, number][];
   /** An extrude's prism, in the part's own coordinates. */
   tool?: PrismSpec;
   /** Holes (#70) cut into the part, in its own coordinates. */
@@ -557,8 +576,13 @@ export interface ExtrudeFeature extends FeatureBase {
  */
 export interface CombineTool {
   id: string;
-  /** Stitch (#880) joins surfaces where their edges meet; the rest are booleans of solids. */
-  op: "join" | "cut" | "intersect" | "stitch";
+  /**
+   * Stitch (#880) joins surfaces where their edges meet, and Trim (#877) cuts a surface along the tool and takes
+   * pieces away (the tool always stays); the rest are booleans of solids.
+   */
+  op: "join" | "cut" | "intersect" | "stitch" | "trim";
+  /** Trim only: a point on each piece taken away, in the target's own coordinates. None keeps every piece. */
+  drop?: [number, number, number][];
   /** Stitch only: how far apart edges may be and still join, mm. */
   tolerance?: number;
   /** Cuts only (#183): the named fit it was made with, so a printer change can offer to update it. */
@@ -589,9 +613,9 @@ export interface FinishFeature extends FeatureBase {
    * Push/pull (#65) moves one flat face along its normal: out joins, in cuts. Offset face (#264) moves several faces,
    * flat or round, with their neighbours stretched to meet them. Both sizes are signed: out is positive.
    */
-  type: "fillet" | "chamfer" | "shell" | "pushpull" | "offsetFace" | "thicken";
+  type: "fillet" | "chamfer" | "shell" | "pushpull" | "offsetFace" | "thicken" | "extend";
   part: string;
-  /** Edges for fillet and chamfer; faces to leave open for shell. */
+  /** Edges for fillet, chamfer and extend; faces to leave open for shell. */
   refs: number[];
   /**
    * The same edges or faces by their names (#47), so they are found again when an earlier step changes the body.
@@ -604,9 +628,13 @@ export interface FinishFeature extends FeatureBase {
   outside?: boolean;
   /** Thicken (#874) only: the wall grows along the surface's normals, against them, or half each way. */
   side?: ThickenSide;
+  /** Extend (#879) only: how the surface leaves its edge. `size` is how far; negative only for perpendicular. */
+  how?: ExtendHow;
 }
 /** Which way Thicken grows a surface's wall. */
 export type ThickenSide = "out" | "in" | "both";
+/** How Extend carries a surface on: following its curve, straight on at a tangent, or square to it. */
+export type ExtendHow = "natural" | "tangent" | "perpendicular";
 /**
  * Offset surface (#873, #876): faces of a body copied as a new surface body, `distance` mm along their normals (0 is
  * a plain copy). The source body is left as it is, and the surface follows it when earlier steps change.
@@ -1107,6 +1135,7 @@ export const FEATURE_LABEL: Record<FeatureType, string> = {
   pushpull: "Push/pull",
   offsetFace: "Offset face",
   thicken: "Thicken",
+  extend: "Extend",
   surface: "Offset surface",
   revolve: "Revolve",
   loft: "Loft",
@@ -1256,6 +1285,7 @@ const BUILT = new Set<string>([
   "pushpull",
   "offsetFace",
   "thicken",
+  "extend",
   "surface",
   "hole",
   "decal",
@@ -2095,6 +2125,26 @@ export function build(doc: ModelDoc, upTo = doc.features.length): Build {
         t.ops = [...(t.ops ?? []), { op: "thicken", size: f.size, side: f.side ?? "out", feature: f.id }];
         break;
       }
+      case "extend": {
+        const t = parts[find(f.part)];
+        if (!t) {
+          failed.set(f.id, "The surface it extends is gone");
+          break;
+        }
+        if (!f.refs.length) {
+          failed.set(f.id, "Pick at least one open edge to extend");
+          break;
+        }
+        if (!f.size || (f.size < 0 && f.how !== "perpendicular")) {
+          failed.set(f.id, "Give it a distance above 0 mm");
+          break;
+        }
+        t.ops = [
+          ...(t.ops ?? []),
+          { op: "extend", refs: [...f.refs], ...(f.names ? { names: [...f.names] } : {}), size: f.size, how: f.how ?? "natural", feature: f.id },
+        ];
+        break;
+      }
       case "fillet":
       case "chamfer":
       case "shell":
@@ -2246,8 +2296,10 @@ export function build(doc: ModelDoc, upTo = doc.features.length): Build {
           };
           if (x.op === "cut" && x.gap && x.gap > 0) op.gap = x.gap;
           if (x.op === "stitch") op.size = x.tolerance ?? 0.01;
+          if (x.op === "trim") op.drop = (x.drop ?? []).map((d) => [...d] as [number, number, number]);
           ops.push(op);
-          if (!(f.mode === "combine" && f.keepTools) && !x.reach) parts.splice(i, 1);
+          // A trim's cutting body always stays.
+          if (!(f.mode === "combine" && f.keepTools) && !x.reach && x.op !== "trim") parts.splice(i, 1);
         }
         t.ops = [...(t.ops ?? []), ...ops];
         break;
@@ -2704,6 +2756,7 @@ export function featureParts(f: Feature): string[] {
     case "pushpull":
     case "offsetFace":
     case "thicken":
+    case "extend":
     case "hole":
     case "mount":
       return [f.part];
@@ -2876,6 +2929,11 @@ export function featureSummary(doc: ModelDoc, f: Feature): string {
     }
     case "thicken":
       return `${mm(f.size)} ${f.side === "both" ? "both ways" : f.side === "in" ? "inwards" : "outwards"}, ${who([f.part])}`;
+    case "extend": {
+      const n = f.refs.length;
+      const how = f.how === "tangent" ? "at a tangent" : f.how === "perpendicular" ? "square to it" : "following its curve";
+      return `${mm(Math.abs(f.size))} ${how}, ${n === 1 ? "1 edge" : `${n} edges`} of ${who([f.part])}`;
+    }
     case "surface": {
       const n = f.refs.length;
       if (f.how === "patch") return `${n === 1 ? "A loop" : `${n} edges`} of ${who([f.part])}${f.tangent ? ", tangent" : ""}`;
@@ -2918,6 +2976,10 @@ export function featureSummary(doc: ModelDoc, f: Feature): string {
     case "combine": {
       const n = f.tools.length;
       const holes = f.tools.filter((x) => x.op === "cut").length;
+      if (f.tools[0]?.op === "trim") {
+        const k = f.tools[0].drop?.length ?? 0;
+        return `${who([f.target])} along ${who(f.tools.map((x) => x.id))}, ${k === 1 ? "1 piece" : `${k} pieces`} removed`;
+      }
       if (f.tools[0]?.op === "stitch") return `${who([f.target])} and ${n === 1 ? "1 surface" : `${n} surfaces`}, within ${mm(f.tools[0].tolerance ?? 0.01)}`;
       if (f.tools[0]?.reach) {
         const gap = f.tools[0].gap;
@@ -2979,7 +3041,7 @@ export function updateExtrude(doc: ModelDoc, id: string, change: Partial<Extrude
   return { ...doc, features: doc.features.map((f) => (f.id === id && f.type === "extrude" ? { ...f, ...change } : f)) };
 }
 
-export type FinishParams = Pick<FinishFeature, "type" | "part" | "refs" | "size" | "outside" | "side"> & { names?: string[] };
+export type FinishParams = Pick<FinishFeature, "type" | "part" | "refs" | "size" | "outside" | "side" | "how"> & { names?: string[] };
 
 /** Adds a Fillet, Chamfer or Shell step at `at` (the marker), or at the end. */
 export function addFinish(doc: ModelDoc, params: FinishParams, id = newId("f"), at?: number): ModelDoc {
@@ -2994,7 +3056,13 @@ export function updateFinish(doc: ModelDoc, id: string, change: Partial<FinishPa
     features: doc.features.map((f) => {
       if (
         f.id !== id ||
-        (f.type !== "fillet" && f.type !== "chamfer" && f.type !== "shell" && f.type !== "pushpull" && f.type !== "offsetFace" && f.type !== "thicken")
+        (f.type !== "fillet" &&
+          f.type !== "chamfer" &&
+          f.type !== "shell" &&
+          f.type !== "pushpull" &&
+          f.type !== "offsetFace" &&
+          f.type !== "thicken" &&
+          f.type !== "extend")
       )
         return f;
       const next = { ...f, ...change } as FinishFeature;
@@ -3089,6 +3157,36 @@ export function addStitch(doc: ModelDoc, target: string, tools: string[], tolera
     target,
     tools: tools.map((t) => ({ id: t, op: "stitch" as const, tolerance })),
   });
+}
+
+/**
+ * Adds a Trim step (#877): `target`, a surface, cut along where `tool` crosses it, with the pieces at the `drop`
+ * points (in the target's own coordinates) taken away. The tool stays in the model.
+ */
+export function addTrim(doc: ModelDoc, target: string, tool: string, drop: [number, number, number][] = [], id = newId("f"), at?: number): ModelDoc {
+  return insert(doc, at, {
+    id,
+    type: "combine",
+    mode: "combine",
+    name: stepName(doc, "Trim"),
+    target,
+    tools: [{ id: tool, op: "trim" as const, drop }],
+    keepTools: true,
+  });
+}
+
+/** A point clicked in the world on `part`, in the part's own coordinates: where a Trim step keeps its picks. */
+export function trimPoint(part: Pick<Part, "position" | "rotation">, world: [number, number, number]): [number, number, number] {
+  const o = planeToLocal({ origin: { x: world[0], y: world[1], z: world[2] }, normal: { x: 0, y: 0, z: 1 } }, part).origin;
+  return [o.x, o.y, o.z];
+}
+
+/** Changes which pieces a Trim step takes away. */
+export function updateTrim(doc: ModelDoc, id: string, drop: [number, number, number][]): ModelDoc {
+  return {
+    ...doc,
+    features: doc.features.map((f) => (f.id === id && f.type === "combine" ? { ...f, tools: f.tools.map((t) => (t.op === "trim" ? { ...t, drop } : t)) } : f)),
+  };
 }
 
 /** Changes an Offset surface step's faces or distance. */

@@ -69,6 +69,8 @@ export interface ExtrudeDeps {
   active: boolean;
   /** The step is kept or cancelled: the editor puts the tool down. */
   onClose: () => void;
+  /** Started from the Surface tab (#870): a new step makes a surface body, and the panel offers Solid or Surface. */
+  surface?: boolean;
   say: (text: string, error?: boolean) => void;
   theme: string;
   /** Construction planes, axes and points as built, for Revolve's axis (#62). */
@@ -373,7 +375,8 @@ export function useExtrude(d: ExtrudeDeps) {
         const base = defaults(h.sketch, seedIn(regionsOf(h.sketch), h));
         // A text is picked whole, by its id, so its letters follow the words when they change.
         const tid = textOf(h.profile);
-        const params = tid ? { ...base, seeds: [], texts: [tid] } : base;
+        const picked = tid ? { ...base, seeds: [], texts: [tid] } : base;
+        const params = deps.current.surface ? { ...picked, operation: "new" as const, surface: true as const } : picked;
         const revolve = deps.current.kind === "revolve";
         deps.current.record(
           (doc, at) => (revolve ? addRevolve(doc, params as RevolveParams, id, newId(), at) : addExtrude(doc, params as ExtrudeParams, id, newId(), at)),
@@ -777,6 +780,7 @@ export function useExtrude(d: ExtrudeDeps) {
   return {
     active: d.active,
     kind: d.kind,
+    surfaceMode: !!d.surface,
     sketch: feature ? (d.sketches.find((s) => s.id === feature.sketch)?.sketch ?? null) : null,
     session,
     feature,
