@@ -138,7 +138,11 @@ describe("Ask AI", () => {
     setup();
     await userEvent.type(screen.getByLabelText("Describe what to build or change"), "a box with a lid{Enter}");
     const plan = await screen.findByRole("list", { name: "Plan" });
-    expect(within(plan).getAllByRole("listitem").map((li) => li.textContent)).toEqual(["Add the base", "Add the lid"]);
+    expect(
+      within(plan)
+        .getAllByRole("listitem")
+        .map((li) => li.textContent),
+    ).toEqual(["Add the base", "Add the lid"]);
     expect(within(plan).getByText("Add the lid").closest("li")).toHaveAttribute("aria-current", "step");
     expect(screen.getByText(/Step 2 of 2: Add the lid\. Thinking… \d+ s/)).toBeInTheDocument();
     expect(screen.getByText("Plan, 1 of 2 done")).toBeInTheDocument();
