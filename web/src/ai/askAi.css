@@ -152,3 +152,37 @@
 .bc-ai-check input {
   margin-top: 3px;
 }
+/* Put away while it builds: a small card at the top middle of the view (clear of the view cube), with Show and Stop. */
+.bc-ai-working {
+  position: absolute;
+  z-index: 12;
+  top: var(--bc-view-top);
+  left: 50%;
+  transform: translateX(-50%);
+  display: flex;
+  align-items: center;
+  gap: var(--bc-space-3);
+  padding: var(--bc-space-2) var(--bc-space-3) var(--bc-space-2) var(--bc-space-5);
+  color: var(--bc-color-ink);
+  background: var(--bc-color-bar);
+  border: 1px solid var(--bc-color-line);
+  border-radius: var(--bc-radius-lg);
+  box-shadow: var(--bc-shadow-float);
+}
+.bc-ai-working > span {
+  white-space: nowrap;
+}
+.bc-ai-pulse {
+  color: var(--bc-color-accent);
+  animation: bc-ai-pulse 1.2s ease-in-out infinite;
+}
+@keyframes bc-ai-pulse {
+  50% {
+    opacity: 0.3;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .bc-ai-pulse {
+    animation: none;
+  }
+}

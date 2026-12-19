@@ -452,7 +452,25 @@ export function Editor({ active = true, model, share: shareToken, sample, frame 
   const [paramsOpen, setParamsOpen] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
   // Ask AI (Kev, 2026-12-07): open, with a description to start from when there is one.
-  const [ai, setAi] = useState<null | { start?: string }>(null);
+  const [ai, setAiState] = useState<null | { start?: string }>(null);
+  // Ask AI keeps building when its card is put away (Kev, 2026-12-19): the card hides and a small one shows it's busy.
+  const [aiShown, setAiShown] = useState(true);
+  const [aiBusy, setAiBusy] = useState(false);
+  const aiBusyRef = useRef(false);
+  aiBusyRef.current = aiBusy;
+  const setAi = useCallback((next: null | { start?: string }) => {
+    if (next) {
+      setAiShown(true);
+      // A building answer keeps its conversation: opening Ask AI shows it rather than starting again.
+      setAiState((had) => (had && aiBusyRef.current ? had : next));
+    } else if (aiBusyRef.current) setAiShown(false);
+    else setAiState(null);
+  }, []);
+  const toggleAi = useCallback(() => setAi(aiRef.current && aiShownRef.current ? null : {}), [setAi]);
+  const aiRef = useRef(ai);
+  aiRef.current = ai;
+  const aiShownRef = useRef(aiShown);
+  aiShownRef.current = aiShown;
   const [propsOpen, setPropsOpen] = useState(false);
   // From 900px up the props panel shows unless put away; the choice lasts between visits. The electronics views keep
   // their own choice, so putting the panel away over the model never hides the inspector you change tracks in.
@@ -3491,7 +3509,7 @@ export function Editor({ active = true, model, share: shareToken, sample, frame 
         group: "Tools",
         icon: "sparkle",
         keys: ["mod+i"],
-        run: () => setAi((open) => (open ? null : {})),
+        run: toggleAi,
         keywords: "ai claude chatgpt gemini describe generate build assistant llm",
       },
       { id: "help.palette", label: "Find a command", group: "Help", icon: "search", keys: ["mod+k", "/"], run: () => setPaletteOpen(true) },
@@ -3531,7 +3549,7 @@ export function Editor({ active = true, model, share: shareToken, sample, frame 
       list.push({ id: "help.gallery", label: "Component gallery", group: "Help", icon: "template", run: () => (window.location.hash = "#/gallery") });
     }
     return registry.register(list);
-  }, [registry, showWhatsNew, showTips, showWelcome, setHidden]);
+  }, [registry, showWhatsNew, showTips, showWelcome, setHidden, toggleAi]);
 
   // One keyboard handler for the whole editor. Escape goes through the layered stack instead.
   useEffect(() => {
@@ -4757,8 +4775,8 @@ export function Editor({ active = true, model, share: shareToken, sample, frame 
             }
             paramsOpen={paramsOpen}
             onParams={() => setParamsOpen(!paramsOpen)}
-            aiOpen={!!ai}
-            onAskAi={() => setAi(ai ? null : {})}
+            aiOpen={!!ai && aiShown}
+            onAskAi={toggleAi}
             tool={tool}
             onArmTool={(id) => (id === "pattern" ? toolbarPattern(false) : armTool(id))}
             onConstruct={startConstruct}
@@ -4906,6 +4924,10 @@ export function Editor({ active = true, model, share: shareToken, sample, frame 
                     registry.run("view.fit");
                   }}
                   onClose={() => setAi(null)}
+                  hidden={!aiShown}
+                  onShow={() => setAiShown(true)}
+                  onBusy={setAiBusy}
+                  say={say}
                 />
               </Suspense>
             )}
