@@ -24,6 +24,7 @@ import {
   paramNameProblem,
   paramScope,
   placePart,
+  relinkSketches,
   removeParts,
   setExpr,
   setLook,
@@ -34,6 +35,9 @@ import {
   type Vec3,
 } from "@bettercad/kernel/document";
 import { evaluate } from "@bettercad/ui";
+import { SKETCH_TOOLS, describeSketches, isSketchTool, runSketchTool, type SketchSolver } from "./sketchTools";
+
+export type { SketchSolver } from "./sketchTools";
 
 /** One tool, as every provider describes it: a name, what it does, and a JSON schema for its input. */
 export interface AiTool {
@@ -85,6 +89,8 @@ export const TOOLS: AiTool[] = [
       "Read the open model: its bodies (id, name, shape, size, position, rotation, hole or solid, colour), its parameters and its timeline steps, with any step that failed. Call it first if you need ids.",
     input_schema: { type: "object", properties: {}, additionalProperties: false },
   },
+  // Sketches, extrudes and revolves come before add_shape, so the AI meets them first.
+  ...SKETCH_TOOLS,
   {
     name: "add_shape",
     description:
@@ -306,21 +312,36 @@ function keepExprs(doc: ModelDoc, f: Feature, key: "size" | "position" | "rotati
 
 // ── Running a call ──────────────────────────────────────────────────────────
 
-/** Runs one tool call against the document. Never throws: a bad call comes back as an error for the AI to fix. */
-export function runTool(doc: ModelDoc, name: string, input: unknown): ToolOutcome {
+/**
+ * Runs one tool call against the document. Never throws: a bad call comes back as an error for the AI to fix. With
+ * the sketch solver, new sketches are solved and sketch sizes follow parameter changes, as they do in the editor.
+ */
+export function runTool(doc: ModelDoc, name: string, input: unknown, solver?: SketchSolver): ToolOutcome {
   try {
-    return run(doc, name, (input ?? {}) as Record<string, unknown>);
+    return run(doc, name, (input ?? {}) as Record<string, unknown>, solver);
   } catch (e) {
     return { doc, result: e instanceof Error ? e.message : String(e), error: true };
   }
 }
 
-function run(doc: ModelDoc, name: string, a: Record<string, unknown>): ToolOutcome {
+function run(doc: ModelDoc, name: string, a: Record<string, unknown>, solver?: SketchSolver): ToolOutcome {
   const scope = paramScope(doc);
   const finish = (next: ModelDoc, said: string, made?: string[], forAi = ""): ToolOutcome => {
     const failed = failures(doc, next);
     return { doc: next, result: said + forAi + newSteps(doc, next) + failed, note: said + failed, made };
   };
+  if (isSketchTool(name)) {
+    const out = runSketchTool(doc, name, a, scope, solver);
+    return finish(out.doc, out.said, out.made, out.forAi);
+  }
+  /** Sketch sizes that use parameters, solved again after a parameter changes. */
+  const relink = (next: ModelDoc) =>
+    solver
+      ? relinkSketches(next, (sk) => {
+          const r = solver.solve(sk);
+          return r.status === "ok" || r.status === "redundant" ? r.sketch : null;
+        })
+      : next;
   switch (name) {
     case "plan": {
       const steps = Array.isArray(a.steps)
@@ -535,7 +556,7 @@ function run(doc: ModelDoc, name: string, a: Record<string, unknown>): ToolOutco
       const comment = typeof a.comment === "string" ? a.comment : undefined;
       const had = (doc.params ?? []).find((p) => p.name === pname);
       if (had) {
-        const next = updateParam(doc, had.id, { expression, unit, ...(comment ? { comment } : {}) });
+        const next = relink(updateParam(doc, had.id, { expression, unit, ...(comment ? { comment } : {}) }));
         return finish(next, `Set ${pname} = ${expression}.`);
       }
       const problem = paramNameProblem(doc, pname);
@@ -579,6 +600,8 @@ export function describeModel(doc: ModelDoc): string {
       `Parameters: ${params.map((p) => `${p.name} = ${p.expression}${scope[p.name] !== undefined ? ` (${round(scope[p.name]!)})` : ""} ${p.unit}`).join("; ")}.`,
     );
   }
+  const sketches = describeSketches(doc);
+  if (sketches) lines.push(sketches);
   if (doc.features.length) {
     const tail = doc.features.slice(-30);
     const n = doc.features.length;
@@ -594,17 +617,22 @@ export const SYSTEM_PROMPT = `You are Ask AI inside BetterCad, a free browser CA
 
 How BetterCad works:
 - Millimetres everywhere. Z is up. The floor is z = 0.
-- Shapes sit on their base: position is the centre of the base, so a 10 mm tall box at z = 0 spans z 0 to 10.
-- To cut a hole, add a shape with hole: true where the hole goes, then group it with the solid. Make a through hole taller than the solid and start it below it (for a 5 mm plate at z = 0, a hole from z = -1, 7 mm tall).
-- Cylinder diameter is size.x and size.y. Common printed clearances: M3 screw hole 3.4 mm, M3 nut 6.4 mm across flats.
-- Use set_parameter for the main sizes, then use their names in sizes and positions, so the person can change the model later from Parameters.
-- Name bodies after what they are ("Base plate", "Motor mount").
+- Use set_parameter for the main sizes first, then use their names in sketch sizes and distances, so the person can change the model later from Parameters.
+
+Build the Fusion way, from sketches:
+- For the main shape of a part, draw its outline with add_sketch, then extrude it (or revolve it for round parts). Holes, slots and cut-outs go in the same sketch as shapes inside the outline, so one extrude makes the plate with its holes. The person can open the sketch and see and change every size; a pile of boxes and cylinders hides how the part was made.
+- Sketch on the XY plane for parts that lie flat. To add a boss or a cut on top of a body, sketch on XY with offset at its top and extrude with join or cut. For a profile seen from the front, use XZ.
+- Centre parts on the origin where you can, so the sketch is tied to it.
+- Use one sketch per feature, named after what it makes ("Base outline", "Mounting holes"), and name each new body ("Base plate").
+- For holes through a body you already made, draw circles on its top face's plane and extrude with operation cut and through_all.
+- add_shape (boxes, cylinders and the rest, with Tinkercad-style holes and group) is for quick blocks, spheres and tori, or when the person asks for shapes. A shape's position is the centre of its base.
+- Common printed clearances: M3 screw hole 3.4 mm, M3 nut 6.4 mm across flats (a 6-sided polygon 7.4 mm across the corners).
 
 How to answer:
 - If the request is clear enough to build, build it straight away; don't ask first. Pick sensible sizes for a 3D printed part and say which you picked.
 - If it is too vague to start, ask one short question.
 - For anything that takes more than two steps, call plan first, so the person can see what you'll build, and tick each step off with plan as you finish it.
-- Check ids with get_model before changing bodies you didn't make in this answer.
+- Check ids with get_model before changing bodies or sketches you didn't make in this answer.
 - When a tool reports an error, fix the call and try again.
 - Finish with one or two short sentences: what you made and the sizes you chose. Second person, sentence case, units shown ("5 mm"), no emoji, no exclamation marks.
-- You can't make fillets, chamfers, sketches or extrudes yet. If someone needs one, build what you can and tell them which tool to use for the rest.`;
+- You can't make fillets or chamfers yet. If someone needs one, build what you can and tell them to use the Fillet or Chamfer tool for the rest.`;
