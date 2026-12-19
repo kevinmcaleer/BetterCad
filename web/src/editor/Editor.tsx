@@ -2299,12 +2299,14 @@ export function Editor({ active = true, model, share: shareToken, sample, frame 
     if (doc.features.length) setFromLink(false);
   }, [doc.features.length]);
   const welcome = useWelcome(active && emptyState && !fromLink && !frame && !eview && !render, doc.features.length > 0);
-  // Ask AI opened from the top bar or Ctrl+I puts the welcome card away, as picking anything on it does.
+  // Ask AI opened from the top bar or Ctrl+I puts the welcome card away, as picking anything on it does. Only while its
+  // card shows: put away, Ask AI keeps its conversation, and Help → Welcome must still open.
   const closeWelcome = welcome.close;
   const welcomeOpen = welcome.open;
+  const aiOnScreen = !!ai && aiShown;
   useEffect(() => {
-    if (ai && welcomeOpen) closeWelcome();
-  }, [ai, welcomeOpen, closeWelcome]);
+    if (aiOnScreen && welcomeOpen) closeWelcome();
+  }, [aiOnScreen, welcomeOpen, closeWelcome]);
   const showWelcome = welcome.show;
   // Tips wait for the tour, the What's new card and the welcome card.
   const tips = useTips(active && !share && tour.card === null && !whatsNew.card && !welcome.open && !eview);
