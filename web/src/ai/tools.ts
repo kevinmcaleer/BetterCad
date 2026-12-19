@@ -52,6 +52,8 @@ export interface ToolOutcome {
   error?: boolean;
   /** Bodies the call made, so the panel can pick them when the answer is done. */
   made?: string[];
+  /** The plan the AI shared, or the steps it finished (the plan tool). */
+  plan?: { steps?: string[]; done?: number[] };
 }
 
 const num = { anyOf: [{ type: "number" }, { type: "string" }] };
@@ -64,6 +66,19 @@ const vec = (what: string) => ({
 const ids = (what: string) => ({ type: "array", items: { type: "string" }, description: `${what}: body ids or names from get_model.` });
 
 export const TOOLS: AiTool[] = [
+  {
+    name: "plan",
+    description:
+      "Show the person your plan, and tick it off as you go. Before building anything that takes more than two steps, call it with steps: 3 to 8 short steps in the order you'll build them, each under 8 words. Then, in the same reply as each step's last tool call, call it with done: the numbers (from 1) of the steps you have finished. It changes nothing in the model.",
+    input_schema: {
+      type: "object",
+      properties: {
+        steps: { type: "array", items: { type: "string" }, description: "The whole plan, in order. Sending it again replaces the plan." },
+        done: { type: "array", items: { type: "integer" }, description: "Numbers of steps now finished, counted from 1." },
+      },
+      additionalProperties: false,
+    },
+  },
   {
     name: "get_model",
     description:
@@ -307,6 +322,18 @@ function run(doc: ModelDoc, name: string, a: Record<string, unknown>): ToolOutco
     return { doc: next, result: said + forAi + newSteps(doc, next) + failed, note: said + failed, made };
   };
   switch (name) {
+    case "plan": {
+      const steps = Array.isArray(a.steps)
+        ? a.steps
+            .map((x) => String(x).trim())
+            .filter(Boolean)
+            .slice(0, 12)
+        : undefined;
+      const done = Array.isArray(a.done) ? a.done.map(Number).filter((n) => Number.isInteger(n) && n > 0) : undefined;
+      if (!steps?.length && !done?.length) throw new ToolError("Give steps, or the numbers of the steps you finished in done");
+      return { doc, result: steps?.length ? `Showed a plan of ${steps.length} steps.` : `Ticked off step ${done!.join(", ")}.`, plan: { steps, done } };
+    }
+
     case "get_model":
       return { doc, result: describeModel(doc) };
 
@@ -576,6 +603,7 @@ How BetterCad works:
 How to answer:
 - If the request is clear enough to build, build it straight away; don't ask first. Pick sensible sizes for a 3D printed part and say which you picked.
 - If it is too vague to start, ask one short question.
+- For anything that takes more than two steps, call plan first, so the person can see what you'll build, and tick each step off with plan as you finish it.
 - Check ids with get_model before changing bodies you didn't make in this answer.
 - When a tool reports an error, fix the call and try again.
 - Finish with one or two short sentences: what you made and the sizes you chose. Second person, sentence case, units shown ("5 mm"), no emoji, no exclamation marks.

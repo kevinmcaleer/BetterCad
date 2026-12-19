@@ -84,6 +84,8 @@ export interface AgentEvents {
   onText: (text: string) => void;
   /** Runs a tool against the model and returns what to tell the AI. */
   onTool: (name: string, input: unknown) => { result: string; error?: boolean };
+  /** A request to the AI is about to go out: the wait for its reply starts. */
+  onRound?: (round: number) => void;
 }
 
 export interface AskArgs extends AgentEvents {
@@ -196,6 +198,7 @@ async function askClaude(args: AskArgs): Promise<void> {
   }));
   const fallback = FALLBACK_MODELS.has(args.model);
   for (let round = 0; round < MAX_ROUNDS; round += 1) {
+    args.onRound?.(round);
     const res = await fetch("https://api.anthropic.com/v1/messages", {
       method: "POST",
       headers: {
@@ -279,6 +282,7 @@ async function askOpenAi(args: AskArgs): Promise<void> {
   });
   const tools = TOOLS.map((t) => ({ type: "function", function: { name: t.name, description: t.description, parameters: t.input_schema } }));
   for (let round = 0; round < MAX_ROUNDS; round += 1) {
+    args.onRound?.(round);
     const res = await fetch("https://api.openai.com/v1/chat/completions", {
       method: "POST",
       headers: { "content-type": "application/json", authorization: `Bearer ${args.apiKey}` },
@@ -332,6 +336,7 @@ async function askGemini(args: AskArgs): Promise<void> {
   });
   const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(args.model)}:generateContent`;
   for (let round = 0; round < MAX_ROUNDS; round += 1) {
+    args.onRound?.(round);
     const res = await fetch(url, {
       method: "POST",
       headers: { "content-type": "application/json", "x-goog-api-key": args.apiKey },
