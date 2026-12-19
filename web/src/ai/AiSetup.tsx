@@ -4,7 +4,7 @@
  */
 import { useEffect, useState, type FormEvent } from "react";
 import { Button } from "@bettercad/ui";
-import { PROVIDERS, providerInfo, type ProviderId } from "./providers";
+import { PROVIDERS, keyProblem, providerInfo, type ProviderId } from "./providers";
 import { forgetKey, hasKey, holdKey, readSettings, saveSettings, type AiSettings } from "./settings";
 import "./askAi.css";
 
@@ -64,16 +64,18 @@ export interface AiSetupProps {
   onSaved: (provider: ProviderId, saved: boolean) => void;
   /** Sits in a dialog (Settings) rather than the Ask AI card: no padding of its own. */
   inline?: boolean;
+  /** Why the setup opened: the AI turned the key down. */
+  notice?: string | null;
 }
 
-export function AiSetup({ settings, onDone, onCancel, account, saved, onSaved, inline }: AiSetupProps) {
+export function AiSetup({ settings, onDone, onCancel, account, saved, onSaved, inline, notice }: AiSetupProps) {
   const [provider, setProvider] = useState<ProviderId>(settings.provider);
   const info = providerInfo(provider);
   const [model, setModel] = useState(settings.provider === provider ? settings.model : info.defaultModel);
   const [key, setKey] = useState("");
   const [remember, setRemember] = useState(settings.remembered);
   const [adult, setAdult] = useState(settings.adult);
-  const [problem, setProblem] = useState<string | null>(null);
+  const [problem, setProblem] = useState<string | null>(notice ?? null);
   // Signed in, the key goes to the account unless they untick it (Kev, 2026-12-19): it then works wherever they sign in.
   const [toAccount, setToAccount] = useState(() => !!account && (saved[provider] ?? true));
   const [busy, setBusy] = useState(false);
@@ -85,6 +87,8 @@ export function AiSetup({ settings, onDone, onCancel, account, saved, onSaved, i
     e.preventDefault();
     if (!adult) return setProblem("Tick that you're 18 or older: AI providers ask it of anyone using their API.");
     if (!key.trim() && !hasAnyKey) return setProblem(`Paste your ${info.label} key.`);
+    const wrong = key.trim() ? keyProblem(provider, key) : null;
+    if (wrong) return setProblem(wrong);
     try {
       saveSettings({ provider, model, key, remember, adult });
     } catch (err) {
@@ -159,7 +163,11 @@ export function AiSetup({ settings, onDone, onCancel, account, saved, onSaved, i
         <input
           type="password"
           className="bc-text"
-          autoComplete="off"
+          // Not a password: keep password managers from filling it with the site's sign-in.
+          name="bc-ai-key"
+          autoComplete="new-password"
+          data-1p-ignore=""
+          data-lpignore="true"
           spellCheck={false}
           placeholder={hasAnyKey ? "Key saved. Paste a new one to change it" : info.keyHint}
           value={key}
