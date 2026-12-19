@@ -426,3 +426,23 @@ function flatFace(oc: OC, loop: TopoDS_Shape[]): TopoDS_Shape | null {
     mkw.delete();
   }
 }
+
+/**
+ * A swept solid opened into a surface (#870): its flat end caps taken away, leaving the walls its outline swept.
+ * `across` is the way an extrude went (its caps face along it); `round` the axis of a revolve (its caps face square
+ * to it). A full turn has no caps: it is left closed, but as a surface.
+ */
+export function uncapped(oc: OC, solid: TopoDS_Shape, how: { across: V3 } | { round: V3 }): TopoDS_Shape {
+  const d = unit("across" in how ? how.across : how.round);
+  const caps: number[] = [];
+  elements(oc, solid, "face").forEach((f, i) => {
+    const surf = new oc.BRepAdaptor_Surface(oc.TopoDS.Face(f), true);
+    if (surf.GetType() === oc.GeomAbs_SurfaceType.GeomAbs_Plane) {
+      const a = surf.Plane().Axis().Direction();
+      const along = Math.abs(a.X() * d[0] + a.Y() * d[1] + a.Z() * d[2]);
+      if ("across" in how ? along > 1 - 1e-9 : along < 1e-9) caps.push(i);
+    }
+    surf.delete();
+  });
+  return withoutFaces(oc, solid, caps);
+}

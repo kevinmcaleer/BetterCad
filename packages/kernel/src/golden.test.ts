@@ -20,6 +20,7 @@ import {
   prismOf,
   pushPull,
   offsetFaces,
+  revolveAxis,
   revolveOf,
   loftOf,
   sweepOf,
@@ -35,7 +36,7 @@ import { bodyRef } from "./construct";
 import { triangles } from "./occt/export";
 import { meshSolid } from "./occt/imports";
 import { plug } from "./occt/plug";
-import { openEdges, patch, sheetOf, stitch, thicken, withoutFaces } from "./occt/surfaces";
+import { openEdges, patch, sheetOf, stitch, thicken, uncapped, withoutFaces } from "./occt/surfaces";
 import { recognise } from "./recognise";
 import { extent, pickProfiles, startDistance, upToDistance, splineSeg, type PrismSpec, type ProfileSeg } from "./extrude";
 import { createRequire } from "node:module";
@@ -625,6 +626,13 @@ const cases: Record<string, (oc: OC) => TopoDS_Shape> = {
   "thicken-tube": (oc) => {
     const c = cylinder(oc, { x: 10, y: 10, z: 20 });
     return thicken(oc, sheetOf(oc, c, [faceToward(oc, c, "round")], 0), 1, "in");
+  },
+  // Extrude and Revolve as surfaces (#870): a box's four walls with no ends, and a quarter turn of a rectangle without
+  // its two flat ends.
+  "extrude-surface": (oc) => uncapped(oc, box(oc, { x: 20, y: 10, z: 30 }), { across: [0, 0, 1] }),
+  "revolve-surface-quarter": (oc) => {
+    const spec = { frame: XZ, profiles: [{ outer: rectAt(5, 0, 10, 30), holes: [], area: 300 }], axis: Z_AXIS, angle: 90 };
+    return uncapped(oc, revolveOf(oc, spec), { round: revolveAxis(spec) });
   },
   // Patch (#871) and Stitch (#880): a box with its top and one side off, the gap over the corner filled with a smooth
   // face, and the box with only its top off, patched flat and stitched back into a solid.

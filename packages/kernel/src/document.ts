@@ -539,6 +539,8 @@ export interface ExtrudeFeature extends FeatureBase {
   /** For start "object": what it starts at, kept the way To object keeps what it ends at. */
   from?: ExtrudeUpTo;
   operation: ExtrudeOperation;
+  /** A new body made as a surface (#870): the walls the shape sweeps, with no end caps. */
+  surface?: true;
   /** The part joined to, cut or intersected (not for "new"). The first of `targets` when there are several. */
   target?: string;
   /** Every body it cuts or intersects (Join takes the first). Missing in older files: `target` alone. */
@@ -681,6 +683,8 @@ export interface RevolveFeature extends FeatureBase {
   angle: number;
   symmetric?: boolean;
   operation: ExtrudeOperation;
+  /** A new body made as a surface (#870): what the shape sweeps, with no flat ends. */
+  surface?: true;
   target?: string;
   /** Every body it cuts or intersects (Join takes the first), as for Extrude. */
   targets?: string[];
@@ -1918,6 +1922,7 @@ export function build(doc: ModelDoc, upTo = doc.features.length): Build {
           ...(f.taper ? { taper: f.taper, base: start } : {}),
         };
         if (f.operation === "new") {
+          if (f.surface) spec.surface = true;
           if (find(f.body.id) < 0)
             parts.push({ id: f.body.id, name: f.body.name, kind: "solid", hidden: false, position: { ...ZERO }, size: prismSize(spec), prism: spec });
           break;
@@ -1976,6 +1981,7 @@ export function build(doc: ModelDoc, upTo = doc.features.length): Build {
         }
         const spec: RevolveSpec = { frame: planeFrame(sk.plane), profiles: shapes, axis, angle, start: f.symmetric && angle < 360 ? -angle / 2 : 0 };
         if (f.operation === "new") {
+          if (f.surface) spec.surface = true;
           if (find(f.body.id) < 0)
             parts.push({ id: f.body.id, name: f.body.name, kind: "solid", hidden: false, position: { ...ZERO }, size: revolveSize(spec), revolve: spec });
           break;
@@ -2957,6 +2963,7 @@ export type ExtrudeParams = Pick<
   | "startOffset"
   | "from"
   | "operation"
+  | "surface"
   | "target"
   | "targets"
 >;
@@ -3000,7 +3007,10 @@ export function updateFinish(doc: ModelDoc, id: string, change: Partial<FinishPa
   };
 }
 
-export type RevolveParams = Pick<RevolveFeature, "sketch" | "seeds" | "split" | "texts" | "axis" | "angle" | "symmetric" | "operation" | "target" | "targets">;
+export type RevolveParams = Pick<
+  RevolveFeature,
+  "sketch" | "seeds" | "split" | "texts" | "axis" | "angle" | "symmetric" | "operation" | "surface" | "target" | "targets"
+>;
 
 /** Adds a Revolve step. Its new body (when it makes one) gets the part id `bodyId`. */
 export function addRevolve(doc: ModelDoc, params: RevolveParams, id = newId("f"), bodyId = newId(), at?: number): ModelDoc {

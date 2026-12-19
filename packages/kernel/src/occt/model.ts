@@ -21,6 +21,7 @@ import {
   pushPull,
   offsetFaces,
   holes,
+  revolveAxis,
   revolveOf,
   loftOf,
   sweepOf,
@@ -34,7 +35,7 @@ import {
 import { tessellate, type Quality } from "./tessellate";
 import { NAMING_LIMIT, Namer, edgeNames, resolveNames } from "./naming";
 import { plug } from "./plug";
-import { isSurface, patch, sheetOf, stitch, thicken, withoutFaces } from "./surfaces";
+import { isSurface, patch, sheetOf, stitch, thicken, uncapped, withoutFaces } from "./surfaces";
 import { fromPartLocal } from "../extrude";
 import type { Recognition, RecogniseOptions, V3 } from "../recognise";
 import { build, poseNesting, printed, type BodyOp, type ModelDoc, type Part } from "../document";
@@ -432,7 +433,8 @@ export class ModelBuilder {
       let local: TopoDS_Shape;
       let open = false;
       // A body made as a surface, or a solid with faces taken off it (Unstitch).
-      const surfaced = !!p.sheet || ops.some((o) => o.op === "unface");
+      const sweptOpen = !p.sweep && !p.loft && !!(p.prism?.surface || p.revolve?.surface);
+      const surfaced = !!p.sheet || sweptOpen || ops.some((o) => o.op === "unface");
       const failures: [string, string][] = [];
       const recovered: [string, string][] = [];
       // Face names (#47) follow the body through its steps.
@@ -481,6 +483,12 @@ export class ModelBuilder {
                   ? revolveOf(oc, p.revolve, namer)
                   : prismOf(oc, p.prism!, namer)
             : primitive(oc, p);
+      // Extrude or Revolve as a surface (#870): the swept walls, without the flat ends.
+      if (!kept && sweptOpen) {
+        local = uncapped(oc, local, p.prism?.surface ? { across: p.prism.frame.normal } : { round: revolveAxis(p.revolve!) });
+        open = true;
+        namer.off = true;
+      }
       lap(base, !!kept);
       for (let i = 0; i < from; i++) lap(ops[i]!.feature, true);
       let faces = namer.off ? null : namer.namesOf(local);

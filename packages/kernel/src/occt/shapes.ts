@@ -368,6 +368,13 @@ function straightPrism(oc: OC, spec: PrismSpec, t?: Tracker): TopoDS_Shape {
  * Revolve (#62): each profile turned round an axis in its sketch plane, holes cut, profiles joined. A symmetric
  * revolve starts half its angle back.
  */
+/** The way a revolve's axis points, in the world. */
+export function revolveAxis(spec: RevolveSpec): [number, number, number] {
+  const o = toWorld(spec.frame, spec.axis.origin);
+  const tip = toWorld(spec.frame, [spec.axis.origin[0] + spec.axis.dir[0], spec.axis.origin[1] + spec.axis.dir[1]]);
+  return [tip[0] - o[0], tip[1] - o[1], tip[2] - o[2]];
+}
+
 export function revolveOf(oc: OC, spec: RevolveSpec, t?: Tracker): TopoDS_Shape {
   if (!(spec.angle > 0 && spec.angle <= 360)) throw new KernelError("invalid-size", "A revolve needs an angle from 1° to 360°.");
   const f = spec.frame;

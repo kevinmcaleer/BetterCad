@@ -7,6 +7,7 @@ A surface is a body with no inside: faces joined at their edges, with nothing be
 | Tool | What it does | Where |
 | --- | --- | --- |
 | Offset surface | Copies the faces you click as a surface. 0 mm copies them where they are; a distance puts the copy that far outside them, a minus distance inside. Faces that meet at a corner stay joined, mitred. | Surface tab, Create |
+| Extrude and Revolve, Make: Surface | For a new body, makes only the walls the shape sweeps, with no flat ends. | Model tab, in the Extrude and Revolve panels |
 | Patch | Fills a gap with a new surface. One click on an open edge finds the whole loop round the gap. A flat loop gets a flat face, any other a smooth one through its edges; Tangent leaves each edge in line with the face beside it. | Surface tab, Create |
 | Thicken | Gives a surface a wall: Out (the side it faces), In, or Both. The result is a solid. | Surface tab, Modify |
 
@@ -37,4 +38,4 @@ The shipped OpenCascade build (replicad-opencascadejs 1.2.1) was tried for every
 
 ## Not built yet
 
-The rest of epic #842, in the order chosen for it: surface Extrude, Revolve, Sweep and Loft, Ruled, Boundary fill; Trim, Untrim, Extend and the other Modify tools; then check and repair, mesh editing, mesh to surfaces, analysis and file formats. Patch has no guide curves or curvature continuity yet, Stitch does not show which edges will join before OK, and Unstitch takes picked faces only, not a whole body at once. Open edges are not yet drawn in their own colour (#856), and the mock-up session with a person (#852) has not been run.
+The rest of epic #842, in the order chosen for it: Sweep and Loft as surfaces, open sketch curves as profiles, Ruled, Boundary fill; Trim, Untrim, Extend and the other Modify tools; then check and repair, mesh editing, mesh to surfaces, analysis and file formats. Patch has no guide curves or curvature continuity yet, Stitch does not show which edges will join before OK, and Unstitch takes picked faces only, not a whole body at once. Open edges are not yet drawn in their own colour (#856), and the mock-up session with a person (#852) has not been run.
