@@ -13,7 +13,8 @@ import type { ModelDoc } from "@bettercad/kernel/document";
 import { AiError, ask, keyProblem, providerInfo, type Picture } from "./providers";
 import { readSettings } from "./settings";
 import { AiSetup, useSavedKeys, type AccountKeys } from "./AiSetup";
-import { describeModel, runTool } from "./tools";
+import { describeModel, runTool, type SketchSolver } from "./tools";
+import { loadSolver } from "../sketch/solver";
 import "./askAi.css";
 
 export type { AccountKeys } from "./AiSetup";
@@ -176,6 +177,8 @@ export function AskAi(p: AskAiProps) {
     let changed = false;
     const before = p.getDoc();
     try {
+      // The sketch solver, so the sketches the AI draws solve as the Sketch tool's do. Without it they still build.
+      const solver: SketchSolver | undefined = await loadSolver().catch(() => undefined);
       await ask(s.provider, {
         apiKey: s.key,
         model: s.model,
@@ -187,7 +190,7 @@ export function AskAi(p: AskAiProps) {
         onTool: (name, input) => {
           if (controller.signal.aborted) return { result: "Stopped by the person.", error: true };
           const d = p.getDoc();
-          const out = runTool(d, name, input);
+          const out = runTool(d, name, input, solver);
           if (out.doc !== d) {
             p.apply(() => out.doc, label, key);
             changed = true;
