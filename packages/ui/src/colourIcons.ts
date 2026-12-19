@@ -162,6 +162,12 @@ const DRAW: Record<string, () => string> = {
       `<path d="M${n(cx - 4.15)} ${n(cy)}A4.15 2.4 0 0 1 ${n(cx + 4.15)} ${n(cy)}A4.15 1.4 0 0 0 ${n(cx - 4.15)} ${n(cy)}z" fill="${HI_D}"/>`
     );
   },
+  // A face lifted off its body as a sheet.
+  offsetSurface: () => box(-6, -6, -6, 12, 12, 5) + sheet([P(-6, -6, 5), P(6, -6, 5), P(6, 6, 5), P(-6, 6, 5)]),
+  // A sheet given a wall: the slab in the accent, the sheet it grew from dashed under it.
+  thicken: () =>
+    box(-6, -6, -1, 12, 12, 4, "all") +
+    `<polygon points="${pts([P(-6, 6, -1), P(6, 6, -1), P(6, -6, -1)])}" fill="none" stroke="${EDGE}" stroke-width="0.8"${dashed}/>`,
   offsetFace: () =>
     box(-6, -5, -5, 9, 10, 8) +
     poly([P(6, -5, -5), P(6, 5, -5), P(6, 5, 3), P(6, -5, 3)], HI) +

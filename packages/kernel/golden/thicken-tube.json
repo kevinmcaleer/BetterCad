@@ -1,0 +1,15 @@
+{
+  "volume": 565.4867,
+  "area": 1187.522,
+  "centroid": [0, 0, 10],
+  "inertia": [24645.7944, 24645.7944, 11592.4769, 0, 0, 0],
+  "bbox": {
+    "min": [-5, -5, 0],
+    "max": [5, 5, 20]
+  },
+  "solids": 1,
+  "faces": 4,
+  "edges": 8,
+  "vertices": 4,
+  "triangles": true
+}

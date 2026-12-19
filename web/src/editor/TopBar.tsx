@@ -137,6 +137,7 @@ const TABS: [Exclude<RibbonTab, "sketch">, string][] = [
   ["drawing", "Drawing"],
   ["render", "Render"],
   ["electronics", "Electronics"],
+  ["surface", "Surface"],
 ];
 
 /** The Construct menu's entries: planes, then axes, then points, as in Fusion. */

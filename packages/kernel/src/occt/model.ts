@@ -34,6 +34,7 @@ import {
 import { tessellate, type Quality } from "./tessellate";
 import { NAMING_LIMIT, Namer, edgeNames, resolveNames } from "./naming";
 import { plug } from "./plug";
+import { isSurface, sheetOf, thicken } from "./surfaces";
 import { fromPartLocal } from "../extrude";
 import type { Recognition, RecogniseOptions, V3 } from "../recognise";
 import { build, poseNesting, printed, type BodyOp, type ModelDoc, type Part } from "../document";
@@ -142,6 +143,7 @@ export const partKey = (p: Part, q: Quality) =>
     p.catalogue ? [p.catalogue.id, p.catalogue.version, p.catalogue.model] : null,
     p.blocks ?? null,
     p.copy ?? null,
+    p.sheet ?? null,
     p.ops ?? null,
     q,
   ]);
@@ -204,6 +206,17 @@ export function chain(key: string, op: unknown): string {
   h2 = Math.imul(h2 ^ (h2 >>> 16), 2246822507) ^ Math.imul(h1 ^ (h1 >>> 13), 3266489909);
   return (4294967296 * (2097151 & h2) + (h1 >>> 0)).toString(36);
 }
+
+/** Steps that need a solid, and what to do about it on a surface (#853). */
+const SURFACE_REFUSAL: Partial<Record<string, string>> = {
+  shell: "Shell needs a solid. Thicken this surface instead.",
+  hole: "A hole needs a solid to cut. Thicken this surface first.",
+  pushpull: "Push/pull needs a solid. Thicken this surface first.",
+  offsetFace: "Offset face needs a solid. Thicken this surface first.",
+  fillet: "Fillet and chamfer need a solid for now. Thicken this surface first.",
+  chamfer: "Fillet and chamfer need a solid for now. Thicken this surface first.",
+  plug: "Convert needs a solid.",
+};
 
 const MESH_REFUSAL: Partial<Record<string, string>> = {
   fillet: "Imported meshes can't be filleted; use a STEP file for that",
@@ -444,6 +457,15 @@ export class ModelBuilder {
         const src = this.solid(p.copy.body, quality);
         local = unplace(oc, copyShape(oc, src.shape, p.copy.by), { position: p.copy.at });
         if (src.faces) namer.add(local, src.faces);
+      } else if (p.sheet) {
+        // A surface (#853): faces of another body as it stood, joined and offset in the world, then taken into the
+        // surface's own coordinates so moving it later carries it.
+        const src = this.solid(p.sheet.body, quality);
+        let refs = p.sheet.refs;
+        if (p.sheet.names?.length && src.faces) refs = resolveNames(p.sheet.names, src.faces, refs).refs;
+        local = unplace(oc, sheetOf(oc, src.shape, refs, p.sheet.offset), p.sheet.at);
+        open = isSurface(oc, local);
+        namer.prefix = "";
       } else
         local =
           p.kind === "solid" && !p.catalogue && !p.blocks
@@ -469,7 +491,11 @@ export class ModelBuilder {
           if (open && o.op === "plug")
             throw new KernelError("failed", "This mesh has gaps, so it can't be converted. Repair it in your slicer and import it again.");
           if (open && (o.op === "join" || o.op === "cut" || o.op === "intersect"))
-            throw new KernelError("failed", "This mesh has holes, so it can't be combined");
+            throw new KernelError(
+              "failed",
+              p.sheet ? "This is a surface, so it can't be combined. Thicken it first." : "This mesh has holes, so it can't be combined",
+            );
+          if (open && p.sheet && SURFACE_REFUSAL[o.op]) throw new KernelError("failed", SURFACE_REFUSAL[o.op]!);
           // A mirrored, turned or moved op (Mirror or Pattern of features): move the body the other way, make the op as
           // it was, and move the body back, which is the op made with its tool moved. The last move is undone first on
           // the way in and made last on the way out.
@@ -515,7 +541,10 @@ export class ModelBuilder {
           else if (o.op === "shell") s = shell(oc, s, refs, o.size ?? 0, o.outside, namer);
           else if (o.op === "pushpull") s = pushPull(oc, s, refs[0] ?? -1, o.size ?? 0, namer);
           else if (o.op === "offsetFace") s = offsetFaces(oc, s, refs, o.size ?? 0, namer);
-          else if (o.op === "hole") s = holes(oc, s, o.holes!, namer);
+          else if (o.op === "thicken") {
+            s = thicken(oc, s, o.size ?? 0, o.side ?? "out", namer);
+            open = false;
+          } else if (o.op === "hole") s = holes(oc, s, o.holes!, namer);
           else if (o.op === "plug") {
             s = plug(oc, s, o.plugs ?? []);
             // With its holes filled a mesh is often a handful of flat faces: few enough to name (#451), so later
@@ -566,6 +595,13 @@ export class ModelBuilder {
       // Placing keeps the faces' order, so the names hold; edges are named from them on the placed shape.
       const names = faces ? { faces, edges: edgeNames(oc, shape, faces) } : undefined;
       const body = { mesh: p.pcb && !ops.length ? this.sharedMesh(p, local, quality) : tessellate(oc, shape, quality), measure: measure(oc, shape), names };
+      // Only a surface made here says so: an imported mesh with gaps is still drawn and handled as the solid it stands
+      // for.
+      if (p.sheet && isSurface(oc, shape)) {
+        body.mesh = { ...body.mesh, open: true };
+        // OCCT sums a volume even for an open sheet; a surface holds none.
+        body.measure = { ...body.measure, volume: 0 };
+      }
       hit = { shape, body, bytes: bodyBytes(body), faces, failures, recovered };
       this.cache.set(k, hit);
       // Meshing counts towards the last step's time, and doesn't make a reused step new.

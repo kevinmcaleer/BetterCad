@@ -33,6 +33,8 @@ const VERB: Record<Feature["type"], string> = {
   shell: "Shell",
   pushpull: "Push or pull a face",
   offsetFace: "Offset faces",
+  thicken: "Thicken a surface",
+  surface: "Make a surface from faces",
   decal: "Put a picture on a face",
   revolve: "Revolve",
   loft: "Loft",

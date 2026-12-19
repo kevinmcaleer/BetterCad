@@ -6,6 +6,7 @@ import {
   Color,
   DecrementWrapStencilOp,
   DirectionalLight,
+  DoubleSide,
   Euler,
   FrontSide,
   Group,
@@ -956,11 +957,15 @@ export class Engine {
     this.previewOf = new Map((list ?? []).map((p) => [p.id, p]));
     for (const p of list ?? []) {
       const owner = this.bodies.get(p.id);
-      if (!p.mesh || !owner) continue;
-      // Drawn like a body, but never picked: picks stay on the body as it is. The outline takes the body's ID.
-      const o = this.makeBody({ id: p.id, mesh: p.mesh, world: true, position: { x: 0, y: 0, z: 0 }, colour: owner.body.colour }, owner.index);
+      if (!p.mesh) continue;
+      // Drawn like a body, but never picked: picks stay on the body as it is. The outline takes the body's ID. A body
+      // the step would make (a surface, #873) has no owner yet and is drawn as a new one.
+      const o = this.makeBody(
+        { id: p.id, mesh: p.mesh, world: true, position: { x: 0, y: 0, z: 0 }, colour: owner?.body.colour },
+        owner?.index ?? this.order.length,
+      );
       this.pickScene.remove(o.pick);
-      o.idMaterial.color.copy(owner.idMaterial.color);
+      if (owner) o.idMaterial.color.copy(owner.idMaterial.color);
       this.previews.push(o);
     }
     for (const o of [...this.order, ...this.previews]) this.applyStyle(o);
@@ -1811,6 +1816,8 @@ export class Engine {
     const shaded = new Mesh(geometry, shadedMaterial);
     const flatMaterial = new MeshBasicMaterial({ vertexColors: true, polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 1 });
     const flat = new Mesh(geometry, flatMaterial);
+    // A surface (#856) has no inside to hide its back, so both sides are drawn.
+    if (m.open) shadedMaterial.side = flatMaterial.side = DoubleSide;
 
     const edgeGeometry = new BufferGeometry();
     edgeGeometry.setAttribute("position", new BufferAttribute(m.edgePositions, 3));

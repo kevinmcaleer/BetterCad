@@ -18,6 +18,8 @@ export const FEATURE_ICON: Record<Feature["type"], IconName> = {
   shell: "shell",
   pushpull: "pushpull",
   offsetFace: "offsetFace",
+  thicken: "thicken",
+  surface: "offsetSurface",
   decal: "image",
   revolve: "revolve",
   loft: "loft",

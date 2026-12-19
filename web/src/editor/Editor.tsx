@@ -93,6 +93,8 @@ import {
   type PrintSettings,
   type CombineParams,
   type Feature,
+  type FinishFeature,
+  type SurfaceFeature,
   type ModelDoc,
   type PartKind,
   type PatternKind,
@@ -154,6 +156,7 @@ import { bedLabel, newProfileId, usePrinterProfiles } from "../print/profiles";
 import { NO_FIT, type FitChoice } from "../fit/FitMenu";
 import type { CombineOp } from "./CombineBar";
 import { useFinish } from "../finish/useFinish";
+import type { SurfaceShow } from "../surface/SurfaceTool";
 import { usePushPull } from "../finish/usePushPull";
 import { useHole } from "../hole/useHole";
 import { usePlacePart } from "../catalogue/usePlacePart";
@@ -256,6 +259,7 @@ const ConstructBar = lazy(() => import("../construct/ConstructBar").then((m) => 
 const JointTool = lazy(() => import("../joint/JointPanel").then((m) => ({ default: m.JointTool })));
 const LoftTool = lazy(() => import("../loft/LoftTool").then((m) => ({ default: m.LoftTool })));
 const SweepTool = lazy(() => import("../sweep/SweepTool").then((m) => ({ default: m.SweepTool })));
+const SurfaceTool = lazy(() => import("../surface/SurfaceTool").then((m) => ({ default: m.SurfaceTool })));
 const SplitTool = lazy(() => import("../split/SplitTool").then((m) => ({ default: m.SplitTool })));
 const RecogniseTool = lazy(() => import("../recognise/RecogniseTool").then((m) => ({ default: m.RecogniseTool })));
 const GearTool = lazy(() => import("../gear/GearBar").then((m) => ({ default: m.GearTool })));
@@ -1153,6 +1157,14 @@ export function Editor({ active = true, model, share: shareToken, sample, frame 
   const splitEdited = useCallback(() => setSplitEdit(null), []);
   const [splitUiHelp, setSplitHelp] = useState<string | null>(null);
   const splitHelp = tool === "split" ? splitUiHelp : null;
+  // And the Surface tab's tools (#842): one piece of code for both, loaded when either is picked.
+  const surfaceTool = tool === "offsetSurface" || tool === "thicken" ? tool : null;
+  const surfaceApi = useRef<{ done(): void } | null>(null);
+  const [surfaceEdit, setSurfaceEdit] = useState<SurfaceFeature | FinishFeature | null>(null);
+  const surfaceEdited = useCallback(() => setSurfaceEdit(null), []);
+  const [surfaceUiHelp, setSurfaceHelp] = useState<string | null>(null);
+  const [surfaceShow, setSurfaceShow] = useState<SurfaceShow | null>(null);
+  const surfaceHelp = surfaceTool ? surfaceUiHelp : null;
 
   // Construction geometry (#265): the Construct menu arms the tool for one kind.
   const [constructKind, setConstructKind] = useState<ConstructKind | null>(null);
@@ -1655,7 +1667,7 @@ export function Editor({ active = true, model, share: shareToken, sample, frame 
     return { doc: addCombine(doc, params, PREVIEW_ID, at), upTo: at + 1, step: PREVIEW_ID, show: [target], dim: keepTools ? [] : tools };
   }, [tool, sketch.editing, selection, combineOp, keepTools, combineFit, doc, at]);
   const combinePreview = usePreview(kernel.call, combineRequest);
-  const preview = finish.preview ? finishPreview.bodies : combineRequest ? combinePreview.bodies : null;
+  const preview = finish.preview ? finishPreview.bodies : combineRequest ? combinePreview.bodies : (surfaceShow?.preview ?? null);
   // While sketching the model goes faint, so the sketch reads on top of it. Project needs the faces solid to pick them.
   const ghostParts = sketch.editing && sketch.stool !== "project";
   // Picking a Mirror's plane passes over the mirror's own copies, so a face under one can be picked.
@@ -2695,17 +2707,19 @@ export function Editor({ active = true, model, share: shareToken, sample, frame 
                               ? sweepApi.current?.done()
                               : tool === "split"
                                 ? splitApi.current?.done()
-                                : tool === "joint"
-                                  ? jointApi.current?.stage === "parent" && jointApi.current.parent === undefined
-                                    ? jointApi.current.pickParent(null)
-                                    : jointApi.current?.done()
-                                  : pattern.session
-                                    ? pattern.done()
-                                    : tool === "combine"
-                                      ? combine(selection, combineOp, keepTools, combineFit)
-                                      : finish.tool
-                                        ? finish.done()
-                                        : undefined,
+                                : tool === "offsetSurface" || tool === "thicken"
+                                  ? surfaceApi.current?.done()
+                                  : tool === "joint"
+                                    ? jointApi.current?.stage === "parent" && jointApi.current.parent === undefined
+                                      ? jointApi.current.pickParent(null)
+                                      : jointApi.current?.done()
+                                    : pattern.session
+                                      ? pattern.done()
+                                      : tool === "combine"
+                                        ? combine(selection, combineOp, keepTools, combineFit)
+                                        : finish.tool
+                                          ? finish.done()
+                                          : undefined,
     suppressActive: () => {
       if (activeFeatureId) suppressFeature(activeFeatureId);
     },
@@ -3222,6 +3236,8 @@ export function Editor({ active = true, model, share: shareToken, sample, frame 
             "fillet",
             "shell",
             "offsetFace",
+            "offsetSurface",
+            "thicken",
             "construct",
           ].includes(live.current.tool),
       },
@@ -4582,6 +4598,11 @@ export function Editor({ active = true, model, share: shareToken, sample, frame 
         setEditingStep(f.id);
         setTool("split");
         return setSplitEdit(f.id);
+      case "surface":
+      case "thicken":
+        setEditingStep(f.id);
+        setTool(f.type === "surface" ? "offsetSurface" : "thicken");
+        return setSurfaceEdit(f);
       case "joint":
         // Opens the joint's panel with every field: both components and their snaps, how it moves and lines up.
         setEditingStep(f.id);
@@ -4660,6 +4681,7 @@ export function Editor({ active = true, model, share: shareToken, sample, frame 
                 loftHelp ||
                 sweepHelp ||
                 splitHelp ||
+                surfaceHelp ||
                 pushpull.help ||
                 hole.help ||
                 mount.help ||
@@ -4675,6 +4697,7 @@ export function Editor({ active = true, model, share: shareToken, sample, frame 
                 loftHelp ||
                 sweepHelp ||
                 splitHelp ||
+                surfaceHelp ||
                 pushpull.help ||
                 hole.help ||
                 mount.help ||
@@ -5278,6 +5301,30 @@ export function Editor({ active = true, model, share: shareToken, sample, frame 
                   />
                 </Suspense>
               )}
+              {surfaceTool && (
+                <Suspense fallback={null}>
+                  <SurfaceTool
+                    deps={{
+                      tool: surfaceTool,
+                      record,
+                      update: (fn, label) => store.edit(fn, label),
+                      doc,
+                      at,
+                      parts,
+                      meshes: kernel.bodies,
+                      view: vp.ref,
+                      onClose: () => setTool("select"),
+                      say,
+                    }}
+                    call={kernel.call}
+                    edit={surfaceEdit}
+                    onEdited={surfaceEdited}
+                    onHelp={setSurfaceHelp}
+                    onShow={setSurfaceShow}
+                    api={surfaceApi}
+                  />
+                </Suspense>
+              )}
               {tool === "split" && (
                 <Suspense fallback={null}>
                   <SplitTool
@@ -5448,7 +5495,7 @@ export function Editor({ active = true, model, share: shareToken, sample, frame 
             engine={kernel.state}
             rebuilding={kernel.rebuilding}
             kernelPerf={kernelPerf}
-            picks={finish.tool ? finish.picks : tool === "measure" ? measure.picks : vp.picks}
+            picks={finish.tool ? finish.picks : surfaceShow ? surfaceShow.picks : tool === "measure" ? measure.picks : vp.picks}
             matesOf={matesOf}
             preview={preview}
             filter={vp.filter}

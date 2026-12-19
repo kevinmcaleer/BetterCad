@@ -188,6 +188,12 @@ export const RIBBON: Record<Exclude<RibbonTab, "sketch">, Group[]> = {
       pins: ["electronics.schematic", "electronics.pcb"],
     },
   ],
+  // The surface workspace (#842): bodies with no inside. Its tools load when one is first picked.
+  surface: [
+    ARRANGE,
+    { id: "create", label: "Create", sections: [["", [{ id: "tool.offsetSurface", short: "Offset" }]]], pins: ["tool.offsetSurface"] },
+    { id: "modify", label: "Modify", sections: [["", ["tool.thicken"]]], pins: ["tool.thicken"] },
+  ],
 };
 
 export const SHORT: Record<string, string> = { "construct.offset": "Plane", "panel.library": "Library", "tool.measure": "Measure" };

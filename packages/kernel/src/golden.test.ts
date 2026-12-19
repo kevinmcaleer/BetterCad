@@ -35,6 +35,7 @@ import { bodyRef } from "./construct";
 import { triangles } from "./occt/export";
 import { meshSolid } from "./occt/imports";
 import { plug } from "./occt/plug";
+import { sheetOf, thicken } from "./occt/surfaces";
 import { recognise } from "./recognise";
 import { extent, pickProfiles, startDistance, upToDistance, splineSeg, type PrismSpec, type ProfileSeg } from "./extrude";
 import { createRequire } from "node:module";
@@ -606,6 +607,20 @@ const cases: Record<string, (oc: OC) => TopoDS_Shape> = {
     const plate = boolean(oc, "cut", box(oc, { x: 20, y: 20, z: 5 }), [cylinder(oc, { x: 5, y: 5, z: 5 })]);
     return offsetFaces(oc, plate, [faceToward(oc, plate, "round")], -0.2);
   },
+  // Surfaces (#842). Offset surface: a box's top and one side as a sheet 2 mm outside them, mitred at the corner.
+  // Thicken: that corner sheet as a 2 mm wall, and a cylinder's round wall as a 1 mm tube.
+  "surface-offset-corner": (oc) => {
+    const b = box(oc, { x: 20, y: 20, z: 20 });
+    return sheetOf(oc, b, [faceToward(oc, b, [0, 0, 1]), faceToward(oc, b, [1, 0, 0])], 2);
+  },
+  "thicken-corner": (oc) => {
+    const b = box(oc, { x: 20, y: 20, z: 20 });
+    return thicken(oc, sheetOf(oc, b, [faceToward(oc, b, [0, 0, 1]), faceToward(oc, b, [1, 0, 0])], 0), 2, "out");
+  },
+  "thicken-tube": (oc) => {
+    const c = cylinder(oc, { x: 10, y: 10, z: 20 });
+    return thicken(oc, sheetOf(oc, c, [faceToward(oc, c, "round")], 0), 1, "in");
+  },
   // Holes (#70), into the top of a plate.
   "hole-m3-plate": (oc) => holes(oc, box(oc, { x: 20, y: 20, z: 5 }), holeOn(5, { size: "M3", fit: "printed", head: "none", depth: null })),
   "hole-m3-countersunk": (oc) => holes(oc, box(oc, { x: 20, y: 20, z: 5 }), holeOn(5, { size: "M3", fit: "printed", head: "countersink", depth: null })),
@@ -851,8 +866,8 @@ describe("golden geometry", () => {
         expect(valid(oc, shape)).toBe(true);
         const m = measure(oc, shape);
         const mesh = tessellate(oc, shape, "fine");
-        // The fine mesh is what export writes: it must hold the solid's volume to within 0.5 %.
-        expect(Math.abs(meshVolume(mesh) - m.volume) / m.volume).toBeLessThan(0.005);
+        // The fine mesh is what export writes: it must hold the solid's volume to within 0.5 %. A surface has none.
+        if (m.solids) expect(Math.abs(meshVolume(mesh) - m.volume) / m.volume).toBeLessThan(0.005);
         const got = round({ ...m, triangles: triangleCount(mesh) > 0 }) as Record<string, unknown>;
         const file = join(DIR, `${name}.json`);
         if (UPDATE || !existsSync(file)) {
