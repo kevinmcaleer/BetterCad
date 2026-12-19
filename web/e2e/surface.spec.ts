@@ -45,3 +45,40 @@ test("offset a box's top as a surface, then thicken it", async ({ page }) => {
   await expect(page.getByText("800 mm³")).toBeVisible({ timeout: 20_000 });
   await expect(page.getByRole("button", { name: /^Thicken 1, 2 mm outwards, Surface 1/ })).toBeVisible();
 });
+
+// Open a box, close it again with a patch, and stitch it back into a solid (#871, #880).
+test("unstitch a box's top, patch the gap and stitch it solid", async ({ page }) => {
+  await page.setViewportSize({ width: 1400, height: 900 });
+  await page.addInitScript(() => localStorage.removeItem("bettercad.toolbar"));
+  await page.goto("/");
+  await page.getByRole("button", { name: "Library" }).click();
+  await page.getByRole("button", { name: "Box", exact: true }).click();
+  await expect(page.locator(".bc-view-engine")).toHaveCount(0, { timeout: 60_000 });
+  await page.waitForTimeout(800);
+
+  await page.getByRole("tab", { name: "Surface" }).click();
+  await page.getByRole("button", { name: /^Unstitch/ }).click();
+  await expect(page.getByText("Click the faces to take off their body.").first()).toBeVisible({ timeout: 20_000 });
+  await click(page, 0, 0, 20);
+  await page.keyboard.press("Enter");
+  await expect(page.getByText("Took 1 face off Box 1 as a surface")).toBeVisible();
+  // The lid is in the way of the gap: delete it.
+  await page.getByRole("treeitem", { name: /Surface 1/ }).click();
+  await page.keyboard.press("Delete");
+  await expect(page.getByRole("treeitem", { name: /Surface 1/ })).toHaveCount(0);
+
+  await page.getByRole("button", { name: /^Patch/ }).click();
+  await click(page, 10, 0, 20);
+  await expect(page.getByText(/Enter fills the gap in Box 1/).first()).toBeVisible();
+  await page.keyboard.press("Enter");
+  await expect(page.getByText("Patched a gap in Box 1. Stitch joins the patch to it")).toBeVisible();
+
+  await page.getByRole("button", { name: /^Stitch/ }).click();
+  await click(page, 10, 0, 10);
+  await click(page, 0, 0, 20);
+  await expect(page.getByText("2 selected")).toBeVisible();
+  await page.keyboard.press("Enter");
+  await expect(page.getByText(/^Stitched 1 surface to Box 1/)).toBeVisible();
+  await page.getByRole("treeitem", { name: /Box 1/ }).click();
+  await expect(page.getByText("8,000 mm³")).toBeVisible({ timeout: 20_000 });
+});

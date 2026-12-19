@@ -1158,7 +1158,7 @@ export function Editor({ active = true, model, share: shareToken, sample, frame 
   const [splitUiHelp, setSplitHelp] = useState<string | null>(null);
   const splitHelp = tool === "split" ? splitUiHelp : null;
   // And the Surface tab's tools (#842): one piece of code for both, loaded when either is picked.
-  const surfaceTool = tool === "offsetSurface" || tool === "thicken" ? tool : null;
+  const surfaceTool = tool === "offsetSurface" || tool === "thicken" || tool === "patch" || tool === "stitch" || tool === "unstitch" ? tool : null;
   const surfaceApi = useRef<{ done(): void } | null>(null);
   const [surfaceEdit, setSurfaceEdit] = useState<SurfaceFeature | FinishFeature | null>(null);
   const surfaceEdited = useCallback(() => setSurfaceEdit(null), []);
@@ -2707,8 +2707,8 @@ export function Editor({ active = true, model, share: shareToken, sample, frame 
                               ? sweepApi.current?.done()
                               : tool === "split"
                                 ? splitApi.current?.done()
-                                : tool === "offsetSurface" || tool === "thicken"
-                                  ? surfaceApi.current?.done()
+                                : surfaceApi.current
+                                  ? surfaceApi.current.done()
                                   : tool === "joint"
                                     ? jointApi.current?.stage === "parent" && jointApi.current.parent === undefined
                                       ? jointApi.current.pickParent(null)
@@ -3238,6 +3238,9 @@ export function Editor({ active = true, model, share: shareToken, sample, frame 
             "offsetFace",
             "offsetSurface",
             "thicken",
+            "patch",
+            "stitch",
+            "unstitch",
             "construct",
           ].includes(live.current.tool),
       },
@@ -4601,7 +4604,9 @@ export function Editor({ active = true, model, share: shareToken, sample, frame 
       case "surface":
       case "thicken":
         setEditingStep(f.id);
-        setTool(f.type === "surface" ? "offsetSurface" : "thicken");
+        // An unstitch has nothing to change.
+        if (f.type === "surface" && f.how === "unstitch") return;
+        setTool(f.type !== "surface" ? "thicken" : f.how === "patch" ? "patch" : "offsetSurface");
         return setSurfaceEdit(f);
       case "joint":
         // Opens the joint's panel with every field: both components and their snaps, how it moves and lines up.

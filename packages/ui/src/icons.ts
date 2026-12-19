@@ -149,6 +149,9 @@ export const rulesCheck = "M4 4h16v16H4zM8 12l3 3 5-6";
 export const drawing = "M3 4h18v16H3zM12 15h9M12 15v5M6 8h5v4H6z";
 export const offsetFace = "M3 20h12L3 8zM6 5l13 13M10 13l3-3M13 10h-2.5M13 10v2.5";
 export const offsetSurface = "M3 17l9 4 9-4M3 12l9 4 9-4-9-4zM12 3v5M10 5l2-2 2 2";
+export const patch = "M3 12l9-5 9 5-9 5zM9 12l3-1.7 3 1.7-3 1.7z";
+export const stitch = "M3 8l7-3v12l-7 3zM21 8l-7-3v12l7 3zM10 8h4M10 11h4M10 14h4";
+export const unstitch = "M2 8l7-3v12l-7 3zM22 8l-7-3v12l7 3zM11 11l2 2M13 11l-2 2";
 export const thicken = "M3 9l9-4 9 4-9 4zM3 9v6l9 4 9-4V9M12 13v6";
 export const shell = "M3 7l9-4 9 4v10l-9 4-9-4zM6.5 8.5 12 6l5.5 2.5L12 11zM12 11v10";
 export const wedge = "M3 20h12L3 8zM8 4v12h12M3 8l5-4M15 20l5-4M3 20l5-4";
@@ -355,6 +358,9 @@ export const ICONS = {
   offsetFace,
   offsetSurface,
   thicken,
+  patch,
+  stitch,
+  unstitch,
   canvas,
   drawing,
   schematic,

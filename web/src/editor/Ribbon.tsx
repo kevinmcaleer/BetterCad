@@ -191,8 +191,18 @@ export const RIBBON: Record<Exclude<RibbonTab, "sketch">, Group[]> = {
   // The surface workspace (#842): bodies with no inside. Its tools load when one is first picked.
   surface: [
     ARRANGE,
-    { id: "create", label: "Create", sections: [["", [{ id: "tool.offsetSurface", short: "Offset" }]]], pins: ["tool.offsetSurface"] },
-    { id: "modify", label: "Modify", sections: [["", ["tool.thicken"]]], pins: ["tool.thicken"] },
+    {
+      id: "create",
+      label: "Create",
+      sections: [["", [{ id: "tool.offsetSurface", short: "Offset" }, "tool.patch"]]],
+      pins: ["tool.offsetSurface", "tool.patch"],
+    },
+    {
+      id: "modify",
+      label: "Modify",
+      sections: [["", ["tool.thicken", "tool.stitch", "tool.unstitch"]]],
+      pins: ["tool.thicken", "tool.stitch", "tool.unstitch"],
+    },
   ],
 };
 
