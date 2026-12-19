@@ -392,6 +392,24 @@ test("snap a joint to the end of a round peg in an imported STL", async ({ page 
     return v.bodyBox(v.bodyCounts()[0]!.id)!;
   });
   const mid = [0, 1].map((k) => (b.min[k]! + b.max[k]!) / 2);
+  // The view frames the new body after the import; aim only once the camera has stopped (the 2026-12-19 run on main
+  // hovered the side while it was still moving, so the top's centre never lit).
+  const top = [mid[0]!, mid[1]!, b.max[2]!];
+  let was = "";
+  await expect
+    .poll(
+      async () => {
+        const now = JSON.stringify([
+          await page.getByTestId("view-canvas").boundingBox(),
+          await page.evaluate((q) => (window as unknown as View).__bcView.project(q), top),
+        ]);
+        const still = now === was;
+        was = now;
+        return still;
+      },
+      { intervals: [100] },
+    )
+    .toBe(true);
   // Over the peg's side (the face toward the default camera), then onto the centre of its top.
   const side = await page.evaluate((q) => (window as unknown as View).__bcView.project(q), [mid[0]! + 4.2, mid[1]! - 4.2, b.min[2]! + 15]);
   await page.mouse.move(canvas.x + side.x, canvas.y + side.y, { steps: 3 });

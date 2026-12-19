@@ -397,14 +397,19 @@ test("dimension an edge and a hole, drag a size by its text and delete it", { ta
   await expect(card).toHaveCount(0);
   await expect(page.getByRole("button", { name: "Edge, 36 mm long" })).toHaveCount(0);
 
-  // Dragging the text moves the size; the view stays where it was.
+  // Dragging the text moves the size; the view stays where it was. WebKit has once dropped the press as the Dimension
+  // card closed (the 2026-12-14 nightly), so drag again from where the text is if it hasn't moved.
   const before = await textBox(length);
-  await page.mouse.move(before.x + before.width / 2, before.y + before.height / 2);
-  await page.mouse.down();
-  await page.mouse.move(before.x + before.width / 2, before.y + before.height / 2 + 12, { steps: 3 });
-  await page.mouse.move(before.x + before.width / 2, before.y + before.height / 2 + 24, { steps: 3 });
-  await page.mouse.up();
-  await expect.poll(async () => (await textBox(length)).y - before.y).toBeGreaterThan(20);
+  await expect(async () => {
+    const at = await textBox(length);
+    if (at.y - before.y > 20) return;
+    await page.mouse.move(at.x + at.width / 2, at.y + at.height / 2);
+    await page.mouse.down();
+    await page.mouse.move(at.x + at.width / 2, at.y + at.height / 2 + 12, { steps: 3 });
+    await page.mouse.move(at.x + at.width / 2, at.y + at.height / 2 + 24, { steps: 3 });
+    await page.mouse.up();
+    await expect.poll(async () => (await textBox(length)).y - before.y, { timeout: 2000 }).toBeGreaterThan(20);
+  }).toPass({ timeout: 10_000 });
   expect((await top.locator(".bc-view-hit").boundingBox())!.y).toBeCloseTo(box.y, 0);
 
   // Delete takes a size away.
