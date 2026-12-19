@@ -230,6 +230,10 @@ export interface SheetSpec {
   names?: string[];
   /** Out of the body when positive, into it when negative, a plain copy at 0. */
   offset: number;
+  /** Patch (#871): `refs` are edges round a gap, and the surface is what fills them. */
+  edges?: true;
+  /** Patch: leave each open edge in line with the face beside it. */
+  tangent?: boolean;
   /** Where the surface's own origin stood when it was made, so moving the surface later carries it. */
   at: { position: Vec3; rotation?: Vec3 };
 }
@@ -247,7 +251,7 @@ export interface ImportSpec {
 /** One boolean made into a part by a later step (the step's id, so a failure lands on its tile). */
 export interface BodyOp {
   /** A boolean with a tool, or a finish on the part's own edges and faces. */
-  op: "join" | "cut" | "intersect" | "fillet" | "chamfer" | "shell" | "pushpull" | "offsetFace" | "thicken" | "hole" | "plug";
+  op: "join" | "cut" | "intersect" | "stitch" | "unface" | "fillet" | "chamfer" | "shell" | "pushpull" | "offsetFace" | "thicken" | "hole" | "plug";
   /** Edges (fillet, chamfer) or faces left open (shell), numbered on the part as it was before this op. */
   refs?: number[];
   /** The same edges or faces by name (#47), found again when earlier steps change; `refs` is the fallback. */
@@ -551,7 +555,10 @@ export interface ExtrudeFeature extends FeatureBase {
  */
 export interface CombineTool {
   id: string;
-  op: "join" | "cut" | "intersect";
+  /** Stitch (#880) joins surfaces where their edges meet; the rest are booleans of solids. */
+  op: "join" | "cut" | "intersect" | "stitch";
+  /** Stitch only: how far apart edges may be and still join, mm. */
+  tolerance?: number;
   /** Cuts only (#183): the named fit it was made with, so a printer change can offer to update it. */
   fit?: FitId;
   /** Cuts only: the gap on each side, mm, as it was when the step was made. */
@@ -610,6 +617,13 @@ export interface SurfaceFeature extends FeatureBase {
   names?: string[];
   /** mm: out of the body when positive, into it when negative. */
   distance: number;
+  /**
+   * Left out, an offset copy of faces. `patch` (#871): `refs` are edges round a gap, filled with a new surface.
+   * `unstitch` (#880): the faces leave the body, which is left open where they were.
+   */
+  how?: "patch" | "unstitch";
+  /** Patch: leave each open edge in line with the face beside it. */
+  tangent?: boolean;
   /** The new surface body's part. */
   body: { id: string; name: string };
 }
@@ -2033,7 +2047,7 @@ export function build(doc: ModelDoc, upTo = doc.features.length): Build {
           break;
         }
         if (!f.refs.length) {
-          failed.set(f.id, "Pick the faces to make a surface from");
+          failed.set(f.id, f.how === "patch" ? "Pick the edges round the gap to patch" : "Pick the faces to make a surface from");
           break;
         }
         if (find(f.body.id) >= 0) break;
@@ -2042,9 +2056,13 @@ export function build(doc: ModelDoc, upTo = doc.features.length): Build {
           body: { ...src, ops: [...(src.ops ?? [])] },
           refs: [...f.refs],
           ...(f.names ? { names: [...f.names] } : {}),
-          offset: f.distance,
+          offset: f.how ? 0 : f.distance,
+          ...(f.how === "patch" ? { edges: true as const, ...(f.tangent ? { tangent: true } : {}) } : {}),
           at,
         };
+        // Unstitch: the faces are taken as they were, then leave the body.
+        if (f.how === "unstitch")
+          src.ops = [...(src.ops ?? []), { op: "unface", refs: [...f.refs], ...(f.names ? { names: [...f.names] } : {}), feature: f.id }];
         parts.push({
           id: f.body.id,
           name: f.body.name,
@@ -2221,6 +2239,7 @@ export function build(doc: ModelDoc, upTo = doc.features.length): Build {
             feature: f.id,
           };
           if (x.op === "cut" && x.gap && x.gap > 0) op.gap = x.gap;
+          if (x.op === "stitch") op.size = x.tolerance ?? 0.01;
           ops.push(op);
           if (!(f.mode === "combine" && f.keepTools) && !x.reach) parts.splice(i, 1);
         }
@@ -2672,7 +2691,7 @@ export function featureParts(f: Feature): string[] {
     case "split":
       return f.keep === "both" ? [f.part, f.body.id] : [f.part];
     case "surface":
-      return [f.body.id];
+      return f.how === "unstitch" ? [f.body.id, f.part] : [f.body.id];
     case "fillet":
     case "chamfer":
     case "shell":
@@ -2853,6 +2872,8 @@ export function featureSummary(doc: ModelDoc, f: Feature): string {
       return `${mm(f.size)} ${f.side === "both" ? "both ways" : f.side === "in" ? "inwards" : "outwards"}, ${who([f.part])}`;
     case "surface": {
       const n = f.refs.length;
+      if (f.how === "patch") return `${n === 1 ? "A loop" : `${n} edges`} of ${who([f.part])}${f.tangent ? ", tangent" : ""}`;
+      if (f.how === "unstitch") return `${n === 1 ? "1 face" : `${n} faces`} off ${who([f.part])}`;
       const from = `${n === 1 ? "1 face" : `${n} faces`} of ${who([f.part])}`;
       return f.distance ? `${from}, ${f.distance > 0 ? "out" : "in"} ${mm(Math.abs(f.distance))}` : `Copy of ${from}`;
     }
@@ -2891,6 +2912,7 @@ export function featureSummary(doc: ModelDoc, f: Feature): string {
     case "combine": {
       const n = f.tools.length;
       const holes = f.tools.filter((x) => x.op === "cut").length;
+      if (f.tools[0]?.op === "stitch") return `${who([f.target])} and ${n === 1 ? "1 surface" : `${n} surfaces`}, within ${mm(f.tools[0].tolerance ?? 0.01)}`;
       if (f.tools[0]?.reach) {
         const gap = f.tools[0].gap;
         return `An opening through ${who([f.target])}${gap ? `, ${mm(gap)} clear all round` : ""}`;
@@ -3021,7 +3043,7 @@ export function addSplit(doc: ModelDoc, params: SplitParams, id = newId("f"), bo
   return insert(doc, at, { id, type: "split", name: nextFeatureName(doc, "split"), ...params, body: { id: bodyId, name: `${base} (${k})` } });
 }
 
-export type SurfaceParams = Pick<SurfaceFeature, "part" | "refs" | "names" | "distance">;
+export type SurfaceParams = Pick<SurfaceFeature, "part" | "refs" | "names" | "distance" | "how" | "tangent">;
 
 /** Adds an Offset surface step (#873): the picked faces as a new surface body, part id `bodyId`, named "Surface 1"… */
 export function addSurface(doc: ModelDoc, params: SurfaceParams, id = newId("f"), bodyId = newId(), at?: number): ModelDoc {
@@ -3032,10 +3054,30 @@ export function addSurface(doc: ModelDoc, params: SurfaceParams, id = newId("f")
   return insert(doc, at, {
     id,
     type: "surface",
-    name: nextFeatureName(doc, "surface"),
+    name: params.how ? stepName(doc, params.how === "patch" ? "Patch" : "Unstitch") : nextFeatureName(doc, "surface"),
     ...rest,
     ...(names?.length ? { names } : {}),
     body: { id: bodyId, name: `Surface ${k}` },
+  });
+}
+
+/** "Patch 1", "Stitch 2": the next free name for a step that shares its type with others. */
+function stepName(doc: ModelDoc, label: string): string {
+  const taken = new Set(doc.features.map((f) => f.name));
+  let k = 1;
+  while (taken.has(`${label} ${k}`)) k++;
+  return `${label} ${k}`;
+}
+
+/** Adds a Stitch step (#880): surfaces joined to `target` where their edges meet within `tolerance` mm. */
+export function addStitch(doc: ModelDoc, target: string, tools: string[], tolerance = 0.01, id = newId("f"), at?: number): ModelDoc {
+  return insert(doc, at, {
+    id,
+    type: "combine",
+    mode: "combine",
+    name: stepName(doc, "Stitch"),
+    target,
+    tools: tools.map((t) => ({ id: t, op: "stitch" as const, tolerance })),
   });
 }
 

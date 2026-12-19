@@ -16,6 +16,11 @@ const session = (c: Partial<SurfaceSession>) =>
     setThickness: vi.fn(),
     side: "out",
     setSide: vi.fn(),
+    tangent: false,
+    setTangent: vi.fn(),
+    tolerance: 0.01,
+    setTolerance: vi.fn(),
+    others: [],
     editing: false,
     done: vi.fn(),
     edit: vi.fn(),
@@ -73,5 +78,38 @@ describe("Thicken panel (#874)", () => {
     expect(screen.getByRole("alert")).toHaveTextContent("Try a thinner wall");
     fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
     expect(cancel).toHaveBeenCalled();
+  });
+});
+
+describe("Patch, Stitch and Unstitch panels (#871, #880)", () => {
+  it("Patch picks edges and how the patch meets them", () => {
+    const x = session({ tool: "patch", part: "box", partName: "Box 1", refs: [3] });
+    render(<SurfacePanel x={x} onCancel={() => {}} />);
+    expect(screen.getByText(/One click on an open edge finds the whole loop/)).toBeInTheDocument();
+    expect(screen.getByRole("group", { name: "How the patch meets its edges" }).querySelector("[aria-pressed=true]")).toHaveTextContent("Touching");
+    fireEvent.click(screen.getByRole("button", { name: "Tangent" }));
+    expect(x.setTangent).toHaveBeenCalledWith(true);
+    fireEvent.click(screen.getByRole("button", { name: "OK" }));
+    expect(x.done).toHaveBeenCalled();
+  });
+
+  it("Stitch needs two surfaces, and takes a tolerance", () => {
+    const one = session({ tool: "stitch", part: "a", partName: "Surface 1" });
+    const { unmount } = render(<SurfacePanel x={one} onCancel={() => {}} />);
+    expect(screen.getByRole("button", { name: "OK" })).toHaveAttribute("aria-disabled", "true");
+    unmount();
+    const two = session({ tool: "stitch", part: "a", partName: "Surface 1", others: ["b"] });
+    render(<SurfacePanel x={two} onCancel={() => {}} />);
+    expect(screen.getByText("2 selected")).toBeInTheDocument();
+    const t = screen.getByRole("textbox", { name: /Tolerance/ });
+    fireEvent.change(t, { target: { value: "0.1" } });
+    fireEvent.keyDown(t, { key: "Enter" });
+    expect(two.done).toHaveBeenCalledWith(0.1);
+  });
+
+  it("Unstitch says what happens to the body", () => {
+    render(<SurfacePanel x={session({ tool: "unstitch", part: "box", partName: "Box 1", refs: [5] })} onCancel={() => {}} />);
+    expect(screen.getByText(/the body is left open where they were/)).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "OK" })).not.toHaveAttribute("aria-disabled", "true");
   });
 });

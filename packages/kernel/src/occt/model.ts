@@ -34,7 +34,7 @@ import {
 import { tessellate, type Quality } from "./tessellate";
 import { NAMING_LIMIT, Namer, edgeNames, resolveNames } from "./naming";
 import { plug } from "./plug";
-import { isSurface, sheetOf, thicken } from "./surfaces";
+import { isSurface, patch, sheetOf, stitch, thicken, withoutFaces } from "./surfaces";
 import { fromPartLocal } from "../extrude";
 import type { Recognition, RecogniseOptions, V3 } from "../recognise";
 import { build, poseNesting, printed, type BodyOp, type ModelDoc, type Part } from "../document";
@@ -231,6 +231,7 @@ const makers = (doc: ModelDoc, id: string) =>
   doc.features.find(
     (x) =>
       (x.type === "add" && x.part.id === id) ||
+      (x.type === "surface" && x.body.id === id) ||
       ((x.type === "extrude" || x.type === "revolve" || x.type === "loft" || x.type === "sweep") && x.operation === "new" && x.body.id === id),
   );
 
@@ -430,6 +431,8 @@ export class ModelBuilder {
       while (from > 0 && !this.steps.has(keys[from - 1]!)) from--;
       let local: TopoDS_Shape;
       let open = false;
+      // A body made as a surface, or a solid with faces taken off it (Unstitch).
+      const surfaced = !!p.sheet || ops.some((o) => o.op === "unface");
       const failures: [string, string][] = [];
       const recovered: [string, string][] = [];
       // Face names (#47) follow the body through its steps.
@@ -462,8 +465,9 @@ export class ModelBuilder {
         // surface's own coordinates so moving it later carries it.
         const src = this.solid(p.sheet.body, quality);
         let refs = p.sheet.refs;
-        if (p.sheet.names?.length && src.faces) refs = resolveNames(p.sheet.names, src.faces, refs).refs;
-        local = unplace(oc, sheetOf(oc, src.shape, refs, p.sheet.offset), p.sheet.at);
+        if (p.sheet.names?.length && src.faces) refs = resolveNames(p.sheet.names, p.sheet.edges ? edgeNames(oc, src.shape, src.faces) : src.faces, refs).refs;
+        const made = p.sheet.edges ? patch(oc, src.shape, refs, p.sheet.tangent) : sheetOf(oc, src.shape, refs, p.sheet.offset);
+        local = unplace(oc, made, p.sheet.at);
         open = isSurface(oc, local);
         namer.prefix = "";
       } else
@@ -493,9 +497,9 @@ export class ModelBuilder {
           if (open && (o.op === "join" || o.op === "cut" || o.op === "intersect"))
             throw new KernelError(
               "failed",
-              p.sheet ? "This is a surface, so it can't be combined. Thicken it first." : "This mesh has holes, so it can't be combined",
+              surfaced ? "This is a surface, so it can't be combined. Thicken it first." : "This mesh has holes, so it can't be combined",
             );
-          if (open && p.sheet && SURFACE_REFUSAL[o.op]) throw new KernelError("failed", SURFACE_REFUSAL[o.op]!);
+          if (open && surfaced && SURFACE_REFUSAL[o.op]) throw new KernelError("failed", SURFACE_REFUSAL[o.op]!);
           // A mirrored, turned or moved op (Mirror or Pattern of features): move the body the other way, make the op as
           // it was, and move the body back, which is the op made with its tool moved. The last move is undone first on
           // the way in and made last on the way out.
@@ -544,6 +548,9 @@ export class ModelBuilder {
           else if (o.op === "thicken") {
             s = thicken(oc, s, o.size ?? 0, o.side ?? "out", namer);
             open = false;
+          } else if (o.op === "unface") {
+            s = withoutFaces(oc, s, refs);
+            open = true;
           } else if (o.op === "hole") s = holes(oc, s, o.holes!, namer);
           else if (o.op === "plug") {
             s = plug(oc, s, o.plugs ?? []);
@@ -574,7 +581,10 @@ export class ModelBuilder {
                     ? revolveOf(oc, o.rev, namer)
                     : prismOf(oc, o.tool!, namer);
             try {
-              s = boolean(oc, o.op, s, [o.op === "cut" && o.gap ? grow(oc, tool, o.gap) : tool], namer);
+              if (o.op === "stitch") {
+                s = stitch(oc, s, tool, o.size);
+                open = isSurface(oc, s);
+              } else s = boolean(oc, o.op, s, [o.op === "cut" && o.gap ? grow(oc, tool, o.gap) : tool], namer);
             } catch (e) {
               // A split whose plane misses the body leaves one half empty.
               if (o.half && isKernelError(e)) throw new KernelError("failed", "The plane misses the body, so there is nothing on one side of it");
@@ -597,7 +607,7 @@ export class ModelBuilder {
       const body = { mesh: p.pcb && !ops.length ? this.sharedMesh(p, local, quality) : tessellate(oc, shape, quality), measure: measure(oc, shape), names };
       // Only a surface made here says so: an imported mesh with gaps is still drawn and handled as the solid it stands
       // for.
-      if (p.sheet && isSurface(oc, shape)) {
+      if (surfaced && isSurface(oc, shape)) {
         body.mesh = { ...body.mesh, open: true };
         // OCCT sums a volume even for an open sheet; a surface holds none.
         body.measure = { ...body.measure, volume: 0 };

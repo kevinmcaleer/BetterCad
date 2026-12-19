@@ -289,3 +289,140 @@ function ruled(oc: OC, a: TopoDS_Shape, b: TopoDS_Shape): TopoDS_Shape | null {
     mk.delete();
   }
 }
+
+/**
+ * Stitch (#880): two surfaces joined where their edges meet within `tolerance` mm. When nothing is left open the
+ * result is a solid. Throws when no edge of one meets an edge of the other.
+ */
+export function stitch(oc: OC, a: TopoDS_Shape, b: TopoDS_Shape, tolerance = 0.01): TopoDS_Shape {
+  if (!(tolerance > 0)) throw new KernelError("invalid-size", "Stitch needs a tolerance above 0 mm.");
+  if (!isSurface(oc, a) || !isSurface(oc, b)) throw new KernelError("failed", "Stitch joins surfaces. A solid has nothing left to join.");
+  const why = `These surfaces don't meet within ${mm(tolerance)}. Move them together, or raise the tolerance.`;
+  return guard(oc, "failed", why, () => {
+    const before = openEdges(oc, a).length + openEdges(oc, b).length;
+    const out = sew(oc, [...elements(oc, a, "face"), ...elements(oc, b, "face")], tolerance);
+    const left = openEdges(oc, out).length;
+    if (left >= before) throw new KernelError("failed", why);
+    return (left ? null : solidFrom(oc, out)) ?? out;
+  });
+}
+
+/** A body with some of its faces taken away (Unstitch, #880): what is left, as a surface. */
+export function withoutFaces(oc: OC, source: TopoDS_Shape, faceIndices: number[]): TopoDS_Shape {
+  const gone = new Set(faceIndices);
+  const rest = elements(oc, source, "face").filter((_f, i) => !gone.has(i));
+  if (!rest.length) throw new KernelError("failed", "That would take every face off the body. Leave at least one.");
+  return guard(oc, "failed", "Those faces could not be taken off the body.", () => sew(oc, rest));
+}
+
+/** Both ends of an edge. */
+function edgeEnds(oc: OC, e: TopoDS_Shape): [V3, V3] {
+  const c = new oc.BRepAdaptor_Curve(oc.TopoDS.Edge(e));
+  const a = c.Value(c.FirstParameter());
+  const b = c.Value(c.LastParameter());
+  const out: [V3, V3] = [
+    [a.X(), a.Y(), a.Z()],
+    [b.X(), b.Y(), b.Z()],
+  ];
+  for (const x of [c, a, b]) x.delete();
+  return out;
+}
+const near = (a: V3, b: V3, tol = 1e-5) => Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]) < tol;
+
+/**
+ * The picked edges in order round a closed loop. One picked open edge stands for the whole run of open edges it is
+ * on (a hole in a surface, or its rim). Throws with where the gap is when they don't close.
+ */
+function loopOf(oc: OC, source: TopoDS_Shape, edgeIndices: number[]): TopoDS_Shape[] {
+  const all = elements(oc, source, "edge");
+  const picked = [...new Set(edgeIndices)].map((i) => {
+    const e = all[i];
+    if (!e) throw new KernelError("reference-missing", "An edge picked for the patch is not there any more. Pick it again.");
+    return e;
+  });
+  if (!picked.length) throw new KernelError("reference-missing", "Pick the edges round the gap to patch.");
+  let pool = picked;
+  let from = picked[0]!;
+  if (picked.length === 1) {
+    const free = openEdges(oc, source);
+    const i = edgeNumbering(oc, free)(from);
+    if (i >= 0) [pool, from] = [free, free[i]!];
+  }
+  const ends = new Map(pool.map((e) => [e, edgeEnds(oc, e)]));
+  const loop = [from];
+  const [start, first] = ends.get(from)!;
+  let tip = first;
+  const used = new Set<TopoDS_Shape>(loop);
+  while (!near(tip, start)) {
+    const next = pool.find((e) => !used.has(e) && (near(ends.get(e)![0], tip) || near(ends.get(e)![1], tip)));
+    if (!next) {
+      const at = tip.map((v) => +v.toFixed(1)).join(", ");
+      throw new KernelError("failed", `Those edges don't make a closed loop. There is a gap at ${at} mm.`);
+    }
+    used.add(next);
+    loop.push(next);
+    const [p, q] = ends.get(next)!;
+    tip = near(p, tip) ? q : p;
+  }
+  if (pool === picked && loop.length !== picked.length) throw new KernelError("failed", "Those edges make more than one loop. Patch one loop at a time.");
+  return loop;
+}
+
+/**
+ * Patch (#871): a closed loop of edges of `source` filled with a surface. A flat loop gets a flat face; any other a
+ * smooth one through its edges. With `tangent`, the patch leaves each open edge in line with the face beside it.
+ */
+export function patch(oc: OC, source: TopoDS_Shape, edgeIndices: number[], tangent = false): TopoDS_Shape {
+  const loop = loopOf(oc, source, edgeIndices);
+  const why = "That loop could not be patched. Try it without Tangent, or patch it in two halves.";
+  return guard(oc, "failed", why, () => {
+    if (!tangent) {
+      const flat = flatFace(oc, loop);
+      if (flat) return flat;
+    }
+    const beside = new Map<TopoDS_Shape, TopoDS_Face>();
+    if (tangent) {
+      const number = edgeNumbering(oc, loop);
+      for (const { edge, faces } of edgeFaces(oc, source)) {
+        const i = number(edge);
+        if (i >= 0 && faces.length === 1) beside.set(loop[i]!, faces[0]!);
+      }
+    }
+    const fill = new oc.BRepOffsetAPI_MakeFilling(3, 15, 2, false, 1e-5, 1e-4, 1e-2, 0.1, 8, 9);
+    try {
+      for (const e of loop) {
+        const face = beside.get(e);
+        if (face) fill.Add(oc.TopoDS.Edge(e), face, oc.GeomAbs_Shape.GeomAbs_G1, true);
+        else fill.Add(oc.TopoDS.Edge(e), oc.GeomAbs_Shape.GeomAbs_C0, true);
+      }
+      fill.Build(range(oc));
+      if (!fill.IsDone()) throw new KernelError("failed", why);
+      const out = fill.Shape();
+      if (!out || out.IsNull() || !count(oc, out, "face") || !valid(oc, out)) throw new KernelError("failed", why);
+      return out;
+    } finally {
+      fill.delete();
+    }
+  });
+}
+
+/** The flat face a loop of edges bounds, or null when they are not all in one plane. */
+function flatFace(oc: OC, loop: TopoDS_Shape[]): TopoDS_Shape | null {
+  const mkw = new oc.BRepBuilderAPI_MakeWire();
+  try {
+    for (const e of loop) mkw.Add(oc.TopoDS.Edge(e));
+    if (!mkw.IsDone()) return null;
+    const mkf = new oc.BRepBuilderAPI_MakeFace(mkw.Wire(), true);
+    try {
+      if (!mkf.IsDone()) return null;
+      const f = mkf.Face();
+      return valid(oc, f) ? f : null;
+    } finally {
+      mkf.delete();
+    }
+  } catch {
+    return null;
+  } finally {
+    mkw.delete();
+  }
+}

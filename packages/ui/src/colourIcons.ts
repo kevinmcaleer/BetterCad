@@ -164,6 +164,18 @@ const DRAW: Record<string, () => string> = {
   },
   // A face lifted off its body as a sheet.
   offsetSurface: () => box(-6, -6, -6, 12, 12, 5) + sheet([P(-6, -6, 5), P(6, -6, 5), P(6, 6, 5), P(-6, 6, 5)]),
+  // An open box with its gap filled.
+  patch: () => box(-6, -6, -6, 12, 12, 9) + sheet([P(-4, -4, 3), P(4, -4, 3), P(4, 4, 3), P(-4, 4, 3)]),
+  // Two sheets meeting along a lit seam, and the same pulled apart.
+  stitch: () =>
+    poly([P(-7, -5, 0), P(0, -5, 0), P(0, 5, 0), P(-7, 5, 0)], TOP) +
+    poly([P(0, -5, 0), P(7, -5, 0), P(7, 5, 0), P(0, 5, 0)], SIDE) +
+    hiLine(path([P(0, -5, 0), P(0, 5, 0)], false)),
+  unstitch: () =>
+    poly([P(-8, -5, 0), P(-1.5, -5, 0), P(-1.5, 5, 0), P(-8, 5, 0)], TOP) +
+    poly([P(1.5, -5, 0), P(8, -5, 0), P(8, 5, 0), P(1.5, 5, 0)], SIDE) +
+    hiLine(path([P(-1.5, -5, 0), P(-1.5, 5, 0)], false), 1.4) +
+    hiLine(path([P(1.5, -5, 0), P(1.5, 5, 0)], false), 1.4),
   // A sheet given a wall: the slab in the accent, the sheet it grew from dashed under it.
   thicken: () =>
     box(-6, -6, -1, 12, 12, 4, "all") +

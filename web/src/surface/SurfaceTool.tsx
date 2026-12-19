@@ -1,5 +1,5 @@
 import { useEffect, type KeyboardEvent, type MutableRefObject } from "react";
-import { Button, FeaturePanel, FeaturePicker, FeatureRow, NumberField, PanelNote, evaluate } from "@bettercad/ui";
+import { Button, FeaturePanel, FeaturePicker, FeatureRow, NumberField, PanelNote, evaluate, type IconName } from "@bettercad/ui";
 import type { FinishFeature, SurfaceFeature, ThickenSide } from "../state/document";
 import type { PreviewBody } from "../viewport/engine";
 import type { Pick } from "../viewport/ids";
@@ -75,6 +75,54 @@ export function SurfacePanel({ x, preview, onCancel }: { x: SurfaceSession; prev
   const error = preview?.error ? <PanelNote tone="error">{preview.error}</PanelNote> : null;
   const cancel = { title: "Put the tool down", onClick: onCancel };
   const n = x.refs.length;
+  if (x.tool === "patch" || x.tool === "unstitch" || x.tool === "stitch") {
+    const patching = x.tool === "patch";
+    const stitching = x.tool === "stitch";
+    const count = stitching ? (x.part ? 1 + x.others.length : 0) : n;
+    const title = patching ? "Patch" : stitching ? "Stitch" : "Unstitch";
+    const what = stitching ? "surfaces" : patching ? "edges" : "faces";
+    return (
+      <FeaturePanel
+        title={title}
+        icon={x.tool as IconName}
+        onFieldEnter={stitching ? onFieldEnter : undefined}
+        cancel={cancel}
+        ok={{
+          title: patching ? "Fill the gap" : stitching ? "Join the surfaces" : "Take the faces off",
+          disabled: stitching ? count < 2 : !n,
+          onClick: () => x.done(),
+        }}
+      >
+        <FeaturePicker
+          label={stitching ? "Surfaces" : patching ? "Edges" : "Faces"}
+          count={count}
+          empty={`Click ${what}`}
+          picking={!x.editing}
+          title={`Click ${what} in the view to add them`}
+          onPick={() => {}}
+          onClear={x.editing ? undefined : x.clear}
+          clearTitle={`Take every ${what.slice(0, -1)} out`}
+        />
+        {patching && (
+          <FeatureRow label="Edge">
+            <span role="group" aria-label="How the patch meets its edges" className="bc-segmented">
+              <Button label="Touching" title="The patch meets the edges, with a crease" on={!x.tangent} onClick={() => x.setTangent(false)} />
+              <Button label="Tangent" title="The patch leaves each edge in line with the face beside it" on={x.tangent} onClick={() => x.setTangent(true)} />
+            </span>
+          </FeatureRow>
+        )}
+        {stitching && <NumberField id="bc-surface-size" label="Tolerance" unit="mm" value={x.tolerance} min={0.001} onCommit={x.setTolerance} />}
+        <PanelNote>
+          {patching
+            ? "One click on an open edge finds the whole loop round the gap. A flat loop gets a flat face."
+            : stitching
+              ? "Edges closer than the tolerance join. With no edge left open, the result is a solid."
+              : "The faces become a surface of their own, and the body is left open where they were."}
+        </PanelNote>
+        {error}
+      </FeaturePanel>
+    );
+  }
   if (x.tool === "offsetSurface") {
     return (
       <FeaturePanel

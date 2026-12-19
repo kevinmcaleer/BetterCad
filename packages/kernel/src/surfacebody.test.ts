@@ -66,7 +66,8 @@ describe("surface bodies (#853) and Offset surface (#873)", () => {
     expect(build(addSurface(plate(), { part: "nope", refs: [5], distance: 0 }, "s1")).failed.get("s1")).toBe("The body its faces are on is gone");
     expect(build(addSurface(plate(), { part: "plate", refs: [], distance: 0 }, "s1")).failed.get("s1")).toBe("Pick the faces to make a surface from");
     const gone = addSurface(plate(), { part: "plate", refs: [42], distance: 0 }, "s1", "sheet");
-    expect(body(gone, "sheet").failed).toEqual([]);
+    // A surface that can't be built marks its own step.
+    expect(body(gone, "sheet").failed).toEqual([["s1", "A face picked for the surface is not there any more. Pick it again."]]);
   });
 });
 
