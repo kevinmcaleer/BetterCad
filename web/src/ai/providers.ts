@@ -26,6 +26,8 @@ export interface ProviderInfo {
   defaultModel: string;
   keyHint: string;
   keyUrl: string;
+  /** How this AI's keys start, to catch a pasted password or a key for another AI. */
+  keyStart: string;
 }
 
 export const PROVIDERS: ProviderInfo[] = [
@@ -39,6 +41,7 @@ export const PROVIDERS: ProviderInfo[] = [
     ],
     defaultModel: "claude-opus-5-5",
     keyHint: "Anthropic API key (sk-ant-…)",
+    keyStart: "sk-ant-",
     keyUrl: "https://platform.claude.com/settings/keys",
   },
   {
@@ -47,6 +50,7 @@ export const PROVIDERS: ProviderInfo[] = [
     models: [{ id: "gpt-6.2-sol", label: "GPT-6.2 Sol" }],
     defaultModel: "gpt-6.2-sol",
     keyHint: "OpenAI API key (sk-…)",
+    keyStart: "sk-",
     keyUrl: "https://platform.openai.com/api-keys",
   },
   {
@@ -58,6 +62,7 @@ export const PROVIDERS: ProviderInfo[] = [
     ],
     defaultModel: "gemini-4-hydrogen",
     keyHint: "Google AI Studio API key",
+    keyStart: "AIza",
     keyUrl: "https://aistudio.google.com/app/apikey",
   },
 ];
@@ -79,6 +84,8 @@ export interface AgentEvents {
   onText: (text: string) => void;
   /** Runs a tool against the model and returns what to tell the AI. */
   onTool: (name: string, input: unknown) => { result: string; error?: boolean };
+  /** A request to the AI is about to go out: the wait for its reply starts. */
+  onRound?: (round: number) => void;
 }
 
 export interface AskArgs extends AgentEvents {
@@ -95,7 +102,26 @@ export interface AskArgs extends AgentEvents {
 /** How many times the AI may call tools in one answer before it is stopped. */
 export const MAX_ROUNDS = 30;
 
-export class AiError extends Error {}
+export class AiError extends Error {
+  /** The key itself was the problem: Ask AI opens its setup so it can be pasted again. */
+  key?: boolean;
+}
+
+const keyError = (text: string) => Object.assign(new AiError(text), { key: true });
+
+/**
+ * Why a key can't be this AI's, or null if it could be. Browsers sometimes fill the key box with a saved password,
+ * which the AI then turns down. (pure)
+ */
+export function keyProblem(provider: ProviderId, key: string): string | null {
+  const info = providerInfo(provider);
+  const k = key.trim();
+  if (!k) return `Paste your ${info.label} key.`;
+  if (/\s/.test(k)) return `That isn't a ${info.label} key: keys have no spaces.`;
+  if (!k.startsWith(info.keyStart))
+    return `That isn't a ${info.label} key: they start with ${info.keyStart}. Your browser may have filled in a saved password.`;
+  return null;
+}
 
 /** A failed call, in words that say what to do next. (pure) */
 export function explainAiError(err: unknown, label: string): Error {
@@ -107,8 +133,17 @@ export function explainAiError(err: unknown, label: string): Error {
   if (/failed to fetch|networkerror|load failed|connection error/i.test(msg)) {
     return new AiError(`Couldn't reach ${label}. A school or work network may block AI sites: try another network.`);
   }
-  if (status === 401 || status === 403 || /\b401\b|invalid.?api.?key|authentication|API key not valid/i.test(msg)) {
-    return new AiError(`${label} didn't accept the key. Check it in Ask AI settings.`);
+  // What the AI said, after "request failed (HTTP 401): ".
+  const said = msg.includes("): ") ? msg.slice(msg.indexOf("): ") + 3) : "";
+  if (status === 403) {
+    return keyError(
+      `${label} turned this key down for this request${said ? `: ${said}` : ""}. Check the key's workspace and model access, or paste another key.`,
+    );
+  }
+  if (status === 401 || /\b401\b|invalid.?api.?key|authentication|API key not valid/i.test(msg)) {
+    return keyError(
+      `${label} didn't accept the key${said ? ` (${said})` : ""}. Paste it again: it may have been mistyped, revoked, or filled in by your browser.`,
+    );
   }
   if (status === 429 || /\b429\b|rate.?limit|quota/i.test(msg)) {
     return new AiError(`${label} says you've hit your limit. Wait a minute, or check your plan and spending limit.`);
@@ -163,6 +198,7 @@ async function askClaude(args: AskArgs): Promise<void> {
   }));
   const fallback = FALLBACK_MODELS.has(args.model);
   for (let round = 0; round < MAX_ROUNDS; round += 1) {
+    args.onRound?.(round);
     const res = await fetch("https://api.anthropic.com/v1/messages", {
       method: "POST",
       headers: {
@@ -246,6 +282,7 @@ async function askOpenAi(args: AskArgs): Promise<void> {
   });
   const tools = TOOLS.map((t) => ({ type: "function", function: { name: t.name, description: t.description, parameters: t.input_schema } }));
   for (let round = 0; round < MAX_ROUNDS; round += 1) {
+    args.onRound?.(round);
     const res = await fetch("https://api.openai.com/v1/chat/completions", {
       method: "POST",
       headers: { "content-type": "application/json", authorization: `Bearer ${args.apiKey}` },
@@ -299,6 +336,7 @@ async function askGemini(args: AskArgs): Promise<void> {
   });
   const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(args.model)}:generateContent`;
   for (let round = 0; round < MAX_ROUNDS; round += 1) {
+    args.onRound?.(round);
     const res = await fetch(url, {
       method: "POST",
       headers: { "content-type": "application/json", "x-goog-api-key": args.apiKey },

@@ -4,7 +4,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { build, newDoc, type ModelDoc } from "@bettercad/kernel/document";
 import { createStore } from "../state/store";
 import { AskAi, answerLabel } from "./AskAi";
-import type { AskArgs } from "./providers";
+import { AiError, type AskArgs } from "./providers";
 
 const ask = vi.fn<(provider: string, a: AskArgs) => Promise<void>>();
 vi.mock("./providers", async (orig) => ({ ...(await orig<typeof import("./providers")>()), ask: (p: string, a: AskArgs) => ask(p, a) }));
@@ -81,6 +81,28 @@ describe("Ask AI", () => {
     await waitFor(() => expect(screen.getByRole("alert")).toHaveTextContent("didn't accept the key"));
   });
 
+  it("reopens the setup when the AI turns the key down", async () => {
+    localStorage.setItem("bettercad.ai.adult", "1");
+    sessionStorage.setItem("bettercad.ai.key.anthropic", "sk-ant-test");
+    ask.mockRejectedValue(Object.assign(new AiError("Claude didn't accept the key (invalid x-api-key). Paste it again."), { key: true }));
+    setup();
+    await userEvent.type(screen.getByLabelText("Describe what to build or change"), "a box{Enter}");
+    const form = await screen.findByRole("form", { name: "Set up Ask AI" });
+    expect(form).toHaveTextContent("invalid x-api-key");
+  });
+
+  it("won't use a key that can't be this AI's, such as a password the browser filled in", async () => {
+    localStorage.setItem("bettercad.ai.adult", "1");
+    sessionStorage.setItem("bettercad.ai.key.anthropic", "hunter22");
+    setup();
+    await userEvent.type(screen.getByLabelText("Describe what to build or change"), "a box{Enter}");
+    expect(await screen.findByRole("form", { name: "Set up Ask AI" })).toHaveTextContent("they start with sk-ant-");
+    expect(ask).not.toHaveBeenCalled();
+    await userEvent.type(screen.getByLabelText("Key"), "my password");
+    await userEvent.click(screen.getByRole("button", { name: "Save" }));
+    expect(screen.getByRole("alert")).toHaveTextContent("keys have no spaces");
+  });
+
   it("keeps building when put away, with a small card to show or stop it", async () => {
     localStorage.setItem("bettercad.ai.adult", "1");
     sessionStorage.setItem("bettercad.ai.key.anthropic", "sk-ant-test");
@@ -118,6 +140,53 @@ describe("Ask AI", () => {
     await waitFor(() => expect(onBusy).toHaveBeenLastCalledWith(false));
     expect(say).toHaveBeenCalledWith("Ask AI stopped.");
     expect(screen.queryByRole("status", { name: "Ask AI is building" })).toBeNull();
+  });
+
+  it("shows the AI's plan and ticks it off as it builds", async () => {
+    localStorage.setItem("bettercad.ai.adult", "1");
+    sessionStorage.setItem("bettercad.ai.key.anthropic", "sk-ant-test");
+    let release: () => void = () => {};
+    ask.mockImplementation(async (_p, a) => {
+      a.onRound?.(0);
+      a.onTool("plan", { steps: ["Add the base", "Add the lid"] });
+      a.onTool("add_shape", { shape: "box", name: "Base" });
+      a.onTool("plan", { done: [1] });
+      a.onRound?.(1);
+      await new Promise<void>((ok) => (release = ok));
+      a.onTool("add_shape", { shape: "box", name: "Lid", position: { x: 0, y: 0, z: 20 } });
+      a.onTool("plan", { done: [2] });
+      a.onText("Made a base and a lid.");
+    });
+    setup();
+    await userEvent.type(screen.getByLabelText("Describe what to build or change"), "a box with a lid{Enter}");
+    const plan = await screen.findByRole("list", { name: "Plan" });
+    expect(
+      within(plan)
+        .getAllByRole("listitem")
+        .map((li) => li.textContent),
+    ).toEqual(["Add the base", "Add the lid"]);
+    expect(within(plan).getByText("Add the lid").closest("li")).toHaveAttribute("aria-current", "step");
+    expect(screen.getByText(/Step 2 of 2: Add the lid\. Thinking… \d+ s/)).toBeInTheDocument();
+    expect(screen.getByText("Plan, 1 of 2 done")).toBeInTheDocument();
+    release();
+    expect(await screen.findByText("Made a base and a lid.")).toBeInTheDocument();
+    expect(screen.getByText("Plan, 2 of 2 done")).toBeInTheDocument();
+    expect(screen.queryByText(/Thinking…/)).toBeNull();
+  });
+
+  it("starts a new conversation and keeps the model", async () => {
+    localStorage.setItem("bettercad.ai.adult", "1");
+    sessionStorage.setItem("bettercad.ai.key.anthropic", "sk-ant-test");
+    ask.mockImplementation(async (_p, a) => {
+      a.onTool("add_shape", { shape: "box", name: "Base" });
+      a.onText("Made a base.");
+    });
+    const { store } = setup();
+    await userEvent.type(screen.getByLabelText("Describe what to build or change"), "a base{Enter}");
+    await screen.findByText("Made a base.");
+    await userEvent.click(screen.getByRole("button", { name: /New conversation/ }));
+    expect(screen.queryByText("Made a base.")).toBeNull();
+    expect(build(store.get()).parts).toHaveLength(1);
   });
 
   it("labels an answer by its question", () => {
