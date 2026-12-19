@@ -4,7 +4,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { build, newDoc, type ModelDoc } from "@bettercad/kernel/document";
 import { createStore } from "../state/store";
 import { AskAi, answerLabel } from "./AskAi";
-import type { AskArgs } from "./providers";
+import { AiError, type AskArgs } from "./providers";
 
 const ask = vi.fn<(provider: string, a: AskArgs) => Promise<void>>();
 vi.mock("./providers", async (orig) => ({ ...(await orig<typeof import("./providers")>()), ask: (p: string, a: AskArgs) => ask(p, a) }));
@@ -79,6 +79,28 @@ describe("Ask AI", () => {
     await userEvent.type(screen.getByLabelText("Describe what to build or change"), "a box");
     await userEvent.click(screen.getByRole("button", { name: "Build" }));
     await waitFor(() => expect(screen.getByRole("alert")).toHaveTextContent("didn't accept the key"));
+  });
+
+  it("reopens the setup when the AI turns the key down", async () => {
+    localStorage.setItem("bettercad.ai.adult", "1");
+    sessionStorage.setItem("bettercad.ai.key.anthropic", "sk-ant-test");
+    ask.mockRejectedValue(Object.assign(new AiError("Claude didn't accept the key (invalid x-api-key). Paste it again."), { key: true }));
+    setup();
+    await userEvent.type(screen.getByLabelText("Describe what to build or change"), "a box{Enter}");
+    const form = await screen.findByRole("form", { name: "Set up Ask AI" });
+    expect(form).toHaveTextContent("invalid x-api-key");
+  });
+
+  it("won't use a key that can't be this AI's, such as a password the browser filled in", async () => {
+    localStorage.setItem("bettercad.ai.adult", "1");
+    sessionStorage.setItem("bettercad.ai.key.anthropic", "hunter22");
+    setup();
+    await userEvent.type(screen.getByLabelText("Describe what to build or change"), "a box{Enter}");
+    expect(await screen.findByRole("form", { name: "Set up Ask AI" })).toHaveTextContent("they start with sk-ant-");
+    expect(ask).not.toHaveBeenCalled();
+    await userEvent.type(screen.getByLabelText("Key"), "my password");
+    await userEvent.click(screen.getByRole("button", { name: "Save" }));
+    expect(screen.getByRole("alert")).toHaveTextContent("keys have no spaces");
   });
 
   it("labels an answer by its question", () => {

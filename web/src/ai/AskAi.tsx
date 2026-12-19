@@ -10,7 +10,7 @@
 import { useEffect, useRef, useState, type ClipboardEvent, type KeyboardEvent } from "react";
 import { Button, ESC, Icon, IconButton, useEscape } from "@bettercad/ui";
 import type { ModelDoc } from "@bettercad/kernel/document";
-import { ask, providerInfo, type Picture } from "./providers";
+import { AiError, ask, keyProblem, providerInfo, type Picture } from "./providers";
 import { readSettings } from "./settings";
 import { AiSetup, useSavedKeys, type AccountKeys } from "./AiSetup";
 import { describeModel, runTool } from "./tools";
@@ -87,6 +87,7 @@ export function answerLabel(question: string): string {
 export function AskAi(p: AskAiProps) {
   const [settings, setSettings] = useState(readSettings);
   const [setup, setSetup] = useState(() => !settings.key || !settings.adult);
+  const [notice, setNotice] = useState<string | null>(null);
   const [entries, setEntries] = useState<Entry[]>([]);
   const [text, setText] = useState(p.start ?? "");
   const [pictures, setPictures] = useState<Picture[]>([]);
@@ -137,6 +138,11 @@ export function AskAi(p: AskAiProps) {
     if (p.readOnly) return add({ kind: "problem", text: "This model can't be changed here. Open a copy to build on it." });
     const s = readSettings();
     if (!s.key) return setSetup(true);
+    const wrong = keyProblem(s.provider, s.key);
+    if (wrong) {
+      setNotice(`The saved key won't work. ${wrong}`);
+      return setSetup(true);
+    }
     // A different AI or model starts a new conversation: each keeps its history in its own form.
     if (historyFor.current !== `${s.provider}:${s.model}`) {
       history.current = [];
@@ -179,6 +185,11 @@ export function AskAi(p: AskAiProps) {
       });
     } catch (e) {
       add({ kind: "problem", text: e instanceof Error ? e.message : String(e) });
+      // A turned-down key: open the setup so it can be pasted again.
+      if (e instanceof AiError && e.key) {
+        setNotice(e.message);
+        setSetup(true);
+      }
     } finally {
       p.seal();
       setBusy(false);
@@ -220,11 +231,20 @@ export function AskAi(p: AskAiProps) {
       {setup ? (
         <AiSetup
           settings={settings}
+          notice={notice}
           onDone={(s) => {
             setSettings(s);
+            setNotice(null);
             setSetup(!s.key || !s.adult);
           }}
-          onCancel={settings.key && settings.adult ? () => setSetup(false) : undefined}
+          onCancel={
+            settings.key && settings.adult
+              ? () => {
+                  setNotice(null);
+                  setSetup(false);
+                }
+              : undefined
+          }
           account={account}
           saved={saved}
           onSaved={onSaved}

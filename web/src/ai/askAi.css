@@ -32,6 +32,10 @@
   white-space: nowrap;
 }
 .bc-ai-list {
+  /* The conversation can be selected and copied (the app is otherwise unselectable, like a desktop app). */
+  user-select: text;
+  -webkit-user-select: text;
+  cursor: auto;
   flex: 1;
   min-height: 80px;
   overflow-y: auto;
