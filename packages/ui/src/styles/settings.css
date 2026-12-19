@@ -1,0 +1,9 @@
+/* Settings (SettingsDialog.tsx): a dialog over the view, opened from the account menu. */
+.bc-dialog-modal.bc-settings-dialog {
+  width: min(520px, calc(100vw - 32px));
+  max-height: calc(100vh - 64px);
+}
+.bc-settings-dialog .bc-ai-setup-inline {
+  padding: 0;
+  overflow: visible;
+}

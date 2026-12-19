@@ -31,6 +31,8 @@ export interface TopBarProps {
   /** The open left panel, and opening one (null folds it away). */
   panel: PanelId | null;
   onPanel: (p: PanelId | null) => void;
+  /** Opens the Settings dialog (from the account menu). */
+  onSettings: () => void;
   /** The Parameters dialog, open over the view, and opening or closing it. */
   paramsOpen?: boolean;
   onParams?: () => void;
@@ -468,7 +470,7 @@ function rightSide(p: TopBarProps) {
           ...(p.phone && !p.shared ? [{ id: "params", label: "Parameters", icon: "sliders" as const, onSelect: () => p.onParams?.() }] : []),
           ...(p.phone && !p.shared && p.onAskAi ? [{ id: "ai", label: "Ask AI", icon: "sparkle" as const, onSelect: () => p.onAskAi?.() }] : []),
           ...(p.shared ? [] : [{ id: "print", label: "Print settings", icon: "printer" as const, onSelect: () => p.onPanel("print") }]),
-          { id: "settings", label: "Settings", icon: "settings" as const, onSelect: () => p.onPanel("settings") },
+          { id: "settings", label: "Settings", icon: "settings" as const, onSelect: p.onSettings },
           ...(p.onInstall ? [{ id: "install", label: "Install BetterCad", icon: "download" as const, onSelect: p.onInstall }] : []),
           ...(p.phone && p.helpEntries ? [{ kind: "title" as const, id: "help", label: "Help" }, ...p.helpEntries] : []),
           { kind: "title", id: "t", label: "Theme" },

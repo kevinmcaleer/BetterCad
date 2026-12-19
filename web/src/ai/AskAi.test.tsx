@@ -118,21 +118,22 @@ describe("Ask AI keys saved to the account", () => {
     expect(localStorage.getItem("bettercad.ai.key.anthropic")).toBeNull();
   });
 
-  it("saves the key to the account only when you tick it", async () => {
+  it("saves the key to the account when you're signed in", async () => {
     const account = withAccount();
     await waitFor(() => expect(account.aiKeys).toHaveBeenCalled());
     await userEvent.type(screen.getByLabelText("Key"), "sk-ant-test");
-    await userEvent.click(screen.getByLabelText(/Save it to my kevsrobots account/));
+    expect(screen.getByLabelText(/Save it to my kevsrobots account/)).toBeChecked();
     await userEvent.click(screen.getByLabelText("I'm 18 or older"));
     await userEvent.click(screen.getByRole("button", { name: "Save" }));
     await screen.findByLabelText("Describe what to build or change");
     expect(account.saveAiKey).toHaveBeenCalledWith("anthropic", "sk-ant-test");
   });
 
-  it("doesn't send the key anywhere when the tick is off", async () => {
+  it("doesn't send the key anywhere when you untick it", async () => {
     const account = withAccount();
     await waitFor(() => expect(account.aiKeys).toHaveBeenCalled());
     await userEvent.type(screen.getByLabelText("Key"), "sk-ant-test");
+    await userEvent.click(screen.getByLabelText(/Save it to my kevsrobots account/));
     await userEvent.click(screen.getByLabelText("I'm 18 or older"));
     await userEvent.click(screen.getByRole("button", { name: "Save" }));
     await screen.findByLabelText("Describe what to build or change");
