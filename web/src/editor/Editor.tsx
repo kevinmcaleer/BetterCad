@@ -2301,9 +2301,11 @@ export function Editor({ active = true, model, share: shareToken, sample, frame 
   // Ask AI opened from the top bar or Ctrl+I puts the welcome card away, as picking anything on it does.
   const closeWelcome = welcome.close;
   const welcomeOpen = welcome.open;
+  // A put-away card (its conversation kept) doesn't count, or Help → Welcome could never open again.
+  const aiOnScreen = !!ai && aiShown;
   useEffect(() => {
-    if (ai && welcomeOpen) closeWelcome();
-  }, [ai, welcomeOpen, closeWelcome]);
+    if (aiOnScreen && welcomeOpen) closeWelcome();
+  }, [aiOnScreen, welcomeOpen, closeWelcome]);
   const showWelcome = welcome.show;
   // Tips wait for the tour, the What's new card and the welcome card.
   const tips = useTips(active && !share && tour.card === null && !whatsNew.card && !welcome.open && !eview);
