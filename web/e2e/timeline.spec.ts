@@ -80,7 +80,7 @@ test("deleting a sketch that an extrude uses asks first, and suppress names what
 
   // Delete it: a dialog lists the extrude, and Delete all takes both.
   await timeline.getByRole("button", { name: /^Sketch 1/ }).click({ button: "right" });
-  await page.getByRole("menuitem", { name: "Delete" }).click();
+  await page.getByRole("menuitem", { name: "Delete", exact: true }).click();
   const dialog = page.getByRole("dialog", { name: "Delete Sketch 1" });
   await expect(dialog.getByText("Sketch 1 is used by Extrude 1.")).toBeVisible();
   await page.keyboard.press("Escape");
@@ -88,7 +88,7 @@ test("deleting a sketch that an extrude uses asks first, and suppress names what
   await expect(timeline.getByRole("button", { name: /^Sketch 1/ })).toBeVisible();
 
   await timeline.getByRole("button", { name: /^Sketch 1/ }).click({ button: "right" });
-  await page.getByRole("menuitem", { name: "Delete" }).click();
+  await page.getByRole("menuitem", { name: "Delete", exact: true }).click();
   await page.getByRole("button", { name: "Delete all 2" }).click();
   await expect(timeline.getByRole("button", { name: /^Sketch 1/ })).toHaveCount(0);
   await expect(timeline.getByRole("button", { name: /^Extrude 1/ })).toHaveCount(0);

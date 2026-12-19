@@ -95,4 +95,12 @@ describe("Ask AI tools", () => {
     expect(text).toMatch(/wall = 2 \(2\) mm/);
     expect(text).toMatch(/Timeline \(1 step\): Case/);
   });
+  it("shares a plan without changing the model", () => {
+    const doc = newDoc();
+    const shown = runTool(doc, "plan", { steps: ["Base", " ", "Lid"] });
+    expect(shown.doc).toBe(doc);
+    expect(shown.plan).toEqual({ steps: ["Base", "Lid"], done: undefined });
+    expect(runTool(doc, "plan", { done: [1] }).plan).toEqual({ steps: undefined, done: [1] });
+    expect(runTool(doc, "plan", {}).error).toBe(true);
+  });
 });

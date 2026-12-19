@@ -142,6 +142,53 @@ describe("Ask AI", () => {
     expect(screen.queryByRole("status", { name: "Ask AI is building" })).toBeNull();
   });
 
+  it("shows the AI's plan and ticks it off as it builds", async () => {
+    localStorage.setItem("bettercad.ai.adult", "1");
+    sessionStorage.setItem("bettercad.ai.key.anthropic", "sk-ant-test");
+    let release: () => void = () => {};
+    ask.mockImplementation(async (_p, a) => {
+      a.onRound?.(0);
+      a.onTool("plan", { steps: ["Add the base", "Add the lid"] });
+      a.onTool("add_shape", { shape: "box", name: "Base" });
+      a.onTool("plan", { done: [1] });
+      a.onRound?.(1);
+      await new Promise<void>((ok) => (release = ok));
+      a.onTool("add_shape", { shape: "box", name: "Lid", position: { x: 0, y: 0, z: 20 } });
+      a.onTool("plan", { done: [2] });
+      a.onText("Made a base and a lid.");
+    });
+    setup();
+    await userEvent.type(screen.getByLabelText("Describe what to build or change"), "a box with a lid{Enter}");
+    const plan = await screen.findByRole("list", { name: "Plan" });
+    expect(
+      within(plan)
+        .getAllByRole("listitem")
+        .map((li) => li.textContent),
+    ).toEqual(["Add the base", "Add the lid"]);
+    expect(within(plan).getByText("Add the lid").closest("li")).toHaveAttribute("aria-current", "step");
+    expect(screen.getByText(/Step 2 of 2: Add the lid\. Thinking… \d+ s/)).toBeInTheDocument();
+    expect(screen.getByText("Plan, 1 of 2 done")).toBeInTheDocument();
+    release();
+    expect(await screen.findByText("Made a base and a lid.")).toBeInTheDocument();
+    expect(screen.getByText("Plan, 2 of 2 done")).toBeInTheDocument();
+    expect(screen.queryByText(/Thinking…/)).toBeNull();
+  });
+
+  it("starts a new conversation and keeps the model", async () => {
+    localStorage.setItem("bettercad.ai.adult", "1");
+    sessionStorage.setItem("bettercad.ai.key.anthropic", "sk-ant-test");
+    ask.mockImplementation(async (_p, a) => {
+      a.onTool("add_shape", { shape: "box", name: "Base" });
+      a.onText("Made a base.");
+    });
+    const { store } = setup();
+    await userEvent.type(screen.getByLabelText("Describe what to build or change"), "a base{Enter}");
+    await screen.findByText("Made a base.");
+    await userEvent.click(screen.getByRole("button", { name: /New conversation/ }));
+    expect(screen.queryByText("Made a base.")).toBeNull();
+    expect(build(store.get()).parts).toHaveLength(1);
+  });
+
   it("labels an answer by its question", () => {
     expect(answerLabel("  a plate   with holes ")).toBe("Ask AI: a plate with holes");
     expect(answerLabel("x".repeat(60))).toBe(`Ask AI: ${"x".repeat(40)}…`);

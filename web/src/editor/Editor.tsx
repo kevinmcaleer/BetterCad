@@ -200,6 +200,7 @@ const PatternBar = lazy(() => import("../pattern/PatternBar").then((m) => ({ def
 // The armed tool's options strip: only Section, Move and Turn draw one, so it loads when first needed.
 const StageBars = lazy(() => import("./Stage").then((m) => ({ default: m.StageBars })));
 const DeleteStepDialog = lazy(() => import("./DeleteStep").then((m) => ({ default: m.DeleteStepDialog })));
+const DeleteStepsDialog = lazy(() => import("./DeleteStep").then((m) => ({ default: m.DeleteStepsDialog })));
 const EmptyState = lazy(() => import("./EmptyState").then((m) => ({ default: m.EmptyState })));
 const MountBar = lazy(() => import("../mount/MountBar").then((m) => ({ default: m.MountBar })));
 // The Extrude bar loads after first paint (the shell's budget), and is fetched as soon as the editor is up, so it is
@@ -455,16 +456,13 @@ export function Editor({ active = true, model, share: shareToken, sample, frame 
   const [ai, setAiState] = useState<null | { start?: string }>(null);
   // Ask AI keeps building when its card is put away (Kev, 2026-12-19): the card hides and a small one shows it's busy.
   const [aiShown, setAiShown] = useState(true);
-  const [aiBusy, setAiBusy] = useState(false);
-  const aiBusyRef = useRef(false);
-  aiBusyRef.current = aiBusy;
   const setAi = useCallback((next: null | { start?: string }) => {
+    // Closing only puts the card away, so the conversation and a build in progress are there when it opens again (Kev,
+    // 2026-12-19). A new start (Describe it with AI) goes in the box of the same conversation.
     if (next) {
       setAiShown(true);
-      // A building answer keeps its conversation: opening Ask AI shows it rather than starting again.
-      setAiState((had) => (had && aiBusyRef.current ? had : next));
-    } else if (aiBusyRef.current) setAiShown(false);
-    else setAiState(null);
+      setAiState((had) => (had && !next.start ? had : next));
+    } else setAiShown(false);
   }, []);
   const toggleAi = useCallback(() => setAi(aiRef.current && aiShownRef.current ? null : {}), [setAi]);
   const aiRef = useRef(ai);
@@ -2326,14 +2324,25 @@ export function Editor({ active = true, model, share: shareToken, sample, frame 
    * The step picked on the timeline, with the selection it made. It stays picked until anything else changes the
    * selection, so Delete then deletes the step itself instead of recording a new "delete" step for its parts.
    */
-  const [picked, setPicked] = useState<{ id: string; sel: string[] } | null>(null);
+  const [picked, setPicked] = useState<{ ids: string[]; sel: string[] } | null>(null);
   const pickStep = useCallback(
     (f: Feature) => {
-      setPicked({ id: f.id, sel: selectFeature(f) });
+      setPicked({ ids: [f.id], sel: selectFeature(f) });
     },
     [selectFeature],
   );
-  const pickedStep = picked && picked.sel === selection && doc.features.some((f) => f.id === picked.id) ? picked.id : null;
+  /** Several steps picked on the timeline (Ctrl/Cmd or Shift-click): their bodies are selected together. */
+  const pickSteps = useCallback((ids: string[], clicked: Feature) => {
+    const here = new Set(live.current.parts.map((p) => p.id));
+    const fs = store.get().features.filter((f) => ids.includes(f.id));
+    const sel = [...new Set(fs.flatMap((f) => featureParts(f).filter((id) => here.has(id))))];
+    setActiveFeature(clicked.id);
+    setSelection(sel);
+    setPicked(fs.length ? { ids: fs.map((f) => f.id), sel } : null);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- reads refs and setters only
+  }, []);
+  const pickedSteps = picked && picked.sel === selection ? picked.ids.filter((id) => doc.features.some((f) => f.id === id)) : [];
+  const pickedStep = pickedSteps.length === 1 ? pickedSteps[0]! : null;
   pickedStepRef.current = pickedStep;
   /** A step being changed: its tool is open for it. Sketches use sketch.editingId instead. */
   const [editingStep, setEditingStep] = useState<string | null>(null);
@@ -2402,6 +2411,30 @@ export function Editor({ active = true, model, share: shareToken, sample, frame 
     },
     [store, deleteNow],
   );
+  /** Several steps to delete at once, asked about first: those picked on the timeline, or everything after a step. */
+  const [pendingSteps, setPendingSteps] = useState<{ ids: string[]; after?: string } | null>(null);
+  const deleteSteps = useCallback(
+    (ids: string[], after?: string) => {
+      if (ids.length === 1 && !after) return deleteFeature(ids[0]!);
+      if (ids.length) setPendingSteps({ ids, after });
+    },
+    [deleteFeature],
+  );
+  const deleteStepsNow = (ids: string[], all: boolean) =>
+    void import("@bettercad/kernel/insert-model").then(({ removeSteps }) => {
+      setPendingSteps(null);
+      const d0 = store.get();
+      const d1 = removeSteps(d0, ids, all);
+      const left = new Set(d1.features.map((f) => f.id));
+      const gone = d0.features.filter((f) => !left.has(f.id)).length;
+      if (!gone) return;
+      const m = live.current.marker;
+      const before = m === null ? 0 : d0.features.slice(0, m).filter((f) => !left.has(f.id)).length;
+      store.edit(() => d1, `Delete ${gone} steps`);
+      if (m !== null && before) setMarker(m - before);
+      setPicked(null);
+      say(`Deleted ${gone} ${gone === 1 ? "step" : "steps"}. ${formatCombo("mod+z")} brings them back.`);
+    });
   /** After a reorder that may break later steps: what to say on the timeline, until the model changes again. */
   const [moveNote, setMoveNote] = useState<MoveNote | null>(null);
   const kernelReorder = kernel.call;
@@ -2511,7 +2544,9 @@ export function Editor({ active = true, model, share: shareToken, sample, frame 
     suppressActive: () => {},
     activeFeature: (): string | null => null,
     pickedStep: (): string | null => null,
+    pickedSteps: (): string[] => [],
     deleteStep: (_id: string) => {},
+    deleteSteps: (_ids: string[]) => {},
   });
   handlers.current = {
     homeJoints,
@@ -2674,7 +2709,9 @@ export function Editor({ active = true, model, share: shareToken, sample, frame 
     },
     activeFeature: () => activeFeatureId,
     pickedStep: () => pickedStep,
+    pickedSteps: () => pickedSteps,
     deleteStep: deleteFeature,
+    deleteSteps,
   };
 
   useEffect(() => {
@@ -2807,11 +2844,12 @@ export function Editor({ active = true, model, share: shareToken, sample, frame 
         keys: ["delete", "backspace"],
         // A step picked on the timeline is deleted from it; parts picked anywhere else get a delete step.
         run: () => {
-          const step = h().pickedStep();
-          if (step) h().deleteStep(step);
+          const steps = h().pickedSteps();
+          if (steps.length > 1) h().deleteSteps(steps);
+          else if (steps.length) h().deleteStep(steps[0]!);
           else h().remove(sel());
         },
-        when: (c) => c.hasSelection || !!h().pickedStep(),
+        when: (c) => c.hasSelection || h().pickedSteps().length > 0,
       },
       ...TOOLS.map<Command>((t) => ({
         id: `tool.${t.id}`,
@@ -4273,7 +4311,30 @@ export function Editor({ active = true, model, share: shareToken, sample, frame 
       },
       { id: "suppress", label: f.suppressed ? "Unsuppress" : "Suppress", icon: f.suppressed ? "eye" : "eyeOff", onSelect: () => suppressFeature(id) },
       { kind: "separator", id: "s1" },
-      { id: "delete", label: "Delete", icon: "trash", danger: true, onSelect: () => deleteFeature(id) },
+      ...(pickedSteps.length > 1 && pickedSteps.includes(id)
+        ? [
+            {
+              id: "delete-picked",
+              label: `Delete ${pickedSteps.length} steps`,
+              icon: "trash" as const,
+              keys: "Del",
+              danger: true,
+              onSelect: () => deleteSteps(pickedSteps),
+            },
+          ]
+        : [{ id: "delete", label: "Delete", icon: "trash" as const, danger: true, onSelect: () => deleteFeature(id) }]),
+      {
+        id: "delete-after",
+        label: "Delete everything after this",
+        icon: "trash",
+        danger: true,
+        disabled: i === doc.features.length - 1,
+        onSelect: () =>
+          deleteSteps(
+            doc.features.slice(i + 1).map((x) => x.id),
+            id,
+          ),
+      },
     ];
   };
 
@@ -4926,7 +4987,6 @@ export function Editor({ active = true, model, share: shareToken, sample, frame 
                   onClose={() => setAi(null)}
                   hidden={!aiShown}
                   onShow={() => setAiShown(true)}
-                  onBusy={setAiBusy}
                   say={say}
                 />
               </Suspense>
@@ -5545,6 +5605,8 @@ export function Editor({ active = true, model, share: shareToken, sample, frame 
                   activeId={pickedStep ?? activeFeatureId}
                   summary={summary}
                   onSelect={pickStep}
+                  onPickMany={pickSteps}
+                  pickedIds={pickedSteps}
                   warning={timelineWarning}
                   onReorder={moveFeature}
                   moveProblem={(id, beforeId) => moveProblem(doc, id, beforeId)}
@@ -5746,6 +5808,17 @@ export function Editor({ active = true, model, share: shareToken, sample, frame 
             lead={driveDialog.lead}
             onDone={saveDrive}
             onCancel={() => setDriveDialog(null)}
+          />
+        </Suspense>
+      )}
+      {pendingSteps && (
+        <Suspense fallback={null}>
+          <DeleteStepsDialog
+            doc={doc}
+            ids={pendingSteps.ids}
+            after={pendingSteps.after}
+            onCancel={() => setPendingSteps(null)}
+            onDelete={(all) => deleteStepsNow(pendingSteps.ids, all)}
           />
         </Suspense>
       )}

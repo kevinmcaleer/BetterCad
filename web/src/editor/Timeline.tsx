@@ -69,6 +69,13 @@ export interface TimelineProps {
   summary: (f: Feature) => string;
   onSelect: (f: Feature) => void;
   onMenu: (f: Feature, at: ContextMenuState) => void;
+  /**
+   * Several steps picked at once: Ctrl or Cmd-click adds or takes out a step, Shift-click picks every step shown from
+   * the active one to it. Gets the steps now picked, in timeline order, and the one clicked.
+   */
+  onPickMany?: (ids: string[], clicked: Feature) => void;
+  /** The steps picked together, lit like the active one. */
+  pickedIds?: readonly string[];
   /** Opens a step to change it: a double-click or double-tap on its tile. */
   onEdit?: (f: Feature) => void;
   /** The same steps as a list, in the left panel. */
@@ -116,6 +123,8 @@ export function Timeline({
   summary,
   onSelect,
   onMenu,
+  onPickMany,
+  pickedIds,
   onEdit,
   onHistory,
   historyOpen,
@@ -237,6 +246,23 @@ export function Timeline({
     stopMoving();
   };
 
+  /** Ctrl or Cmd-click toggles a step among those picked; Shift-click picks the run of shown steps from the active one. */
+  const pickMany = (f: Feature, range: boolean) => {
+    const now = new Set(pickedIds?.length ? pickedIds : activeId ? [activeId] : []);
+    if (range) {
+      const ids = shownAt.map((i) => features[i]!.id);
+      const from = activeId ? ids.indexOf(activeId) : -1;
+      const to = ids.indexOf(f.id);
+      const [lo, hi] = from < 0 ? [to, to] : [Math.min(from, to), Math.max(from, to)];
+      for (const id of ids.slice(lo, hi + 1)) now.add(id);
+    } else if (now.has(f.id)) now.delete(f.id);
+    else now.add(f.id);
+    onPickMany!(
+      features.filter((x) => now.has(x.id)).map((x) => x.id),
+      f,
+    );
+  };
+
   /** A click on a tile selects it; a second click or tap on the same tile soon after opens it to edit. */
   const tileClick = (f: Feature, e: MouseEvent) => {
     if (swallowClick.current) {
@@ -246,6 +272,10 @@ export function Timeline({
     if (picking) {
       if (picking.can(f.id)) picking.onPick(f);
       return;
+    }
+    if (onPickMany && (e.ctrlKey || e.metaKey || e.shiftKey)) {
+      lastTap.current = null;
+      return pickMany(f, e.shiftKey);
     }
     onSelect(f);
     if (!onEdit) return;
@@ -261,8 +291,11 @@ export function Timeline({
     lastTap.current = { id: f.id, t: now };
   };
 
+  const pickedSet = new Set(pickedIds ?? []);
   /** ". Double-click to edit, drag to reorder", for each that applies. */
-  const how = [onEdit && "double-click to edit", onReorder && "drag to reorder"].filter(Boolean).join(", ");
+  const how = [onEdit && "double-click to edit", onReorder && "drag to reorder", onPickMany && `${formatCombo("mod+click")} to pick several`]
+    .filter(Boolean)
+    .join(", ");
   const tipHow = how ? `. ${how[0]!.toUpperCase()}${how.slice(1)}` : "";
   const after = (i: number) => (i === 0 ? "the start" : features[i - 1]!.name);
   const markerEl = (
@@ -332,7 +365,7 @@ export function Timeline({
               type="button"
               className={cx(
                 "bc-tl-tile",
-                f.id === activeId && "bc-on",
+                (f.id === activeId || pickedSet.has(f.id)) && "bc-on",
                 mark && "bc-marked",
                 i >= at && "bc-after",
                 f.suppressed && "bc-suppressed",
@@ -340,7 +373,7 @@ export function Timeline({
                 moving?.id === f.id && "bc-moving",
                 picking && (picked ? "bc-picked" : pickable ? "bc-pickable" : "bc-unpickable"),
               )}
-              aria-pressed={picking ? picked : f.id === activeId}
+              aria-pressed={picking ? picked : f.id === activeId || pickedSet.has(f.id)}
               aria-label={`${f.name}, ${summary(f)}${state ? `, ${state}` : ""}${about ? `, ${about}` : ""}`}
               data-tip={
                 picking
@@ -353,7 +386,8 @@ export function Timeline({
               onClick={(e) => tileClick(f, e)}
               onContextMenu={(e) => {
                 e.preventDefault();
-                onSelect(f);
+                // Right-clicking one of several picked steps keeps them all picked, for Delete steps.
+                if (!(pickedSet.size > 1 && pickedSet.has(f.id))) onSelect(f);
                 onMenu(f, { x: e.clientX, y: e.clientY });
               }}
               onKeyDown={(e) => {
