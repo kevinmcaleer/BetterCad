@@ -30,7 +30,16 @@ export interface AskAiProps {
   undo: () => void;
   /** Picks the bodies an answer made, and fits them in the view. */
   show: (ids: string[]) => void;
+  /** Closes the card. While it's building, Editor hides it instead, so the build carries on. */
   onClose: () => void;
+  /** The card is put away while it builds: a small "building" card with Show and Stop takes its place. */
+  hidden?: boolean;
+  /** Brings the card back. */
+  onShow?: () => void;
+  /** Building started or stopped. */
+  onBusy?: (busy: boolean) => void;
+  /** Says something in the status line (the build finished while the card was away). */
+  say?: (text: string) => void;
   /** A description to start with (Describe with AI on the new model screen). */
   start?: string;
   /** The model can't be changed (an old version, someone else's model). */
@@ -107,7 +116,12 @@ export function AskAi(p: AskAiProps) {
     if (s.key && s.adult) setSetup(false);
   });
 
-  useEscape(true, () => (busy ? stop.current?.abort() : p.onClose()), ESC.panel);
+  useEscape(!p.hidden, () => (busy ? stop.current?.abort() : p.onClose()), ESC.panel);
+  const { onBusy } = p;
+  useEffect(() => onBusy?.(busy), [busy, onBusy]);
+  // Finished while put away: say so, since nothing on screen shows it.
+  const hiddenRef = useRef(p.hidden);
+  hiddenRef.current = p.hidden;
   useEffect(() => {
     const list = listRef.current;
     if (list) list.scrollTop = list.scrollHeight;
@@ -182,6 +196,7 @@ export function AskAi(p: AskAiProps) {
     } finally {
       p.seal();
       setBusy(false);
+      if (hiddenRef.current) p.say?.(controller.signal.aborted ? "Ask AI stopped." : "Ask AI finished. Press Ask AI to see what it did.");
       stop.current = null;
       if (changed) {
         add({ kind: "done", label, changed });
@@ -208,6 +223,24 @@ export function AskAi(p: AskAiProps) {
   const lastDone = [...entries].reverse().find((x) => x.kind === "done") as Extract<Entry, { kind: "done" }> | undefined;
   const canUndo = !!lastDone && !busy && p.undoLabel() === lastDone.label;
 
+  if (p.hidden) {
+    if (!busy) return null;
+    return (
+      <div className="bc-ai-working" role="status" aria-label="Ask AI is building">
+        <Icon name="sparkle" className="bc-ai-pulse" />
+        <span>Ask AI is building…</span>
+        <Button size="dense" label="Show" title="Show Ask AI" onClick={p.onShow} />
+        <Button
+          size="dense"
+          icon="stop"
+          label="Stop"
+          title="Stop building. Steps already made stay, and Undo takes them back"
+          onClick={() => stop.current?.abort()}
+        />
+      </div>
+    );
+  }
+
   return (
     <aside className="bc-ai" aria-label="Ask AI">
       <div className="bc-ai-head">
@@ -215,7 +248,7 @@ export function AskAi(p: AskAiProps) {
         <strong className="bc-grow">Ask AI</strong>
         {!setup && <span className="bc-ai-who">{info.models.find((m) => m.id === settings.model)?.label ?? settings.model}</span>}
         {!setup && <IconButton icon="settings" title="Ask AI settings" onClick={() => setSetup(true)} />}
-        <IconButton icon="close" title="Close Ask AI (Esc)" onClick={p.onClose} />
+        <IconButton icon="close" title={busy ? "Put Ask AI away: it keeps building" : "Close Ask AI (Esc)"} onClick={p.onClose} />
       </div>
       {setup ? (
         <AiSetup

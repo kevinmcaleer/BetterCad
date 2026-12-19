@@ -1,4 +1,4 @@
-import { render, screen, waitFor } from "@testing-library/react";
+import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { build, newDoc, type ModelDoc } from "@bettercad/kernel/document";
@@ -79,6 +79,45 @@ describe("Ask AI", () => {
     await userEvent.type(screen.getByLabelText("Describe what to build or change"), "a box");
     await userEvent.click(screen.getByRole("button", { name: "Build" }));
     await waitFor(() => expect(screen.getByRole("alert")).toHaveTextContent("didn't accept the key"));
+  });
+
+  it("keeps building when put away, with a small card to show or stop it", async () => {
+    localStorage.setItem("bettercad.ai.adult", "1");
+    sessionStorage.setItem("bettercad.ai.key.anthropic", "sk-ant-test");
+    let signal: AbortSignal | undefined;
+    ask.mockImplementation((_p, a) => {
+      signal = a.signal;
+      return new Promise((_ok, fail) => a.signal?.addEventListener("abort", () => fail(new DOMException("Stopped", "AbortError"))));
+    });
+    const store = createStore<ModelDoc>(newDoc());
+    const onBusy = vi.fn();
+    const onShow = vi.fn();
+    const say = vi.fn();
+    const props = {
+      getDoc: store.get,
+      apply: (fn: (d: ModelDoc) => ModelDoc, label: string, key: string) => store.edit(fn, label, key),
+      seal: store.seal,
+      undoLabel: store.undoLabel,
+      undo: store.undo,
+      show: vi.fn(),
+      onClose: vi.fn(),
+      onBusy,
+      onShow,
+      say,
+    };
+    const { rerender } = render(<AskAi {...props} />);
+    await userEvent.type(screen.getByLabelText("Describe what to build or change"), "a box{Enter}");
+    await waitFor(() => expect(onBusy).toHaveBeenLastCalledWith(true));
+    rerender(<AskAi {...props} hidden />);
+    expect(screen.queryByRole("complementary", { name: "Ask AI" })).toBeNull();
+    const working = screen.getByRole("status", { name: "Ask AI is building" });
+    await userEvent.click(within(working).getByRole("button", { name: "Show" }));
+    expect(onShow).toHaveBeenCalled();
+    await userEvent.click(within(working).getByRole("button", { name: "Stop" }));
+    expect(signal?.aborted).toBe(true);
+    await waitFor(() => expect(onBusy).toHaveBeenLastCalledWith(false));
+    expect(say).toHaveBeenCalledWith("Ask AI stopped.");
+    expect(screen.queryByRole("status", { name: "Ask AI is building" })).toBeNull();
   });
 
   it("labels an answer by its question", () => {
