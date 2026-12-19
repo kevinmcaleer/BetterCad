@@ -36,6 +36,12 @@ test("the second visit comes from the cache, and the editor and kernel work offl
   await expect.poll(() => kernelSolids(page), { timeout: 60_000 }).toBe(1);
   expect(network.filter((p) => p === "/" || p.endsWith(".js") || p.endsWith(".css") || p.endsWith(".wasm"))).toEqual([]);
 
+  // Settings is a dialog loaded on first use. Under Playwright's emulated offline, Chromium sends dynamic imports
+  // past the service worker (a fetch() of the same cached file still works), so load it while online.
+  const editor = new Editor(page);
+  await editor.panel("Settings");
+  await page.getByRole("dialog", { name: "Settings" }).getByRole("button", { name: "Done" }).click();
+
   // Offline: the app opens, models build, and the cached app is listed in Settings.
   await context.setOffline(true);
   await page.reload();
@@ -43,7 +49,7 @@ test("the second visit comes from the cache, and the editor and kernel work offl
   await page.getByRole("button", { name: "Box", exact: true }).click();
   await expect(page.getByRole("treeitem", { name: /Box 1/ })).toBeVisible();
   await expect.poll(() => kernelSolids(page), { timeout: 60_000 }).toBe(1);
-  await new Editor(page).panel("Settings");
+  await editor.panel("Settings");
   await expect(page.getByRole("button", { name: "Clear cached app" })).toBeVisible();
   await expect(page.getByText(/opens offline, using \d+ MB/)).toBeVisible();
   await context.setOffline(false);

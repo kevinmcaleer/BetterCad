@@ -7,6 +7,7 @@ function setup(over: Partial<TopBarProps> = {}) {
     onArmTool: vi.fn(),
     panel: "parts",
     onPanel: vi.fn(),
+    onSettings: vi.fn(),
     canUndo: false,
     canRedo: false,
     undoLabel: "",

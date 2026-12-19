@@ -1,31 +1,6 @@
-import { useEffect, useState, type ReactNode } from "react";
-import {
-  Banner,
-  Button,
-  ContextMenu,
-  Fields,
-  NumberField,
-  Icon,
-  PartsTree,
-  type ContextMenuState,
-  type MenuEntry,
-  type RowToggle,
-  type TreeItem,
-} from "@bettercad/ui";
-import {
-  KIND_LABEL,
-  ORIENT_WEIGHTS,
-  PRIMITIVES,
-  type OrientWeights,
-  type BuiltLink,
-  type Feature,
-  type ModelDoc,
-  type Part,
-  type PartKind,
-} from "../state/document";
-import type { ThemeSetting } from "../state/theme";
-import { formatCombo } from "../state/commands";
-import { ThemePicker } from "./ThemePicker";
+import { useState, type ReactNode } from "react";
+import { Banner, Button, ContextMenu, Icon, PartsTree, type ContextMenuState, type MenuEntry, type RowToggle, type TreeItem } from "@bettercad/ui";
+import { KIND_LABEL, PRIMITIVES, type BuiltLink, type Feature, type ModelDoc, type Part, type PartKind } from "../state/document";
 import { featureIcon, partIcon } from "./Timeline";
 import {
   BrowserPanel,
@@ -37,11 +12,8 @@ import {
   type OriginItem,
 } from "./Browser";
 import type { WorldPlaneName } from "../viewport/engine";
-import { cachedBytes, clearCachedApp } from "../pwa/register";
-import { loupeAuto, setLoupeAuto } from "../state/loupePref";
-import { setToolbarMode, toolbarMode, type ToolbarMode } from "./ribbonPrefs";
 
-export type PanelId = "parts" | "library" | "robot" | "history" | "print" | "settings";
+export type PanelId = "parts" | "library" | "robot" | "history" | "print";
 
 export const PANEL_TITLES: Record<PanelId, string> = {
   parts: "Browser",
@@ -49,7 +21,6 @@ export const PANEL_TITLES: Record<PanelId, string> = {
   robot: "Catalogue",
   history: "History",
   print: "Print",
-  settings: "Settings",
 };
 
 export interface LeftPanelProps {
@@ -120,27 +91,17 @@ export interface LeftPanelProps {
   featureMenu: (id: string) => MenuEntry[];
   featureRenameId: string | null;
   onFeatureRenameIdChange: (id: string | null) => void;
-  timelineShown: boolean;
-  onTimelineShown: (on: boolean) => void;
-  /** The printer's build volume in the view (#100), shared with the Print panel. */
-  bedShown: boolean;
-  onBedShown: (on: boolean) => void;
-  theme: ThemeSetting;
-  onTheme: (t: ThemeSetting) => void;
   /** Back to the browser, from any other panel. */
   onBack: () => void;
   /** The Print panel (#100), made by the editor. */
   printPanel: ReactNode;
   /** Robot parts (#187), made by the editor. */
   robotPanel: ReactNode;
-  /** How orientation suggestions are scored (#103). */
-  orientWeights: OrientWeights;
-  onOrientWeights: (w: OrientWeights) => void;
 }
 
 /**
- * The panel floating on the left. The browser is the home panel; the Library, Print, History and Settings
- * open in its place, from the top bar and the account menu, with a way back.
+ * The panel floating on the left. The browser is the home panel; the Library, Print and History
+ * open in its place, from the top bar and the account menu, with a way back. Settings is a dialog (SettingsDialog).
  */
 export function LeftPanel(p: LeftPanelProps) {
   if (p.panel === "parts") return <PartsPanel {...p} />;
@@ -167,8 +128,6 @@ function PanelBody(p: LeftPanelProps) {
       return <>{p.printPanel}</>;
     case "robot":
       return <>{p.robotPanel}</>;
-    case "settings":
-      return <SettingsPanel {...p} />;
   }
 }
 
@@ -305,165 +264,6 @@ function HistoryPanel(p: LeftPanelProps) {
         label="Step actions"
         title={p.features.find((f) => f.id === menu?.id)?.name}
         entries={menu ? p.featureMenu(menu.id) : []}
-      />
-    </>
-  );
-}
-
-function SettingsPanel(p: LeftPanelProps) {
-  return (
-    <>
-      <h2 className="bc-panel-title">Theme</h2>
-      <ThemePicker value={p.theme} onChange={p.onTheme} />
-      <p className="bc-note">System follows your device, light or dark. Holoroom is a black drawing room with a yellow grid.</p>
-      <ToolbarSetting />
-      <h2 className="bc-panel-title">Timeline</h2>
-      <label className="bc-check">
-        <input type="checkbox" checked={p.timelineShown} onChange={(e) => p.onTimelineShown(e.target.checked)} />
-        <span>Show the timeline under the view</span>
-      </label>
-      <h2 className="bc-panel-title">Build volume</h2>
-      <label className="bc-check">
-        <input type="checkbox" checked={p.bedShown} onChange={(e) => p.onBedShown(e.target.checked)} />
-        <span>Show the build volume</span>
-      </label>
-      <p className="bc-note">The space your printer can print in. Choose your printer in Print.</p>
-      <LoupeSetting />
-      <OfflineSettings />
-      <h2 className="bc-panel-title">Units</h2>
-      <p className="bc-note">Millimetres. Z points up.</p>
-      <h2 className="bc-panel-title">Keyboard shortcuts</h2>
-      <p className="bc-note">Press ? or open Help to see them, or {formatCombo("mod+k")} to find any command.</p>
-      <h2 className="bc-panel-title">Advanced</h2>
-      <h3 className="bc-sub" id="bc-orient-weights">
-        Orientation suggestions
-      </h3>
-      <div role="group" aria-labelledby="bc-orient-weights">
-        <Fields>
-          {(
-            [
-              ["contact", "Contact"],
-              ["overhang", "Overhang"],
-              ["height", "Height"],
-            ] as const
-          ).map(([k, label]) => (
-            <NumberField
-              key={k}
-              label={label}
-              value={p.orientWeights[k]}
-              min={0}
-              max={1}
-              step={0.1}
-              precision={2}
-              unit="none"
-              onCommit={(v) => p.onOrientWeights({ ...p.orientWeights, [k]: Math.max(0, Math.min(1, v)) })}
-            />
-          ))}
-        </Fields>
-      </div>
-      <p className="bc-note">How much each counts when the Print panel suggests a way to lay the model: more on the bed, less overhang, less height.</p>
-      <Button size="dense" label="Reset" title="Back to 0.4, 0.4 and 0.2" onClick={() => p.onOrientWeights(ORIENT_WEIGHTS)} />
-      {import.meta.env.DEV || import.meta.env.VITE_GALLERY ? (
-        <>
-          <h2 className="bc-panel-title">Components</h2>
-          <a className="bc-wide-btn bc-outline bc-link-btn" href="#/gallery">
-            <Icon name="template" />
-            <span>Open the component gallery</span>
-          </a>
-        </>
-      ) : null}
-    </>
-  );
-}
-
-/** The tool bar: the desktop ribbon, the compact bar, or whichever suits the window. */
-function ToolbarSetting() {
-  const [mode, setMode] = useState(toolbarMode);
-  const choices: [ToolbarMode, string][] = [
-    ["auto", "Automatic"],
-    ["ribbon", "Ribbon"],
-    ["compact", "Compact"],
-  ];
-  return (
-    <>
-      <h2 className="bc-panel-title" id="bc-toolbar-mode">
-        Tool bar
-      </h2>
-      <div role="radiogroup" aria-labelledby="bc-toolbar-mode">
-        {choices.map(([m, label]) => (
-          <label key={m} className="bc-check">
-            <input
-              type="radio"
-              name="bc-toolbar-mode"
-              checked={mode === m}
-              onChange={() => {
-                setToolbarMode(m);
-                setMode(m);
-              }}
-            />
-            <span>{label}</span>
-          </label>
-        ))}
-      </div>
-      <p className="bc-note">
-        Automatic shows the ribbon, with big tools and a list under each group, on wide screens with a mouse, and the compact bar on tablets and phones.
-      </p>
-    </>
-  );
-}
-
-/** The magnifier loupe (#387): some people would rather it never opened by itself. */
-function LoupeSetting() {
-  const [on, setOn] = useState(loupeAuto);
-  return (
-    <>
-      <h2 className="bc-panel-title">Loupe</h2>
-      <label className="bc-check">
-        <input
-          type="checkbox"
-          checked={on}
-          onChange={(e) => {
-            setLoupeAuto(e.target.checked);
-            setOn(e.target.checked);
-          }}
-        />
-        <span>Open the loupe where points crowd</span>
-      </label>
-      <p className="bc-note">It magnifies points that sit close together in sketches and joints. Hold Alt to open it any time.</p>
-    </>
-  );
-}
-
-/** The cached app (#94): how much it takes, and a way to clear it. */
-function OfflineSettings() {
-  const [bytes, setBytes] = useState<number | null>(null);
-  const [cleared, setCleared] = useState(false);
-  useEffect(() => {
-    let gone = false;
-    void cachedBytes().then((b) => !gone && setBytes(b));
-    return () => {
-      gone = true;
-    };
-  }, []);
-  if (typeof caches === "undefined") return null;
-  return (
-    <>
-      <h2 className="bc-panel-title">Offline</h2>
-      <p className="bc-note">
-        BetterCad keeps itself in this browser so it opens offline
-        {bytes !== null ? `, using ${bytes >= 1024 * 1024 ? `${Math.round(bytes / (1024 * 1024))} MB` : `${Math.max(1, Math.round(bytes / 1024))} KB`}` : ""}.
-        {cleared ? " Cleared: the next load fetches it again." : ""}
-      </p>
-      <Button
-        label="Clear cached app"
-        title="Remove the cached app; your autosaves stay"
-        disabled={cleared}
-        onClick={() =>
-          void clearCachedApp().then(() => {
-            setCleared(true);
-            setBytes(null);
-          })
-        }
       />
     </>
   );

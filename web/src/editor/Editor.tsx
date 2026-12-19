@@ -248,6 +248,7 @@ const WelcomeHost = lazy(() => import("../welcome/WelcomeHost").then((m) => ({ d
 const StageNotice = lazy(() => import("../stage/StageNotice").then((m) => ({ default: m.StageNotice })));
 const ReportDialog = lazy(() => import("../report/ReportDialog").then((m) => ({ default: m.ReportDialog })));
 const AskAi = lazy(() => import("../ai/AskAi"));
+const SettingsDialog = lazy(() => import("./SettingsDialog").then((m) => ({ default: m.SettingsDialog })));
 const ParamsDialog = lazy(() => import("./ParamsPanel").then((m) => ({ default: m.ParamsDialog })));
 const CataloguePanel = lazy(() => import("../catalogue/CataloguePanel").then((m) => ({ default: m.CataloguePanel })));
 const ConstructBar = lazy(() => import("../construct/ConstructBar").then((m) => ({ default: m.ConstructBar })));
@@ -276,7 +277,6 @@ const PANELS: RailItem<PanelId>[] = [
   { id: "robot", icon: "screw", label: "Catalogue" },
   { id: "history", icon: "history", label: "History" },
   { id: "print", icon: "printer", label: "Print" },
-  { id: "settings", icon: "settings", label: "Settings" },
 ];
 
 const THEME_LABEL: Record<ThemeSetting, string> = { system: "Match the system", light: "Light", dark: "Dark", holoroom: "Holoroom" };
@@ -450,6 +450,7 @@ export function Editor({ active = true, model, share: shareToken, sample, frame 
   const [panel, setPanel] = useState<PanelId | null>(() => (window.matchMedia?.(NARROW).matches ? null : "parts"));
   /** The Parameters dialog floats over the view, leaving the browser where it is. */
   const [paramsOpen, setParamsOpen] = useState(false);
+  const [settingsOpen, setSettingsOpen] = useState(false);
   // Ask AI (Kev, 2026-12-07): open, with a description to start from when there is one.
   const [ai, setAi] = useState<null | { start?: string }>(null);
   const [propsOpen, setPropsOpen] = useState(false);
@@ -2464,6 +2465,7 @@ export function Editor({ active = true, model, share: shareToken, sample, frame 
     add,
     showPanel,
     setParamsOpen,
+    setSettingsOpen,
     setTheme,
     say,
     moveMarker,
@@ -2587,6 +2589,7 @@ export function Editor({ active = true, model, share: shareToken, sample, frame 
     add,
     showPanel,
     setParamsOpen,
+    setSettingsOpen,
     setTheme,
     say,
     moveMarker,
@@ -3225,6 +3228,14 @@ export function Editor({ active = true, model, share: shareToken, sample, frame 
         icon: "sliders",
         run: () => h().setParamsOpen(true),
         keywords: "user model sizes expressions",
+      },
+      {
+        id: "panel.settings",
+        label: "Show Settings",
+        group: "Panels",
+        icon: "settings",
+        run: () => h().setSettingsOpen(true),
+        keywords: "preferences theme ai key ask",
       },
       ...(Object.keys(THEME_LABEL) as ThemeSetting[]).map<Command>((t) => ({
         id: `theme.${t}`,
@@ -4809,6 +4820,7 @@ export function Editor({ active = true, model, share: shareToken, sample, frame 
             }
             panel={panel}
             onPanel={showPanel}
+            onSettings={() => setSettingsOpen(true)}
             canUndo={store.canUndo()}
             canRedo={store.canRedo()}
             undoLabel={store.undoLabel()}
@@ -4861,6 +4873,23 @@ export function Editor({ active = true, model, share: shareToken, sample, frame 
               )}
             </div>
             {paramsDialog}
+            {settingsOpen && (
+              <Suspense fallback={null}>
+                <SettingsDialog
+                  onClose={() => setSettingsOpen(false)}
+                  theme={theme}
+                  onTheme={setTheme}
+                  timelineShown={timelineShown}
+                  onTimelineShown={setTimelineShown}
+                  bedShown={showBed}
+                  onBedShown={setShowBed}
+                  orientWeights={orientWeights}
+                  onOrientWeights={setOrientWeights}
+                  account={accountsOn && account ? api : null}
+                  canSignIn={accountReady && accountsOn}
+                />
+              </Suspense>
+            )}
             {ai && !frame && (
               <Suspense fallback={null}>
                 <AskAi
@@ -4952,8 +4981,6 @@ export function Editor({ active = true, model, share: shareToken, sample, frame 
                   />
                 </Suspense>
               }
-              orientWeights={orientWeights}
-              onOrientWeights={setOrientWeights}
               panel={panel}
               doc={doc}
               parts={parts}
@@ -5061,12 +5088,6 @@ export function Editor({ active = true, model, share: shareToken, sample, frame 
               featureMenu={featureMenu}
               featureRenameId={featureRenameId}
               onFeatureRenameIdChange={setFeatureRenameId}
-              timelineShown={timelineShown}
-              onTimelineShown={setTimelineShown}
-              bedShown={showBed}
-              onBedShown={setShowBed}
-              theme={theme}
-              onTheme={setTheme}
             />
           )
         }
