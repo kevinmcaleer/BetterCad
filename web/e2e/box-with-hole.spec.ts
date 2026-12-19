@@ -45,12 +45,30 @@ test("draw a box with a hole, fillet it, export STL, and the volume is right", {
   // K, click the top, C, the centre, 8 Enter, then finish.
   await page.keyboard.press("k");
   await ed.view.clickUntil(5, 5, 10, ed.sketchTools);
+  await expect(ed.said(/^Sketching on a face/).first()).toBeVisible();
   await page.waitForTimeout(800);
-  await page.keyboard.press("c");
-  await ed.view.click(0, 0, 10);
-  await ed.view.hover(3, 0, 10);
-  await ed.field("Diameter").fill("8");
-  await page.keyboard.press("Enter");
+  // The 2026-12-14 WebKit nightly's cut "left nothing behind", as a circle bigger than the box would: the typed size
+  // hadn't reached it. Check the circle took the size, and if WebKit dropped a step, undo it and draw it again.
+  const circle = page.getByRole("button", { name: "⌀ 8 mm", exact: true });
+  for (let tries = 0; ; tries++) {
+    await page.keyboard.press("c");
+    await ed.view.click(0, 0, 10);
+    await ed.view.hover(3, 0, 10);
+    await ed.field("Diameter").fill("8");
+    await page.keyboard.press("Enter");
+    if (
+      await circle.waitFor({ timeout: 3000 }).then(
+        () => true,
+        () => false,
+      )
+    )
+      break;
+    const drawn = await page.getByRole("button", { name: /^⌀/ }).allTextContents();
+    expect(tries, `The circle came out ${drawn.join(", ") || "without a size"} rather than ⌀ 8 mm`).toBeLessThan(2);
+    await page.keyboard.press("Escape");
+    await page.keyboard.press("ControlOrMeta+z");
+    await page.waitForTimeout(800);
+  }
   await page.keyboard.press("Escape");
   await page.keyboard.press("Enter");
   await expect(ed.said("Finished Sketch 2")).toBeVisible();
@@ -61,6 +79,7 @@ test("draw a box with a hole, fillet it, export STL, and the volume is right", {
   await distance.fill("-10");
   await distance.press("Enter");
   await expect(ed.said("Cut one shape 10 mm deep")).toBeVisible();
+  await expect(page.getByRole("button", { name: /^Extrude 2, -10 mm, cut Body 1, makes/ })).toBeVisible();
   await ed.kernelReady();
   await page.waitForTimeout(800);
 

@@ -16,8 +16,9 @@ on:
         required: false
         default: ""
 
+# One run at a time per branch: a pull request's check of a fix doesn't hold up the scheduled run on main.
 concurrency:
-  group: nightly
+  group: nightly-${{ github.ref }}
   cancel-in-progress: false
 
 permissions:

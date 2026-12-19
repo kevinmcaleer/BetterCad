@@ -896,7 +896,8 @@ test.describe("on a wide screen", () => {
     const setup = page.getByRole("group", { name: "Board setup options" });
     await setup.getByLabel("Copper layers").selectOption("4 layers");
     const build = setup.getByRole("table", { name: "The build, top to bottom" });
-    await expect(build.getByRole("row")).toHaveCount(7);
+    // The new layers redraw the board first; on a busy runner that has taken more than the default 5 s.
+    await expect(build.getByRole("row")).toHaveCount(7, { timeout: 15_000 });
     await expect(build).toContainText("Inner 1 copper");
     await axe(page);
     await setup.getByRole("button", { name: "Close" }).click();
