@@ -5,6 +5,7 @@ import { beforeAll, describe, expect, it } from "vitest";
 import { loadOCCT, type OC } from "./occt/oc";
 import {
   boolean,
+  boundingBox,
   box,
   chamfer,
   cone,
@@ -36,7 +37,7 @@ import { bodyRef } from "./construct";
 import { triangles } from "./occt/export";
 import { meshSolid } from "./occt/imports";
 import { plug } from "./occt/plug";
-import { extend, openEdges, patch, sheetOf, stitch, thicken, trim, uncapped, withoutFaces } from "./occt/surfaces";
+import { extend, mergeFaces, openEdges, patch, sheetOf, stitch, thicken, trim, uncapped, untrim, withoutFaces } from "./occt/surfaces";
 import { recognise } from "./recognise";
 import { extent, pickProfiles, startDistance, upToDistance, splineSeg, type PrismSpec, type ProfileSeg } from "./extrude";
 import { createRequire } from "node:module";
@@ -589,6 +590,23 @@ const cases: Record<string, (oc: OC) => TopoDS_Shape> = {
         path: { frame: XY, segs: [{ kind: "line", a: [-20, 0], b: [20, 0] }] },
       }),
     ]),
+  // Sweep and Loft as surfaces (#870): the walls of a square swept round a ring, and the skin from a square up to a
+  // circle, each with no ends.
+  "sweep-surface-ring": (oc) =>
+    sweepOf(oc, {
+      frame: XZ,
+      profiles: [{ outer: rectAt(12, -3, 6, 6), holes: [], area: 36 }],
+      path: { frame: XY, segs: [{ kind: "circle", c: [0, 0], r: 15 }] },
+      surface: true,
+    }),
+  "loft-surface-square-to-circle": (oc) =>
+    loftOf(oc, {
+      surface: true,
+      sections: [
+        { frame: XY, profile: square(20) },
+        { frame: XYat(20), profile: { outer: [{ kind: "circle", c: [0, 0], r: 6 }], holes: [], area: 0 } },
+      ],
+    }),
   // Split body (#406): a 20 mm box split by a plane through the Y axis at 30° from upright; the front half and the back.
   "split-30-front": (oc) => {
     const b = box(oc, { x: 20, y: 20, z: 20 });
@@ -653,6 +671,20 @@ const cases: Record<string, (oc: OC) => TopoDS_Shape> = {
     const open = withoutFaces(oc, b, [faceToward(oc, b, [0, 0, 1])]);
     const tool = place(oc, cylinder(oc, { x: 10, y: 10, z: 20 }), { position: { x: 0, y: 0, z: -10 } });
     return trim(oc, open, tool, [[0, 0, 0]]);
+  },
+  // Untrim (#878) and Merge faces (#881): the same open box, its floor made whole again from one edge of the hole;
+  // and a box's top cut in three by a bar, merged back into one face.
+  "untrim-open-box": (oc) => {
+    const b = box(oc, { x: 30, y: 30, z: 10 });
+    const open = withoutFaces(oc, b, [faceToward(oc, b, [0, 0, 1])]);
+    const cut = trim(oc, open, place(oc, cylinder(oc, { x: 10, y: 10, z: 20 }), { position: { x: 0, y: 0, z: -10 } }), [[0, 0, 0]]);
+    const round = openEdges(oc, cut).find((e) => boundingBox(oc, e).max[2] < 1)!;
+    return untrim(oc, cut, [elements(oc, cut, "edge").findIndex((e) => e.IsSame(round))]);
+  },
+  "merge-faces-top": (oc) => {
+    const b = box(oc, { x: 40, y: 20, z: 20 });
+    const top = sheetOf(oc, b, [faceToward(oc, b, [0, 0, 1])], 0);
+    return mergeFaces(oc, trim(oc, top, place(oc, box(oc, { x: 10, y: 60, z: 60 }), { position: { x: 0, y: 0, z: -10 } })));
   },
   "extend-tube": (oc) => {
     const c = cylinder(oc, { x: 20, y: 20, z: 30 });

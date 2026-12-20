@@ -136,6 +136,8 @@ export interface LoftSpec {
   sections: LoftSection[];
   /** Flat sides straight from one shape to the next, rather than one smooth surface through them all. */
   ruled?: boolean;
+  /** Only the skin through the outlines, with no flat ends (#870): a surface. */
+  surface?: true;
 }
 
 export interface LoftSection {
@@ -151,6 +153,8 @@ export interface SweepSpec {
   frame: Frame;
   profiles: ProfileShape[];
   path: { frame: Frame; segs: ProfileSeg[] };
+  /** Only the walls the outlines sweep, with no flat ends (#870): a surface. */
+  surface?: true;
 }
 
 /** A revolve's axis in its sketch's coordinates: a line along the plane, `offset` mm off it along the normal. */

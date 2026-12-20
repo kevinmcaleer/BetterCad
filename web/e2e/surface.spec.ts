@@ -85,6 +85,7 @@ test("unstitch a box's top, patch the gap and stitch it solid", async ({ page })
 
 // Two surfaces off a box, each carried on past an edge until they cross, then one trimmed along the other (#877, #879).
 test("extend two surfaces until they cross, then trim one along the other", async ({ page }) => {
+  test.setTimeout(90_000);
   await page.setViewportSize({ width: 1400, height: 900 });
   await page.addInitScript(() => localStorage.removeItem("bettercad.toolbar"));
   await page.goto("/");
@@ -143,4 +144,15 @@ test("extend two surfaces until they cross, then trim one along the other", asyn
   await expect(page.getByRole("button", { name: /^Trim 1, Surface 1 along Surface 2, 1 piece removed/ })).toBeVisible();
   // The cutting surface is still there.
   await expect(page.getByRole("treeitem", { name: /Surface 2/ })).toBeVisible();
+
+  // What is left of Surface 1 is two faces on one plane: Merge faces makes them one (#881). A box has none to merge.
+  await page.getByRole("button", { name: "Merge faces", exact: true }).click();
+  await expect(page.getByText("Click the body whose faces to merge.").first()).toBeVisible({ timeout: 20_000 });
+  await click(page, 0, -10, 10);
+  await expect(page.getByText("No two faces of this body lie on the same surface, so there is nothing to merge.")).toBeVisible({ timeout: 20_000 });
+  await click(page, 0, 0, 23);
+  await expect(page.getByText(/Enter merges the faces of Surface 1/).first()).toBeVisible();
+  await page.keyboard.press("Enter");
+  await expect(page.getByText("Merged the faces of Surface 1 that lie on the same surface")).toBeVisible();
+  await expect(page.getByRole("button", { name: /^Merge faces 1, Faces of Surface 1 on the same surface/ })).toBeVisible();
 });

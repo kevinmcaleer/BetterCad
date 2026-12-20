@@ -423,6 +423,17 @@ export function revolveOf(oc: OC, spec: RevolveSpec, t?: Tracker): TopoDS_Shape 
   return bodies.length === 1 ? bodies[0]! : boolean(oc, "join", bodies[0]!, bodies.slice(1), t);
 }
 
+/** Several surfaces as one shape, each left as it is. */
+function together(oc: OC, shapes: TopoDS_Shape[]): TopoDS_Shape {
+  if (shapes.length === 1) return shapes[0]!;
+  const builder = new oc.TopoDS_Builder();
+  const out = new oc.TopoDS_Compound();
+  builder.MakeCompound(out);
+  for (const s of shapes) builder.Add(out, s);
+  builder.delete();
+  return out;
+}
+
 /**
  * Loft (#399): one solid through each section's outline in turn, smooth unless ruled. Holes are lofted the same way
  * and cut out, so every section needs as many holes as the first; they pair up in order.
@@ -436,7 +447,7 @@ export function loftOf(oc: OC, spec: LoftSpec, t?: Tracker): TopoDS_Shape {
   const through = (pick: (k: number) => ProfileSeg[], tag: string) =>
     guard(oc, "failed", "Those shapes could not be lofted. Check they don't cross each other, and try Straight sides.", () => {
       const named: [TopoDS_Shape, string][] | undefined = t ? [] : undefined;
-      const mk = new oc.BRepOffsetAPI_ThruSections(true, !!spec.ruled, 1e-6);
+      const mk = new oc.BRepOffsetAPI_ThruSections(!spec.surface, !!spec.ruled, 1e-6);
       // Lines and arcs, and shapes with different numbers of sides, are matched up and turned to line up.
       mk.CheckCompatibility(true);
       sections.forEach((sec, k) => mk.AddWire(oc.TopoDS.Wire(outlineWire(oc, sec, pick(k), 0, k === 0 ? named : undefined, tag))));
@@ -448,7 +459,8 @@ export function loftOf(oc: OC, spec: LoftSpec, t?: Tracker): TopoDS_Shape {
   const outer = through((k) => sections[k]!.profile.outer, "p0.");
   if (!holes) return outer;
   const cuts = Array.from({ length: holes }, (_, j) => through((k) => sections[k]!.profile.holes[j]!, `p0h${j}.`));
-  return boolean(oc, "cut", outer, cuts, t);
+  // As a surface the holes' skins stand inside the outer one, each on its own.
+  return spec.surface ? together(oc, [outer, ...cuts]) : boolean(oc, "cut", outer, cuts, t);
 }
 
 /**
@@ -465,11 +477,16 @@ export function sweepOf(oc: OC, spec: SweepSpec, t?: Tracker): TopoDS_Shape {
       mk.SetMode(true);
       mk.Add(outlineWire(oc, spec, segs, 0, named, tag), false, true);
       mk.Build();
-      if (!mk.IsDone() || !mk.MakeSolid()) throw new KernelError("failed", "That shape could not be swept along the path.");
+      if (!mk.IsDone() || (!spec.surface && !mk.MakeSolid())) throw new KernelError("failed", "That shape could not be swept along the path.");
       const out = mk.Shape();
       t?.sweep(mk, out, named!);
       return out;
     });
+  if (spec.surface) {
+    const walls = spec.profiles.flatMap((p, k) => [along(p.outer, `p${k}.`), ...p.holes.map((h, j) => along(h, `p${k}h${j}.`))]);
+    if (!walls.length) throw new KernelError("open-profile", "Pick at least one closed shape to sweep.");
+    return together(oc, walls);
+  }
   const bodies = spec.profiles.map((p, k) => {
     const outer = along(p.outer, `p${k}.`);
     return p.holes.length

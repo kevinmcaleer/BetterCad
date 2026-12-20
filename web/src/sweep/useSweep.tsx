@@ -59,6 +59,8 @@ export interface SweepDeps {
   parts: Part[];
   view: RefObject<View3DHandle>;
   onClose: () => void;
+  /** Started from the Surface tab (#870): a new step makes a surface body, and the panel offers the choice. */
+  surface?: boolean;
   say: (text: string, error?: boolean) => void;
   theme: string;
 }
@@ -220,7 +222,14 @@ export function useSweep(d: SweepDeps) {
         const id = newId("f");
         const L2 = deps.current;
         const target = L2.parts[L2.parts.length - 1]?.id;
-        const params: SweepParams = { sketch: h.sketch, seeds: [seed], split: true, operation: "new", ...(target ? { target } : {}) };
+        const params: SweepParams = {
+          sketch: h.sketch,
+          seeds: [seed],
+          split: true,
+          operation: "new",
+          ...(target ? { target } : {}),
+          ...(L2.surface ? { surface: true as const } : {}),
+        };
         L2.record((doc, i) => addSweep(doc, params, id, newId(), i), "Sweep", KEY(id));
         setSession({ id, isNew: true });
         return;
@@ -380,6 +389,8 @@ export function useSweep(d: SweepDeps) {
     setTargets,
     toggleTarget,
     setOperation: (operation: ExtrudeOperation) => change({ operation }),
+    surfaceMode: !!d.surface,
+    setSurface: (on: boolean) => change({ surface: on || undefined }),
     clearShapes: () => change({ seeds: [], texts: [] }),
     clearPath: () => change({ path: undefined }),
     done,

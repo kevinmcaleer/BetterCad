@@ -2,7 +2,7 @@ import type { TopoDS_Shape } from "replicad-opencascadejs";
 import { beforeAll, describe, expect, it } from "vitest";
 import { loadOCCT, type OC } from "./oc";
 import { boundingBox, box, count, cylinder, elements, measure, place } from "./shapes";
-import { extend, isSurface, openEdges, sheetOf, trim, withoutFaces } from "./surfaces";
+import { extend, isSurface, mergeFaces, openEdges, sheetOf, trim, untrim, withoutFaces } from "./surfaces";
 
 let oc: OC;
 beforeAll(async () => {
@@ -124,5 +124,33 @@ describe("Extend (#879)", () => {
     expect(() => extend(oc, b, [0], 5)).toThrow(/Extend grows surfaces/);
     expect(() => extend(oc, top(), [0], 0)).toThrow(/above 0 mm/);
     expect(() => extend(oc, top(), [0], -5, "tangent")).toThrow(/above 0 mm/);
+  });
+});
+
+describe("Untrim (#878) and Merge faces (#881)", () => {
+  /** The top of the box with a 10 mm round hole trimmed out of its middle. */
+  const holed = () => trim(oc, top(), at(cylinder(oc, { x: 10, y: 10, z: 40 }), 0, 0, 0), [[0, 0, 20]]);
+
+  it("takes a hole out of a face from one click on its edge", () => {
+    const h = holed();
+    expect(measure(oc, h).area).toBeCloseTo(800 - Math.PI * 25, 3);
+    const out = untrim(oc, h, [rim(h, [5, 0, 20])]);
+    expect(count(oc, out, "face")).toBe(1);
+    expect(measure(oc, out).area).toBeCloseTo(800, 4);
+    expect(openEdges(oc, out)).toHaveLength(4);
+  });
+  it("leaves the outside of a face to Extend", () => {
+    const h = holed();
+    expect(() => untrim(oc, h, [rim(h, [20, 0, 20])])).toThrow(/outside of its face/);
+    const b = box(oc, { x: 40, y: 20, z: 20 });
+    expect(() => untrim(oc, withoutFaces(oc, b, [5]), [0])).toThrow(/open edges|outside/);
+  });
+  it("merges the faces a cut left on one plane", () => {
+    const split = trim(oc, top(), at(box(oc, { x: 10, y: 60, z: 60 }), 0, 0, -10));
+    expect(count(oc, split, "face")).toBe(3);
+    const one = mergeFaces(oc, split);
+    expect(count(oc, one, "face")).toBe(1);
+    expect(measure(oc, one).area).toBeCloseTo(800, 4);
+    expect(() => mergeFaces(oc, box(oc, { x: 40, y: 20, z: 20 }))).toThrow(/nothing to merge/);
   });
 });

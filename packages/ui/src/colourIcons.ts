@@ -186,6 +186,12 @@ const DRAW: Record<string, () => string> = {
     poly([P(-7, -5, 0), P(1, -5, 0), P(1, 5, 0), P(-7, 5, 0)], TOP) +
     sheet([P(1, -5, 0), P(7, -5, 0), P(7, 5, 0), P(1, 5, 0)]) +
     hiLine(path([P(1, -5, 0), P(1, 5, 0)], false), 1.2),
+  // A sheet with its hole filled in: the fill in the accent.
+  untrim: () => poly([P(-7, -6, 0), P(7, -6, 0), P(7, 6, 0), P(-7, 6, 0)], TOP) + sheet([P(-3, -3, 0), P(3, -3, 0), P(3, 3, 0), P(-3, 3, 0)]),
+  // Two faces on one plane, the edge between them going (dashed).
+  mergeFaces: () =>
+    poly([P(-7, -6, 0), P(7, -6, 0), P(7, 6, 0), P(-7, 6, 0)], TOP) +
+    `<path d="${path([P(0, -6, 0), P(0, 6, 0)], false)}" fill="none" stroke="${HI}" stroke-width="1.4"${dashed}/>`,
   // A sheet given a wall: the slab in the accent, the sheet it grew from dashed under it.
   thicken: () =>
     box(-6, -6, -1, 12, 12, 4, "all") +

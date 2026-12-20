@@ -692,3 +692,74 @@ export function extend(oc: OC, sheet: TopoDS_Shape, edgeIndices: number[], dista
     return out;
   });
 }
+
+/** A face's wires: its outside and each hole. */
+function wiresOf(oc: OC, face: TopoDS_Shape): TopoDS_Shape[] {
+  const out: TopoDS_Shape[] = [];
+  const ex = new oc.TopExp_Explorer(face, oc.TopAbs_ShapeEnum.TopAbs_WIRE, oc.TopAbs_ShapeEnum.TopAbs_SHAPE);
+  for (; ex.More(); ex.Next()) out.push(ex.Current());
+  ex.delete();
+  return out;
+}
+
+/**
+ * Untrim (#878): the holes at the picked open edges taken out of their faces, so each face is whole there again. One
+ * edge of a hole is enough to find its loop. Only holes inside a face: its outer edge is Extend's to move.
+ */
+export function untrim(oc: OC, sheet: TopoDS_Shape, edgeIndices: number[]): TopoDS_Shape {
+  if (!edgeIndices.length) throw new KernelError("reference-missing", "Pick an edge of the hole to take out.");
+  const all = elements(oc, sheet, "edge");
+  const picked = [...new Set(edgeIndices)].map((i) => {
+    const e = all[i];
+    if (!e) throw new KernelError("reference-missing", "An edge picked to untrim is not there any more. Pick it again.");
+    return e;
+  });
+  const open = openEdges(oc, sheet);
+  if (picked.some((e) => !open.some((o) => o.IsSame(e)))) throw new KernelError("failed", "Untrim works on open edges: the ones round a hole in a face.");
+  return guard(oc, "failed", "That hole could not be taken out of its face.", () => {
+    let found = 0;
+    const faces = elements(oc, sheet, "face").map((f) => {
+      const face = oc.TopoDS.Face(f);
+      const wires = wiresOf(oc, f);
+      const holds = (w: TopoDS_Shape) => elements(oc, w, "edge").some((e) => picked.some((p) => p.IsSame(e)));
+      if (!wires.some(holds)) return f;
+      const outer = oc.BRepTools.OuterWire(face);
+      if (holds(outer)) throw new KernelError("failed", "That edge is the outside of its face, not a hole in it. Use Extend to move an outside edge.");
+      const mk = new oc.BRepBuilderAPI_MakeFace(oc.BRep_Tool.Surface(face), outer, true);
+      try {
+        for (const w of wires) {
+          if (w.IsSame(outer)) continue;
+          if (holds(w)) found++;
+          else mk.Add(oc.TopoDS.Wire(w));
+        }
+        if (!mk.IsDone()) throw new KernelError("failed", "That hole could not be taken out of its face.");
+        const whole = mk.Face();
+        return face.Orientation() === oc.TopAbs_Orientation.TopAbs_REVERSED ? whole.Reversed() : whole;
+      } finally {
+        mk.delete();
+      }
+    });
+    if (!found) throw new KernelError("failed", "Untrim works on open edges: the ones round a hole in a face.");
+    return sew(oc, faces);
+  });
+}
+
+/**
+ * Merge faces (#881): neighbouring faces that lie on the same plane, cylinder or other surface joined into one, and
+ * the edges between them taken away. Works on solids and surfaces. `merged` is how many faces fewer there are.
+ */
+export function mergeFaces(oc: OC, shape: TopoDS_Shape): TopoDS_Shape {
+  return guard(oc, "failed", "The faces of this body could not be merged.", () => {
+    const unify = new oc.ShapeUpgrade_UnifySameDomain(shape, true, true, false);
+    try {
+      unify.Build();
+      const out = unify.Shape();
+      if (!out || out.IsNull()) throw new KernelError("failed", "The faces of this body could not be merged.");
+      if (count(oc, out, "face") >= count(oc, shape, "face"))
+        throw new KernelError("failed", "No two faces of this body lie on the same surface, so there is nothing to merge.");
+      return out;
+    } finally {
+      unify.delete();
+    }
+  });
+}
