@@ -570,7 +570,8 @@ function curveThrough(oc: OC, points: V3[]): TopoDS_Shape | null {
 }
 
 /** The strip that carries a surface `distance` mm on past one of its open edges. */
-function strip(oc: OC, face: TopoDS_Face, edge: TopoDS_Shape, distance: number, how: ExtendHow): TopoDS_Shape | null {
+function strip(oc: OC, face: TopoDS_Face, edge: TopoDS_Shape, distance: number, how: ExtendHow, angle = 0): TopoDS_Shape | null {
+  const [ca, sa] = [Math.cos((angle * Math.PI) / 180), Math.sin((angle * Math.PI) / 180)];
   // The edge as its face walks it: the face is on the left, looking down its normal.
   const own = elements(oc, face, "edge").find((e) => e.IsSame(edge)) ?? edge;
   const back = own.Orientation() === oc.TopAbs_Orientation.TopAbs_REVERSED;
@@ -601,7 +602,12 @@ function strip(oc: OC, face: TopoDS_Face, edge: TopoDS_Shape, distance: number, 
       let n = unit(cross(s.du, s.dv));
       if (turned) n = [-n[0], -n[1], -n[2]];
       // Away from the face, in the surface.
-      let out = how === "perpendicular" ? n : unit(cross(along, n));
+      // A ruled strip can lean: from square to the face towards lying along it, or the other way about.
+      const flatOut = unit(cross(along, n));
+      let out =
+        how === "perpendicular"
+          ? unit(add([n[0] * ca, n[1] * ca, n[2] * ca], flatOut, sa))
+          : unit(add([flatOut[0] * ca, flatOut[1] * ca, flatOut[2] * ca], n, sa));
       outs.push(out);
       const row: V3[] = [at];
       if (how === "natural" && !flat) {
@@ -654,6 +660,26 @@ function strip(oc: OC, face: TopoDS_Face, edge: TopoDS_Shape, distance: number, 
       vec.delete();
       mk.delete();
     }
+  }
+  // An edge that closes on itself (a rim) is ruled in two halves: one closed strip can twist on the way round.
+  if (near(rows[0]![0]!, rows[N]![0]!)) {
+    const halves = [rows.slice(0, N / 2 + 1), rows.slice(N / 2)].map((half) => {
+      const a = curveThrough(
+        oc,
+        half.map((r) => r[0]!),
+      );
+      const b = curveThrough(
+        oc,
+        half.map((r) => r[1]!),
+      );
+      return a && b ? ruled(oc, a, b) : null;
+    });
+    if (halves.some((h) => !h)) return null;
+    return sew(
+      oc,
+      halves.flatMap((h) => elements(oc, h!, "face")),
+      1e-3,
+    );
   }
   const far = curveThrough(
     oc,
@@ -761,5 +787,35 @@ export function mergeFaces(oc: OC, shape: TopoDS_Shape): TopoDS_Shape {
     } finally {
       unify.delete();
     }
+  });
+}
+
+/** Which way a ruled strip leaves its edge: square to the face beside it, or carrying on along that face. */
+export type RuledHow = "normal" | "tangent";
+
+/**
+ * Ruled surface (#872): a straight-sided strip `distance` mm wide out from edges of `source` (numbered as `elements`
+ * lists them), on a solid or a surface. `normal` stands square to the face beside each edge, `tangent` carries on along
+ * it; `angle` leans the strip from that, in degrees. The strips of edges that meet in line are joined into one surface.
+ */
+export function ruledFrom(oc: OC, source: TopoDS_Shape, edgeIndices: number[], distance: number, how: RuledHow = "normal", angle = 0): TopoDS_Shape {
+  if (!(Math.abs(distance) > 1e-9)) throw new KernelError("invalid-size", "A ruled surface needs a distance. A minus distance goes the other way.");
+  if (!edgeIndices.length) throw new KernelError("reference-missing", "Pick at least one edge to rule a surface from.");
+  if (!(Math.abs(angle) < 90)) throw new KernelError("invalid-size", "The angle must be between -90° and 90°.");
+  const all = elements(oc, source, "edge");
+  const sides = edgeFaces(oc, source);
+  const why = `A ruled surface ${mm(Math.abs(distance))} wide could not be made from there. Try a smaller distance.`;
+  return guard(oc, "failed", why, () => {
+    const strips: TopoDS_Shape[] = [];
+    for (const i of [...new Set(edgeIndices)]) {
+      const edge = all[i];
+      if (!edge) throw new KernelError("reference-missing", "An edge picked for the ruled surface is not there any more. Pick it again.");
+      const face = sides.find((e) => e.edge.IsSame(edge))?.faces[0];
+      if (!face) throw new KernelError("failed", "That edge has no face beside it to rule a surface from.");
+      const s = strip(oc, face, edge, distance, how === "normal" ? "perpendicular" : "tangent", angle);
+      if (!s) throw new KernelError("failed", why);
+      strips.push(...elements(oc, s, "face"));
+    }
+    return sew(oc, strips, 1e-3);
   });
 }

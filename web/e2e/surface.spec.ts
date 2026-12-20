@@ -156,3 +156,27 @@ test("extend two surfaces until they cross, then trim one along the other", asyn
   await expect(page.getByText("Merged the faces of Surface 1 that lie on the same surface")).toBeVisible();
   await expect(page.getByRole("button", { name: /^Merge faces 1, Faces of Surface 1 on the same surface/ })).toBeVisible();
 });
+
+// A flange stood up from an edge of a box (#872).
+test("rule a surface up from a box's edge", async ({ page }) => {
+  await page.setViewportSize({ width: 1400, height: 900 });
+  await page.addInitScript(() => localStorage.removeItem("bettercad.toolbar"));
+  await page.goto("/");
+  await page.getByRole("button", { name: "Library" }).click();
+  await page.getByRole("button", { name: "Box", exact: true }).click();
+  await expect(page.locator(".bc-view-engine")).toHaveCount(0, { timeout: 60_000 });
+  await page.waitForTimeout(800);
+
+  await page.getByRole("tab", { name: "Surface" }).click();
+  await page.getByRole("button", { name: "Ruled surface", exact: true }).click();
+  await expect(page.getByText("Click the edges to rule a surface from.").first()).toBeVisible({ timeout: 20_000 });
+  await click(page, 10, 0, 20);
+  await expect(page.getByText("1 selected", { exact: true })).toBeVisible();
+  await page.getByRole("button", { name: "Along" }).click();
+  const d = page.getByRole("textbox", { name: "Distance" });
+  await d.fill("4");
+  await d.press("Enter");
+  await expect(page.getByText("Made a ruled surface 4 mm wide from 1 edge of Box 1")).toBeVisible();
+  await expect(page.getByRole("treeitem", { name: /Surface 1/ })).toBeVisible();
+  await expect(page.getByRole("button", { name: /^Ruled surface 1, 4 mm along the face, 1 edge of Box 1/ })).toBeVisible();
+});

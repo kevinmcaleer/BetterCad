@@ -203,11 +203,12 @@ export const RIBBON: Record<Exclude<RibbonTab, "sketch">, Group[]> = {
             { id: "surface.sweep", short: "Sweep" },
             { id: "surface.loft", short: "Loft" },
             { id: "tool.offsetSurface", short: "Offset" },
+            { id: "tool.ruled", short: "Ruled" },
             "tool.patch",
           ],
         ],
       ],
-      pins: ["surface.extrude", "surface.revolve", "tool.offsetSurface", "tool.patch"],
+      pins: ["surface.extrude", "surface.revolve", "tool.offsetSurface", "tool.ruled", "tool.patch"],
     },
     {
       id: "modify",

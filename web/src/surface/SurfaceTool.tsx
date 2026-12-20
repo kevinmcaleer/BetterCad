@@ -159,6 +159,38 @@ export function SurfacePanel({ x, preview, onCancel }: { x: SurfaceSession; prev
       </FeaturePanel>
     );
   }
+  if (x.tool === "ruled") {
+    return (
+      <FeaturePanel
+        title="Ruled surface"
+        icon="ruled"
+        onFieldEnter={onFieldEnter}
+        cancel={cancel}
+        ok={{ title: "Make the surface", disabled: !n, onClick: () => x.done() }}
+      >
+        <FeaturePicker
+          label="Edges"
+          count={n}
+          empty="Click edges"
+          picking={!x.editing}
+          title={x.editing ? "The edges this surface stands on" : "Click edges in the view to add them"}
+          onPick={() => {}}
+          onClear={x.editing ? undefined : x.clear}
+          clearTitle="Take every edge out"
+        />
+        <NumberField id="bc-surface-size" label="Distance" unit="mm" value={x.reach} onCommit={x.setReach} />
+        <FeatureRow label="Type">
+          <span role="group" aria-label="Type" className="bc-segmented">
+            <Button label="Square" title="Stand square to the face beside the edge" on={x.rule === "normal"} onClick={() => x.setRule("normal")} />
+            <Button label="Along" title="Carry on along the face beside the edge" on={x.rule === "tangent"} onClick={() => x.setRule("tangent")} />
+          </span>
+        </FeatureRow>
+        <NumberField id="bc-surface-angle" label="Angle" unit="°" value={x.angle} min={-89} max={89} onCommit={x.setAngle} />
+        <PanelNote>A straight strip out from each edge, on a solid or a surface. A minus distance goes the other way.</PanelNote>
+        {error}
+      </FeaturePanel>
+    );
+  }
   if (x.tool === "untrim") {
     return (
       <FeaturePanel title="Untrim" icon="untrim" cancel={cancel} ok={{ title: "Take the holes out", disabled: !n, onClick: () => x.done() }}>

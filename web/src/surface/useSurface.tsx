@@ -29,10 +29,11 @@ import { pickNames } from "../finish/names";
  * whose edges meet and they become one body, a solid when nothing is left open. Unstitch: click faces and they leave
  * their body as a surface. Trim (#877): click a surface, the body that cuts it, then the pieces to remove. Extend
  * (#879): click open edges of a surface and set how far to carry it on. Untrim (#878): click an edge of a hole in a
- * face and the face is whole there again. Merge faces (#881): click a body and its faces on the same surface become one. Nothing goes on the timeline until Enter; until then `preview` asks the kernel for the
+ * face and the face is whole there again. Ruled surface (#872): click edges of any body and a straight strip stands
+ * out from them. Merge faces (#881): click a body and its faces on the same surface become one. Nothing goes on the timeline until Enter; until then `preview` asks the kernel for the
  * result.
  */
-export type SurfaceToolId = "offsetSurface" | "thicken" | "patch" | "stitch" | "unstitch" | "trim" | "extend" | "untrim" | "mergeFaces";
+export type SurfaceToolId = "offsetSurface" | "thicken" | "patch" | "stitch" | "unstitch" | "trim" | "extend" | "untrim" | "mergeFaces" | "ruled";
 
 /** What each tool picks in the view. */
 const PICKS: Record<SurfaceToolId, "face" | "edge" | "body"> = {
@@ -41,6 +42,7 @@ const PICKS: Record<SurfaceToolId, "face" | "edge" | "body"> = {
   patch: "edge",
   extend: "edge",
   untrim: "edge",
+  ruled: "edge",
   mergeFaces: "body",
   thicken: "body",
   stitch: "body",
@@ -84,10 +86,13 @@ export function useSurface(d: SurfaceDeps) {
   /** Extend: how far, and how the surface leaves its edge. */
   const [reach, setReach] = useState(5);
   const [how, setHow] = useState<ExtendHow>("natural");
+  /** Ruled surface: square to the face beside the edge or along it, and how far it leans, in degrees. */
+  const [rule, setRule] = useState<"normal" | "tangent">("normal");
+  const [angle, setAngle] = useState(0);
   /** A step opened from the timeline: its sizes change, its picks stay. */
   const [editId, setEditId] = useState<string | null>(null);
-  const live = useRef({ part, refs, distance, thickness, side, editId, tangent, tolerance, others, drop, reach, how });
-  live.current = { part, refs, distance, thickness, side, editId, tangent, tolerance, others, drop, reach, how };
+  const live = useRef({ part, refs, distance, thickness, side, editId, tangent, tolerance, others, drop, reach, how, rule, angle });
+  live.current = { part, refs, distance, thickness, side, editId, tangent, tolerance, others, drop, reach, how, rule, angle };
   const kind = PICKS[d.tool];
   const engineOf = useCallback((): Engine | null => d.view.current?.engine() ?? null, [d.view]);
 
@@ -240,6 +245,17 @@ export function useSurface(d: SurfaceDeps) {
       if (!points.length) return D.say(`Click the pieces of ${name} to remove`, true);
       D.record((doc, at) => addTrim(doc, target, cutter, points, newId("f"), at), "Trim");
       D.say(`Trimmed ${name}`);
+    } else if (D.tool === "ruled") {
+      if (!L.part || !L.refs.length) return D.say("Click the edges to rule a surface from", true);
+      const by = typed ?? L.reach;
+      if (!by) return D.say("Type a distance. A minus distance goes the other way", true);
+      if (L.editId) D.update((doc) => updateSurface(doc, L.editId!, { distance: by, rule: L.rule, angle: L.angle }), "Edit ruled surface");
+      else {
+        const names = pickNames(D.meshes?.get(L.part)?.names, "edges", L.refs);
+        const params = { part: L.part, refs: L.refs, names, distance: by, how: "ruled" as const, rule: L.rule, angle: L.angle };
+        D.record((doc, at) => addSurface(doc, params, newId("f"), newId(), at), "Ruled surface");
+      }
+      D.say(`Made a ruled surface ${Math.abs(by)} mm wide from ${L.refs.length === 1 ? "1 edge" : `${L.refs.length} edges`} of ${name}`);
     } else if (D.tool === "untrim") {
       if (!L.part || !L.refs.length) return D.say("Click an edge of the hole to take out", true);
       const names = pickNames(D.meshes?.get(L.part)?.names, "edges", L.refs);
@@ -296,6 +312,11 @@ export function useSurface(d: SurfaceDeps) {
     if (f.type === "surface") {
       setDistance(f.distance);
       setTangent(!!f.tangent);
+      if (f.how === "ruled") {
+        setReach(f.distance);
+        setRule(f.rule ?? "normal");
+        setAngle(f.angle ?? 0);
+      }
     } else if (f.type === "extend") {
       setReach(f.size);
       setHow(f.how ?? "natural");
@@ -326,6 +347,15 @@ export function useSurface(d: SurfaceDeps) {
     if (d.tool === "trim") {
       if (!others[0]) return null;
       return { doc: addTrim(d.doc, part, others[0], drop, PREVIEW_ID, d.at), upTo: d.at + 1, step: PREVIEW_ID, show: [part] };
+    }
+    if (d.tool === "ruled") {
+      if (!refs.length || !reach || !(Math.abs(angle) < 90)) return null;
+      if (editId) {
+        const f = d.doc.features[i] as SurfaceFeature;
+        return { doc: updateSurface(d.doc, editId, { distance: reach, rule, angle }), upTo: i + 1, step: editId, show: [f.body.id] };
+      }
+      const params = { part, refs, distance: reach, how: "ruled" as const, rule, angle };
+      return { doc: addSurface(d.doc, params, PREVIEW_ID, PREVIEW_BODY, d.at), upTo: d.at + 1, step: PREVIEW_ID, show: [PREVIEW_BODY] };
     }
     if (d.tool === "untrim") {
       if (!refs.length) return null;
@@ -366,7 +396,7 @@ export function useSurface(d: SurfaceDeps) {
       step: PREVIEW_ID,
       show: [part],
     };
-  }, [d.tool, d.doc, d.at, part, refs, others, distance, thickness, side, tangent, tolerance, editId, drop, reach, how]);
+  }, [d.tool, d.doc, d.at, part, refs, others, distance, thickness, side, tangent, tolerance, editId, drop, reach, how, rule, angle]);
 
   const partName = part ? (d.parts.find((p) => p.id === part)?.name ?? null) : null;
   const help = editId
@@ -391,25 +421,29 @@ export function useSurface(d: SurfaceDeps) {
                 : drop.length
                   ? "Click more pieces to remove. Enter trims the surface."
                   : `Click the pieces of ${partName} to remove.`
-            : d.tool === "untrim"
+            : d.tool === "ruled"
               ? part
-                ? `Enter makes ${partName} whole there. Click an edge of another hole to take that out too.`
-                : "Click an edge of a hole in a surface."
-              : d.tool === "mergeFaces"
+                ? `Set how wide and which way. Click more edges of ${partName}, or Enter to make the surface.`
+                : "Click the edges to rule a surface from."
+              : d.tool === "untrim"
                 ? part
-                  ? `Enter merges the faces of ${partName} that lie on the same surface.`
-                  : "Click the body whose faces to merge."
-                : d.tool === "extend"
+                  ? `Enter makes ${partName} whole there. Click an edge of another hole to take that out too.`
+                  : "Click an edge of a hole in a surface."
+                : d.tool === "mergeFaces"
                   ? part
-                    ? `Set how far and which way. Click more open edges of ${partName}, or Enter to extend it.`
-                    : "Click an open edge of a surface to extend."
-                  : d.tool === "stitch"
+                    ? `Enter merges the faces of ${partName} that lie on the same surface.`
+                    : "Click the body whose faces to merge."
+                  : d.tool === "extend"
                     ? part
-                      ? `Click the surfaces to join to ${partName}. Enter stitches them.`
-                      : "Click the first surface to stitch."
-                    : part
-                      ? `Set how thick and which side. Enter thickens ${partName}.`
-                      : "Click the surface to thicken.";
+                      ? `Set how far and which way. Click more open edges of ${partName}, or Enter to extend it.`
+                      : "Click an open edge of a surface to extend."
+                    : d.tool === "stitch"
+                      ? part
+                        ? `Click the surfaces to join to ${partName}. Enter stitches them.`
+                        : "Click the first surface to stitch."
+                      : part
+                        ? `Set how thick and which side. Enter thickens ${partName}.`
+                        : "Click the surface to thicken.";
 
   return {
     tool: d.tool,
@@ -436,6 +470,10 @@ export function useSurface(d: SurfaceDeps) {
     setReach,
     how,
     setHow,
+    rule,
+    setRule,
+    angle,
+    setAngle,
     editing: !!editId,
     done,
     edit,

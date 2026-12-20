@@ -35,7 +35,7 @@ import {
 import { tessellate, type Quality } from "./tessellate";
 import { NAMING_LIMIT, Namer, edgeNames, resolveNames } from "./naming";
 import { plug } from "./plug";
-import { extend, isSurface, mergeFaces, patch, sheetOf, stitch, thicken, trim, uncapped, untrim, withoutFaces } from "./surfaces";
+import { extend, isSurface, mergeFaces, openEdges, patch, ruledFrom, sheetOf, stitch, thicken, trim, uncapped, untrim, withoutFaces } from "./surfaces";
 import { fromPartLocal } from "../extrude";
 import type { Recognition, RecogniseOptions, V3 } from "../recognise";
 import { build, poseNesting, printed, type BodyOp, type ModelDoc, type Part } from "../document";
@@ -214,8 +214,6 @@ const SURFACE_REFUSAL: Partial<Record<string, string>> = {
   hole: "A hole needs a solid to cut. Thicken this surface first.",
   pushpull: "Push/pull needs a solid. Thicken this surface first.",
   offsetFace: "Offset face needs a solid. Thicken this surface first.",
-  fillet: "Fillet and chamfer need a solid for now. Thicken this surface first.",
-  chamfer: "Fillet and chamfer need a solid for now. Thicken this surface first.",
   plug: "Convert needs a solid.",
 };
 
@@ -470,7 +468,11 @@ export class ModelBuilder {
         const src = this.solid(p.sheet.body, quality);
         let refs = p.sheet.refs;
         if (p.sheet.names?.length && src.faces) refs = resolveNames(p.sheet.names, p.sheet.edges ? edgeNames(oc, src.shape, src.faces) : src.faces, refs).refs;
-        const made = p.sheet.edges ? patch(oc, src.shape, refs, p.sheet.tangent) : sheetOf(oc, src.shape, refs, p.sheet.offset);
+        const made = p.sheet.ruled
+          ? ruledFrom(oc, src.shape, refs, p.sheet.offset, p.sheet.ruled.how, p.sheet.ruled.angle)
+          : p.sheet.edges
+            ? patch(oc, src.shape, refs, p.sheet.tangent)
+            : sheetOf(oc, src.shape, refs, p.sheet.offset);
         local = unplace(oc, made, p.sheet.at);
         open = isSurface(oc, local);
         namer.prefix = "";
@@ -552,8 +554,19 @@ export class ModelBuilder {
             );
             while (this.picksAt.size > PICKS_KEPT) this.picksAt.delete(this.picksAt.keys().next().value!);
           }
-          if (o.op === "fillet" || o.op === "chamfer") s = (o.op === "fillet" ? fillet : chamfer)(oc, s, refs, o.size ?? 0, namer);
-          else if (o.op === "shell") s = shell(oc, s, refs, o.size ?? 0, o.outside, namer);
+          if (o.op === "fillet" || o.op === "chamfer") {
+            // On a surface (#883) only an edge two faces share can be rounded or bevelled.
+            if (open && surfaced) {
+              const free = openEdges(oc, s);
+              const els = elements(oc, s, "edge");
+              if (refs.some((r) => els[r] && free.some((f) => f.IsSame(els[r]!))))
+                throw new KernelError(
+                  "failed",
+                  `That edge is open: the surface stops there. ${o.op === "fillet" ? "Fillet" : "Chamfer"} needs an edge where two faces meet.`,
+                );
+            }
+            s = (o.op === "fillet" ? fillet : chamfer)(oc, s, refs, o.size ?? 0, namer);
+          } else if (o.op === "shell") s = shell(oc, s, refs, o.size ?? 0, o.outside, namer);
           else if (o.op === "pushpull") s = pushPull(oc, s, refs[0] ?? -1, o.size ?? 0, namer);
           else if (o.op === "offsetFace") s = offsetFaces(oc, s, refs, o.size ?? 0, namer);
           else if (o.op === "thicken") {

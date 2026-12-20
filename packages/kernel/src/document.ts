@@ -234,6 +234,8 @@ export interface SheetSpec {
   edges?: true;
   /** Patch: leave each open edge in line with the face beside it. */
   tangent?: boolean;
+  /** Ruled surface (#872): `refs` are edges, and the surface is a strip `offset` mm wide out from them. */
+  ruled?: { how: "normal" | "tangent"; angle: number };
   /** Where the surface's own origin stood when it was made, so moving the surface later carries it. */
   at: { position: Vec3; rotation?: Vec3 };
 }
@@ -653,9 +655,16 @@ export interface SurfaceFeature extends FeatureBase {
    * Left out, an offset copy of faces. `patch` (#871): `refs` are edges round a gap, filled with a new surface.
    * `unstitch` (#880): the faces leave the body, which is left open where they were.
    */
-  how?: "patch" | "unstitch";
+  how?: "patch" | "unstitch" | "ruled";
   /** Patch: leave each open edge in line with the face beside it. */
   tangent?: boolean;
+  /**
+   * Ruled surface (#872): `refs` are edges of a solid or a surface, `distance` is how wide the strip is (minus goes the
+   * other way). It stands square to the face beside each edge (`normal`) or carries on along it (`tangent`), leaning
+   * `angle` degrees from that.
+   */
+  rule?: "normal" | "tangent";
+  angle?: number;
   /** The new surface body's part. */
   body: { id: string; name: string };
 }
@@ -2095,7 +2104,14 @@ export function build(doc: ModelDoc, upTo = doc.features.length): Build {
           break;
         }
         if (!f.refs.length) {
-          failed.set(f.id, f.how === "patch" ? "Pick the edges round the gap to patch" : "Pick the faces to make a surface from");
+          failed.set(
+            f.id,
+            f.how === "patch"
+              ? "Pick the edges round the gap to patch"
+              : f.how === "ruled"
+                ? "Pick the edges to rule a surface from"
+                : "Pick the faces to make a surface from",
+          );
           break;
         }
         if (find(f.body.id) >= 0) break;
@@ -2104,8 +2120,9 @@ export function build(doc: ModelDoc, upTo = doc.features.length): Build {
           body: { ...src, ops: [...(src.ops ?? [])] },
           refs: [...f.refs],
           ...(f.names ? { names: [...f.names] } : {}),
-          offset: f.how ? 0 : f.distance,
+          offset: f.how && f.how !== "ruled" ? 0 : f.distance,
           ...(f.how === "patch" ? { edges: true as const, ...(f.tangent ? { tangent: true } : {}) } : {}),
+          ...(f.how === "ruled" ? { edges: true as const, ruled: { how: f.rule ?? "normal", angle: f.angle ?? 0 } } : {}),
           at,
         };
         // Unstitch: the faces are taken as they were, then leave the body.
@@ -2972,6 +2989,8 @@ export function featureSummary(doc: ModelDoc, f: Feature): string {
       const n = f.refs.length;
       if (f.how === "patch") return `${n === 1 ? "A loop" : `${n} edges`} of ${who([f.part])}${f.tangent ? ", tangent" : ""}`;
       if (f.how === "unstitch") return `${n === 1 ? "1 face" : `${n} faces`} off ${who([f.part])}`;
+      if (f.how === "ruled")
+        return `${mm(Math.abs(f.distance))} ${f.rule === "tangent" ? "along" : "square to"} the face${f.angle ? `, leaning ${f.angle}°` : ""}, ${n === 1 ? "1 edge" : `${n} edges`} of ${who([f.part])}`;
       const from = `${n === 1 ? "1 face" : `${n} faces`} of ${who([f.part])}`;
       return f.distance ? `${from}, ${f.distance > 0 ? "out" : "in"} ${mm(Math.abs(f.distance))}` : `Copy of ${from}`;
     }
@@ -3157,7 +3176,7 @@ export function addSplit(doc: ModelDoc, params: SplitParams, id = newId("f"), bo
   return insert(doc, at, { id, type: "split", name: nextFeatureName(doc, "split"), ...params, body: { id: bodyId, name: `${base} (${k})` } });
 }
 
-export type SurfaceParams = Pick<SurfaceFeature, "part" | "refs" | "names" | "distance" | "how" | "tangent">;
+export type SurfaceParams = Pick<SurfaceFeature, "part" | "refs" | "names" | "distance" | "how" | "tangent" | "rule" | "angle">;
 
 /** Adds an Offset surface step (#873): the picked faces as a new surface body, part id `bodyId`, named "Surface 1"… */
 export function addSurface(doc: ModelDoc, params: SurfaceParams, id = newId("f"), bodyId = newId(), at?: number): ModelDoc {
@@ -3168,7 +3187,9 @@ export function addSurface(doc: ModelDoc, params: SurfaceParams, id = newId("f")
   return insert(doc, at, {
     id,
     type: "surface",
-    name: params.how ? stepName(doc, params.how === "patch" ? "Patch" : "Unstitch") : nextFeatureName(doc, "surface"),
+    name: params.how
+      ? stepName(doc, params.how === "patch" ? "Patch" : params.how === "ruled" ? "Ruled surface" : "Unstitch")
+      : nextFeatureName(doc, "surface"),
     ...rest,
     ...(names?.length ? { names } : {}),
     body: { id: bodyId, name: `Surface ${k}` },

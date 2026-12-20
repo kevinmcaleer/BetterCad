@@ -115,3 +115,34 @@ describe("Untrim (#878) and Merge faces (#881)", () => {
     ]);
   });
 });
+
+describe("Ruled surface (#872) and Fillet on a surface (#883)", () => {
+  it("rules a strip up from an edge of the plate, as a body of its own", () => {
+    const doc = addSurface(scene(), { part: "plate", refs: [0], distance: 4, how: "ruled", rule: "normal" }, "r1", "flange");
+    expect(doc.features.at(-1)!.name).toBe("Ruled surface 1");
+    expect(featureSummary(doc, doc.features.at(-1)!)).toBe("4 mm square to the face, 1 edge of Box 1");
+    const f = body(doc, "flange");
+    expect(f.failed).toEqual([]);
+    expect(f.open).toBe(true);
+    expect(f.measure).toMatchObject({ solids: 0, faces: 1 });
+    // The plate's edges are 20, 10 or 5 mm long.
+    expect([80, 40, 20]).toContain(Math.round(f.measure!.area));
+    const leaning = addSurface(scene(), { part: "plate", refs: [0], distance: 4, how: "ruled", rule: "tangent", angle: 15 }, "r1", "flange");
+    expect(featureSummary(leaning, leaning.features.at(-1)!)).toBe("4 mm along the face, leaning 15°, 1 edge of Box 1");
+    expect(body(leaning, "flange").failed).toEqual([]);
+    const none = addSurface(scene(), { part: "plate", refs: [0], distance: 0, how: "ruled" }, "r1", "flange");
+    expect(body(none, "flange").failed).toEqual([["r1", "A ruled surface needs a distance. A minus distance goes the other way."]]);
+  });
+  it("rounds an edge two faces of a surface share, and turns an open edge away", () => {
+    // The plate with its top off: 5 faces, 4 open edges round the top and 8 shared ones.
+    const open = addSurface(scene(), { part: "plate", refs: [5], distance: 0, how: "unstitch" }, "u1", "top");
+    const tries = Array.from({ length: 12 }, (_x, i) => body(addFinish(open, { type: "fillet", part: "plate", refs: [i], size: 1 }, "f1"), "plate"));
+    const ok = tries.filter((t) => !t.failed.length);
+    const refused = tries.filter((t) => t.failed.length);
+    expect(ok).toHaveLength(8);
+    expect(ok[0]!.measure).toMatchObject({ solids: 0, faces: 6 });
+    expect(ok[0]!.open).toBe(true);
+    expect(refused).toHaveLength(4);
+    expect(refused[0]!.failed).toEqual([["f1", "That edge is open: the surface stops there. Fillet needs an edge where two faces meet."]]);
+  });
+});
