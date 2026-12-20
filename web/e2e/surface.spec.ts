@@ -45,3 +45,102 @@ test("offset a box's top as a surface, then thicken it", async ({ page }) => {
   await expect(page.getByText("800 mm³")).toBeVisible({ timeout: 20_000 });
   await expect(page.getByRole("button", { name: /^Thicken 1, 2 mm outwards, Surface 1/ })).toBeVisible();
 });
+
+// Open a box, close it again with a patch, and stitch it back into a solid (#871, #880).
+test("unstitch a box's top, patch the gap and stitch it solid", async ({ page }) => {
+  await page.setViewportSize({ width: 1400, height: 900 });
+  await page.addInitScript(() => localStorage.removeItem("bettercad.toolbar"));
+  await page.goto("/");
+  await page.getByRole("button", { name: "Library" }).click();
+  await page.getByRole("button", { name: "Box", exact: true }).click();
+  await expect(page.locator(".bc-view-engine")).toHaveCount(0, { timeout: 60_000 });
+  await page.waitForTimeout(800);
+
+  await page.getByRole("tab", { name: "Surface" }).click();
+  await page.getByRole("button", { name: /^Unstitch/ }).click();
+  await expect(page.getByText("Click the faces to take off their body.").first()).toBeVisible({ timeout: 20_000 });
+  await click(page, 0, 0, 20);
+  await page.keyboard.press("Enter");
+  await expect(page.getByText("Took 1 face off Box 1 as a surface")).toBeVisible();
+  // The lid is in the way of the gap: delete it.
+  await page.getByRole("treeitem", { name: /Surface 1/ }).click();
+  await page.keyboard.press("Delete");
+  await expect(page.getByRole("treeitem", { name: /Surface 1/ })).toHaveCount(0);
+
+  await page.getByRole("button", { name: /^Patch/ }).click();
+  await click(page, 10, 0, 20);
+  await expect(page.getByText(/Enter fills the gap in Box 1/).first()).toBeVisible();
+  await page.keyboard.press("Enter");
+  await expect(page.getByText("Patched a gap in Box 1. Stitch joins the patch to it")).toBeVisible();
+
+  await page.getByRole("button", { name: /^Stitch/ }).click();
+  await click(page, 10, 0, 10);
+  await click(page, 0, 0, 20);
+  await expect(page.getByText("2 selected")).toBeVisible();
+  await page.keyboard.press("Enter");
+  await expect(page.getByText(/^Stitched 1 surface to Box 1/)).toBeVisible();
+  await page.getByRole("treeitem", { name: /Box 1/ }).click();
+  await expect(page.getByText("8,000 mm³")).toBeVisible({ timeout: 20_000 });
+});
+
+// Two surfaces off a box, each carried on past an edge until they cross, then one trimmed along the other (#877, #879).
+test("extend two surfaces until they cross, then trim one along the other", async ({ page }) => {
+  await page.setViewportSize({ width: 1400, height: 900 });
+  await page.addInitScript(() => localStorage.removeItem("bettercad.toolbar"));
+  await page.goto("/");
+  await page.getByRole("button", { name: "Library" }).click();
+  await page.getByRole("button", { name: "Box", exact: true }).click();
+  await expect(page.locator(".bc-view-engine")).toHaveCount(0, { timeout: 60_000 });
+  await page.waitForTimeout(800);
+  await page.getByRole("tab", { name: "Surface" }).click();
+
+  // Surface 1 floats 3 mm over the top; Surface 2 stands 1 mm off the side.
+  for (const [at, by] of [
+    [[0, 0, 20], "3"],
+    [[10, 0, 10], "1"],
+  ] as const) {
+    await page.getByRole("button", { name: "Offset surface", exact: true }).click();
+    await expect(page.getByText("Click the faces to copy as a surface.").first()).toBeVisible({ timeout: 20_000 });
+    await click(page, at[0], at[1], at[2]);
+    const d = page.getByRole("textbox", { name: "Distance" });
+    await d.fill(by);
+    await d.press("Enter");
+    await expect(page.getByText(/^Made a surface/)).toBeVisible();
+  }
+
+  // A solid is turned away; then Surface 1 grows 2 mm past the side, and Surface 2 grows 6 mm up through it.
+  await page.getByRole("button", { name: "Extend", exact: true }).click();
+  await expect(page.getByText("Click an open edge of a surface to extend.").first()).toBeVisible({ timeout: 20_000 });
+  await click(page, 10, -10, 10);
+  await expect(page.getByText("Box 1 is a solid. Extend grows surfaces: use Push/pull for solids")).toBeVisible();
+  await click(page, 10, 0, 23);
+  await expect(page.getByText("1 selected", { exact: true })).toBeVisible();
+  let d = page.getByRole("textbox", { name: "Distance" });
+  await d.fill("2");
+  await d.press("Enter");
+  await expect(page.getByText("Extended Surface 1 by 2 mm")).toBeVisible();
+  await page.getByRole("button", { name: "Extend", exact: true }).click();
+  await click(page, 11, 0, 20);
+  await expect(page.getByText("1 selected", { exact: true })).toBeVisible();
+  await page.getByRole("button", { name: "Tangent" }).click();
+  d = page.getByRole("textbox", { name: "Distance" });
+  await d.fill("6");
+  await d.press("Enter");
+  await expect(page.getByText("Extended Surface 2 by 6 mm")).toBeVisible();
+  await expect(page.getByRole("button", { name: /^Extend 2, 6 mm at a tangent, 1 edge of Surface 2/ })).toBeVisible();
+
+  // Trim: the surface, the body that cuts it, then the piece beyond the cut.
+  await page.getByRole("button", { name: "Trim", exact: true }).click();
+  await expect(page.getByText("Click the surface to trim.").first()).toBeVisible({ timeout: 20_000 });
+  await click(page, 0, 0, 23);
+  await expect(page.getByText("Click the body that cuts Surface 1.").first()).toBeVisible();
+  await click(page, 11, 0, 10);
+  await expect(page.getByText("Click the pieces of Surface 1 to remove.").first()).toBeVisible();
+  await click(page, 11.5, 0, 23);
+  await expect(page.getByText("1 selected", { exact: true })).toBeVisible();
+  await page.keyboard.press("Enter");
+  await expect(page.getByText("Trimmed Surface 1")).toBeVisible();
+  await expect(page.getByRole("button", { name: /^Trim 1, Surface 1 along Surface 2, 1 piece removed/ })).toBeVisible();
+  // The cutting surface is still there.
+  await expect(page.getByRole("treeitem", { name: /Surface 2/ })).toBeVisible();
+});

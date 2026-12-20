@@ -491,6 +491,11 @@ export function Editor({ active = true, model, share: shareToken, sample, frame 
     keep(where === "electronics" ? EPROPS_HIDDEN_KEY : PROPS_HIDDEN_KEY, hidden ? "1" : "");
   }, []);
   const [tool, setTool] = useState<ToolId>("select");
+  /** Extrude or Revolve started from the Surface tab (#870): the new body is a surface. */
+  const [asSurface, setAsSurface] = useState(false);
+  useEffect(() => {
+    if (tool !== "extrude" && tool !== "revolve") setAsSurface(false);
+  }, [tool]);
   const [combineOp, setCombineOp] = useState<CombineOp>("join");
   const [keepTools, setKeepTools] = useState(false);
   const [combineFit, setCombineFit] = useState<FitChoice>(NO_FIT);
@@ -1019,6 +1024,7 @@ export function Editor({ active = true, model, share: shareToken, sample, frame 
     view: vp.ref,
     active: tool === "extrude" && !sketch.editing,
     onClose: () => setTool("select"),
+    surface: asSurface,
     say,
     theme: resolved,
   });
@@ -1038,6 +1044,7 @@ export function Editor({ active = true, model, share: shareToken, sample, frame 
     view: vp.ref,
     active: tool === "revolve" && !sketch.editing,
     onClose: () => setTool("select"),
+    surface: asSurface,
     say,
     theme: resolved,
     construct: built.construct,
@@ -1158,7 +1165,10 @@ export function Editor({ active = true, model, share: shareToken, sample, frame 
   const [splitUiHelp, setSplitHelp] = useState<string | null>(null);
   const splitHelp = tool === "split" ? splitUiHelp : null;
   // And the Surface tab's tools (#842): one piece of code for both, loaded when either is picked.
-  const surfaceTool = tool === "offsetSurface" || tool === "thicken" ? tool : null;
+  const surfaceTool =
+    tool === "offsetSurface" || tool === "thicken" || tool === "patch" || tool === "stitch" || tool === "unstitch" || tool === "trim" || tool === "extend"
+      ? tool
+      : null;
   const surfaceApi = useRef<{ done(): void } | null>(null);
   const [surfaceEdit, setSurfaceEdit] = useState<SurfaceFeature | FinishFeature | null>(null);
   const surfaceEdited = useCallback(() => setSurfaceEdit(null), []);
@@ -2145,6 +2155,13 @@ export function Editor({ active = true, model, share: shareToken, sample, frame 
     [record, say],
   );
 
+  /** Extrude or Revolve from the Surface tab: the same tool, making a surface. */
+  const armSurface = useCallback((id: "extrude" | "revolve") => {
+    setDrawing(null);
+    showView(null);
+    setAsSurface(true);
+    setTool(id);
+  }, []);
   const armTool = useCallback((id: ToolId) => {
     // A modelling tool picked from the compact bar leaves a drawing's sheet for the model.
     setDrawing(null);
@@ -2525,6 +2542,7 @@ export function Editor({ active = true, model, share: shareToken, sample, frame 
     toggle,
     remove,
     armTool,
+    armSurface: (_k: "extrude" | "revolve") => {},
     startConstruct: (_k: ConstructKind) => {},
     mirror: () => {},
     add,
@@ -2651,6 +2669,7 @@ export function Editor({ active = true, model, share: shareToken, sample, frame 
     toggle,
     remove,
     armTool,
+    armSurface,
     startConstruct,
     mirror,
     add,
@@ -2707,8 +2726,8 @@ export function Editor({ active = true, model, share: shareToken, sample, frame 
                               ? sweepApi.current?.done()
                               : tool === "split"
                                 ? splitApi.current?.done()
-                                : tool === "offsetSurface" || tool === "thicken"
-                                  ? surfaceApi.current?.done()
+                                : surfaceApi.current
+                                  ? surfaceApi.current.done()
                                   : tool === "joint"
                                     ? jointApi.current?.stage === "parent" && jointApi.current.parent === undefined
                                       ? jointApi.current.pickParent(null)
@@ -2876,6 +2895,15 @@ export function Editor({ active = true, model, share: shareToken, sample, frame 
         keys: t.key ? [t.key] : undefined,
         run: () => (t.id === "construct" ? h().startConstruct("offset") : h().armTool(t.id)),
         keywords: t.title,
+      })),
+      ...(["extrude", "revolve"] as const).map<Command>((k) => ({
+        id: `surface.${k}`,
+        scope: "model",
+        label: k === "extrude" ? "Extrude as a surface" : "Revolve as a surface",
+        group: "Tools",
+        icon: k,
+        run: () => h().armSurface(k),
+        keywords: "surface sheet walls open no ends",
       })),
       ...CONSTRUCT_KINDS.map<Command>((k) => ({
         id: `construct.${k.id}`,
@@ -3238,6 +3266,11 @@ export function Editor({ active = true, model, share: shareToken, sample, frame 
             "offsetFace",
             "offsetSurface",
             "thicken",
+            "patch",
+            "stitch",
+            "unstitch",
+            "trim",
+            "extend",
             "construct",
           ].includes(live.current.tool),
       },
@@ -4600,8 +4633,11 @@ export function Editor({ active = true, model, share: shareToken, sample, frame 
         return setSplitEdit(f.id);
       case "surface":
       case "thicken":
+      case "extend":
         setEditingStep(f.id);
-        setTool(f.type === "surface" ? "offsetSurface" : "thicken");
+        // An unstitch has nothing to change.
+        if (f.type === "surface" && f.how === "unstitch") return;
+        setTool(f.type !== "surface" ? f.type : f.how === "patch" ? "patch" : "offsetSurface");
         return setSurfaceEdit(f);
       case "joint":
         // Opens the joint's panel with every field: both components and their snaps, how it moves and lines up.

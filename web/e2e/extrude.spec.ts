@@ -303,3 +303,39 @@ test("start an extrude level with a face, so one sketch cuts a pocket in the top
   await page.getByRole("treeitem", { name: /Body 1/ }).click();
   await expect(page.getByText("11,858.6 mm³")).toBeVisible({ timeout: 20_000 });
 });
+
+// Extrude from the Surface tab (#870) leaves the ends off, so the body is four walls with nothing inside.
+test("extrude a sketched rectangle as a surface", async ({ page }) => {
+  await page.setViewportSize({ width: 1400, height: 900 });
+  // The tests run with the compact tool bar; this one starts from the ribbon's Surface tab.
+  await page.addInitScript(() => localStorage.removeItem("bettercad.toolbar"));
+  await page.goto("/");
+  await page.evaluate(() => (window as unknown as View).__bcView.preset("top"));
+  await page.waitForTimeout(1200);
+  await startSketch(page, 20, 20);
+  await page.waitForTimeout(800);
+  await page.keyboard.press("r");
+  await click(page, -10, -10);
+  const far = await at(page, 10, 5);
+  await page.mouse.move(far.x, far.y, { steps: 3 });
+  await page.getByRole("textbox", { name: "Width" }).fill("30");
+  await page.keyboard.press("Tab");
+  await page.getByRole("textbox", { name: "Height" }).fill("20");
+  await page.keyboard.press("Enter");
+  await expect(page.getByRole("button", { name: "30 mm", exact: true })).toBeVisible();
+  await page.keyboard.press("Escape");
+  await page.keyboard.press("Enter");
+  await expect(page.getByText("Finished Sketch 1")).toBeVisible();
+
+  await page.getByRole("tab", { name: "Surface" }).click();
+  await page.getByRole("button", { name: /^Extrude as a surface/ }).click();
+  const distance = page.getByRole("textbox", { name: "Distance" });
+  await pickShape(page, 0, 0, distance);
+  await expect(page.getByRole("group", { name: "Make" }).getByRole("button", { name: "Surface" })).toHaveAttribute("aria-pressed", "true");
+  await distance.fill("12");
+  await distance.press("Enter");
+  await expect(page.getByText("Extruded one shape 12 mm")).toBeVisible();
+  await page.getByRole("treeitem", { name: /Body 1/ }).click();
+  // No inside: the solid would hold 7,200 mm³.
+  await expect(page.getByText("0 mm³", { exact: true })).toBeVisible({ timeout: 20_000 });
+});

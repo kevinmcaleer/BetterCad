@@ -1,10 +1,14 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type RefObject } from "react";
 import {
   addFinish,
+  addStitch,
   addSurface,
+  addTrim,
   newId,
+  trimPoint,
   updateFinish,
   updateSurface,
+  type ExtendHow,
   type FinishFeature,
   type ModelDoc,
   type Part,
@@ -19,11 +23,26 @@ import { PREVIEW_ID, type PreviewRequest } from "../kernel/usePreview";
 import { pickNames } from "../finish/names";
 
 /**
- * The Surface tab's first tools (#842). Offset surface (#873, #876): click faces of one body, set how far off them,
- * and they become a surface body of their own. Thicken (#874): click a surface, set the wall and the side, and it
- * becomes a solid. Nothing goes on the timeline until Enter; until then `preview` asks the kernel for the result.
+ * The Surface tab's tools (#842). Offset surface (#873, #876): click faces of one body, set how far off them, and
+ * they become a surface body of their own. Thicken (#874): click a surface, set the wall and the side, and it becomes
+ * a solid. Patch (#871): click an edge of a gap and it is filled with a new surface. Stitch (#880): click surfaces
+ * whose edges meet and they become one body, a solid when nothing is left open. Unstitch: click faces and they leave
+ * their body as a surface. Trim (#877): click a surface, the body that cuts it, then the pieces to remove. Extend
+ * (#879): click open edges of a surface and set how far to carry it on. Nothing goes on the timeline until Enter; until then `preview` asks the kernel for the
+ * result.
  */
-export type SurfaceToolId = "offsetSurface" | "thicken";
+export type SurfaceToolId = "offsetSurface" | "thicken" | "patch" | "stitch" | "unstitch" | "trim" | "extend";
+
+/** What each tool picks in the view. */
+const PICKS: Record<SurfaceToolId, "face" | "edge" | "body"> = {
+  offsetSurface: "face",
+  unstitch: "face",
+  patch: "edge",
+  extend: "edge",
+  thicken: "body",
+  stitch: "body",
+  trim: "body",
+};
 
 export interface SurfaceDeps {
   tool: SurfaceToolId;
@@ -43,6 +62,7 @@ export interface SurfaceDeps {
 const PREVIEW_BODY = "preview-surface";
 
 const faces = (n: number) => (n === 1 ? "1 face" : `${n} faces`);
+const surfaces = (n: number) => (n === 1 ? "1 surface" : `${n} surfaces`);
 
 export function useSurface(d: SurfaceDeps) {
   const deps = useRef(d);
@@ -52,17 +72,28 @@ export function useSurface(d: SurfaceDeps) {
   const [distance, setDistance] = useState(0);
   const [thickness, setThickness] = useState(2);
   const [side, setSide] = useState<ThickenSide>("out");
+  const [tangent, setTangent] = useState(false);
+  const [tolerance, setTolerance] = useState(0.01);
+  /** Stitch: the surfaces joined to the first one picked (`part`). */
+  const [others, setOthers] = useState<string[]>([]);
+  /** Trim: a point on each piece to remove, in the surface's own coordinates. */
+  const [drop, setDrop] = useState<[number, number, number][]>([]);
+  /** Extend: how far, and how the surface leaves its edge. */
+  const [reach, setReach] = useState(5);
+  const [how, setHow] = useState<ExtendHow>("natural");
   /** A step opened from the timeline: its sizes change, its picks stay. */
   const [editId, setEditId] = useState<string | null>(null);
-  const live = useRef({ part, refs, distance, thickness, side, editId });
-  live.current = { part, refs, distance, thickness, side, editId };
-  const offsetting = d.tool === "offsetSurface";
+  const live = useRef({ part, refs, distance, thickness, side, editId, tangent, tolerance, others, drop, reach, how });
+  live.current = { part, refs, distance, thickness, side, editId, tangent, tolerance, others, drop, reach, how };
+  const kind = PICKS[d.tool];
   const engineOf = useCallback((): Engine | null => d.view.current?.engine() ?? null, [d.view]);
 
   // Swapping between the two tools starts again.
   useEffect(() => {
     setPart(null);
     setRefs([]);
+    setOthers([]);
+    setDrop([]);
     setEditId(null);
   }, [d.tool]);
 
@@ -71,13 +102,15 @@ export function useSurface(d: SurfaceDeps) {
     if (part && !d.parts.some((p) => p.id === part)) {
       setPart(null);
       setRefs([]);
+      setOthers([]);
+      setDrop([]);
     }
   }, [part, d.parts]);
 
   useEffect(() => {
     const eng = engineOf();
     if (!eng || editId) return;
-    const kind = offsetting ? "face" : "body";
+    const tool = deps.current.tool;
     const isSurface = (id: string) => !!deps.current.meshes?.get(id)?.mesh.open;
     const nameOf = (id: string) => deps.current.parts.find((x) => x.id === id)?.name ?? "that body";
     eng.setInput({
@@ -85,15 +118,48 @@ export function useSurface(d: SurfaceDeps) {
         if (pressed) return;
         const hit = eng.pick(p.x, p.y, kind);
         const L = live.current;
-        eng.showHover(hit && (offsetting ? !L.part || hit.body === L.part : isSurface(hit.body)) ? hit : null);
+        // Trim: a surface first, then any other body to cut it with, then the surface again for its pieces.
+        const fits =
+          tool === "trim"
+            ? !L.part
+              ? isSurface(hit?.body ?? "")
+              : L.others.length
+                ? hit?.body === L.part
+                : hit?.body !== L.part
+            : kind === "body"
+              ? isSurface(hit?.body ?? "")
+              : (!L.part || hit?.body === L.part) && (tool !== "extend" || isSurface(hit?.body ?? ""));
+        eng.showHover(hit && fits ? hit : null);
       },
       down: (p) => {
         const hit = eng.pick(p.x, p.y, kind);
         if (!hit) return false;
         const L = live.current;
-        if (!offsetting) {
-          if (!isSurface(hit.body)) deps.current.say(`${nameOf(hit.body)} is solid already. Click a surface to thicken`, true);
-          else setPart(hit.body);
+        if (tool === "trim") {
+          if (!L.part) {
+            if (isSurface(hit.body)) setPart(hit.body);
+            else deps.current.say(`${nameOf(hit.body)} is a solid. Trim cuts surfaces: use Combine or Split body for solids`, true);
+          } else if (!L.others.length) {
+            if (hit.body === L.part) deps.current.say(`Now click the body that cuts ${nameOf(L.part)}`, true);
+            else setOthers([hit.body]);
+          } else {
+            const at = eng.surfaceAt(p.x, p.y);
+            const own = deps.current.parts.find((x) => x.id === L.part);
+            if (!at || at.body !== L.part || !own) deps.current.say(`Click a piece of ${nameOf(L.part)} to remove it`, true);
+            else setDrop((ds) => [...ds, trimPoint(own, at.point)]);
+          }
+          return true;
+        }
+        if (tool === "extend" && !isSurface(hit.body)) {
+          deps.current.say(`${nameOf(hit.body)} is a solid. Extend grows surfaces: use Push/pull for solids`, true);
+          return true;
+        }
+        if (kind === "body") {
+          if (!isSurface(hit.body))
+            deps.current.say(`${nameOf(hit.body)} is solid already. Click a surface to ${tool === "stitch" ? "stitch" : "thicken"}`, true);
+          else if (tool === "thicken" || !L.part) setPart(hit.body);
+          // Stitch: the first surface keeps its name; clicking another adds it, or takes it out again.
+          else if (hit.body !== L.part) setOthers((o) => (o.includes(hit.body) ? o.filter((x) => x !== hit.body) : [...o, hit.body]));
           return true;
         }
         if (L.part && hit.body !== L.part) {
@@ -110,16 +176,16 @@ export function useSurface(d: SurfaceDeps) {
       eng.setInput(null);
       eng.showHover(null);
     };
-  }, [offsetting, editId, engineOf]);
+  }, [kind, editId, engineOf]);
 
   const picks = useMemo<Pick[]>(
     () =>
       !part || editId
         ? []
-        : offsetting
-          ? refs.map((index) => ({ body: part, kind: "face" as const, index }))
-          : [{ body: part, kind: "body" as const, index: 0 }],
-    [part, refs, offsetting, editId],
+        : kind === "body"
+          ? [part, ...others].map((body) => ({ body, kind: "body" as const, index: 0 }))
+          : refs.map((index) => ({ body: part, kind, index })),
+    [part, refs, others, kind, editId],
   );
 
   const done = useCallback((typed?: number) => {
@@ -140,6 +206,45 @@ export function useSurface(d: SurfaceDeps) {
           ? `Made a surface ${Math.abs(by)} mm ${by > 0 ? "outside" : "inside"} ${faces(L.refs.length)} of ${name}`
           : `Copied ${faces(L.refs.length)} of ${name} as a surface`,
       );
+    } else if (D.tool === "patch") {
+      if (!L.part || !L.refs.length) return D.say("Click an edge of the gap to patch", true);
+      if (L.editId) D.update((doc) => updateSurface(doc, L.editId!, { tangent: L.tangent }), "Edit patch");
+      else {
+        const names = pickNames(D.meshes?.get(L.part)?.names, "edges", L.refs);
+        const params = { part: L.part, refs: L.refs, names, distance: 0, how: "patch" as const, tangent: L.tangent };
+        D.record((doc, at) => addSurface(doc, params, newId("f"), newId(), at), "Patch");
+      }
+      D.say(`Patched a gap in ${name}. Stitch joins the patch to it`);
+    } else if (D.tool === "unstitch") {
+      if (!L.part || !L.refs.length) return D.say("Click the faces to take off", true);
+      const names = pickNames(D.meshes?.get(L.part)?.names, "faces", L.refs);
+      const params = { part: L.part, refs: L.refs, names, distance: 0, how: "unstitch" as const };
+      D.record((doc, at) => addSurface(doc, params, newId("f"), newId(), at), "Unstitch");
+      D.say(`Took ${faces(L.refs.length)} off ${name} as a surface`);
+    } else if (D.tool === "trim") {
+      const [target, cutter, points] = [L.part, L.others[0], L.drop];
+      if (!target || !cutter) return D.say("Click a surface, then the body that cuts it", true);
+      if (!points.length) return D.say(`Click the pieces of ${name} to remove`, true);
+      D.record((doc, at) => addTrim(doc, target, cutter, points, newId("f"), at), "Trim");
+      D.say(`Trimmed ${name}`);
+    } else if (D.tool === "extend") {
+      if (!L.part || !L.refs.length) return D.say("Click an open edge of a surface to extend", true);
+      const size = typed ?? L.reach;
+      if (!size || (size < 0 && L.how !== "perpendicular")) return D.say("Type a distance above 0 mm", true);
+      if (L.editId) D.update((doc) => updateFinish(doc, L.editId!, { size, how: L.how }), "Edit extend");
+      else {
+        const names = pickNames(D.meshes?.get(L.part)?.names, "edges", L.refs);
+        const params = { type: "extend" as const, part: L.part, refs: L.refs, names, size, how: L.how };
+        D.record((doc, at) => addFinish(doc, params, newId("f"), at), "Extend");
+      }
+      D.say(`Extended ${name} by ${Math.abs(size)} mm`);
+    } else if (D.tool === "stitch") {
+      if (!L.part || !L.others.length) return D.say("Click two or more surfaces to stitch", true);
+      const within = typed ?? L.tolerance;
+      if (!(within > 0)) return D.say("Type a tolerance above 0 mm", true);
+      const [target, tools] = [L.part, L.others];
+      D.record((doc, at) => addStitch(doc, target, tools, within, newId("f"), at), "Stitch");
+      D.say(`Stitched ${surfaces(tools.length)} to ${name}`);
     } else {
       if (!L.part) return D.say("Click the surface to thicken", true);
       const size = typed ?? L.thickness;
@@ -153,6 +258,8 @@ export function useSurface(d: SurfaceDeps) {
     }
     setPart(null);
     setRefs([]);
+    setOthers([]);
+    setDrop([]);
     setEditId(null);
     D.onClose();
   }, []);
@@ -162,8 +269,13 @@ export function useSurface(d: SurfaceDeps) {
     setEditId(f.id);
     setPart(f.part);
     setRefs(f.refs);
-    if (f.type === "surface") setDistance(f.distance);
-    else {
+    if (f.type === "surface") {
+      setDistance(f.distance);
+      setTangent(!!f.tangent);
+    } else if (f.type === "extend") {
+      setReach(f.size);
+      setHow(f.how ?? "natural");
+    } else {
       setThickness(f.size);
       setSide(f.side ?? "out");
     }
@@ -172,6 +284,8 @@ export function useSurface(d: SurfaceDeps) {
   const clear = useCallback(() => {
     setPart(null);
     setRefs([]);
+    setOthers([]);
+    setDrop([]);
     engineOf()?.showHover(null);
   }, [engineOf]);
 
@@ -180,7 +294,31 @@ export function useSurface(d: SurfaceDeps) {
     if (!part) return null;
     const i = editId ? d.doc.features.findIndex((f) => f.id === editId) : -1;
     if (editId && i < 0) return null;
-    if (offsetting) {
+    if (d.tool === "unstitch") return null;
+    if (d.tool === "stitch") {
+      if (!others.length || !(tolerance > 0)) return null;
+      return { doc: addStitch(d.doc, part, others, tolerance, PREVIEW_ID, d.at), upTo: d.at + 1, step: PREVIEW_ID, show: [part], dim: others };
+    }
+    if (d.tool === "trim") {
+      if (!others[0]) return null;
+      return { doc: addTrim(d.doc, part, others[0], drop, PREVIEW_ID, d.at), upTo: d.at + 1, step: PREVIEW_ID, show: [part] };
+    }
+    if (d.tool === "extend") {
+      if (!refs.length || !reach || (reach < 0 && how !== "perpendicular")) return null;
+      if (editId) return { doc: updateFinish(d.doc, editId, { size: reach, how }), upTo: i + 1, step: editId, show: [part] };
+      const params = { type: "extend" as const, part, refs, size: reach, how };
+      return { doc: addFinish(d.doc, params, PREVIEW_ID, d.at), upTo: d.at + 1, step: PREVIEW_ID, show: [part] };
+    }
+    if (d.tool === "patch") {
+      if (!refs.length) return null;
+      if (editId) {
+        const f = d.doc.features[i] as SurfaceFeature;
+        return { doc: updateSurface(d.doc, editId, { tangent }), upTo: i + 1, step: editId, show: [f.body.id] };
+      }
+      const params = { part, refs, distance: 0, how: "patch" as const, tangent };
+      return { doc: addSurface(d.doc, params, PREVIEW_ID, PREVIEW_BODY, d.at), upTo: d.at + 1, step: PREVIEW_ID, show: [PREVIEW_BODY] };
+    }
+    if (d.tool === "offsetSurface") {
       if (!refs.length) return null;
       if (editId) {
         const f = d.doc.features[i] as SurfaceFeature;
@@ -198,18 +336,42 @@ export function useSurface(d: SurfaceDeps) {
       step: PREVIEW_ID,
       show: [part],
     };
-  }, [d.doc, d.at, part, refs, distance, thickness, side, editId, offsetting]);
+  }, [d.tool, d.doc, d.at, part, refs, others, distance, thickness, side, tangent, tolerance, editId, drop, reach, how]);
 
   const partName = part ? (d.parts.find((p) => p.id === part)?.name ?? null) : null;
   const help = editId
-    ? "Change the size. Enter keeps it, Esc leaves it as it was."
-    : offsetting
+    ? "Change the settings. Enter keeps them, Esc leaves it as it was."
+    : d.tool === "offsetSurface"
       ? part
         ? `Click more faces of ${partName}, or a picked one to drop it. Enter makes the surface.`
         : "Click the faces to copy as a surface."
-      : part
-        ? `Set how thick and which side. Enter thickens ${partName}.`
-        : "Click the surface to thicken.";
+      : d.tool === "unstitch"
+        ? part
+          ? `Click more faces of ${partName}, or a picked one to drop it. Enter takes them off.`
+          : "Click the faces to take off their body."
+        : d.tool === "patch"
+          ? part
+            ? `Enter fills the gap in ${partName}. Click more edges if the loop wasn't found from one.`
+            : "Click an edge of the gap to patch."
+          : d.tool === "trim"
+            ? !part
+              ? "Click the surface to trim."
+              : !others.length
+                ? `Click the body that cuts ${partName}.`
+                : drop.length
+                  ? "Click more pieces to remove. Enter trims the surface."
+                  : `Click the pieces of ${partName} to remove.`
+            : d.tool === "extend"
+              ? part
+                ? `Set how far and which way. Click more open edges of ${partName}, or Enter to extend it.`
+                : "Click an open edge of a surface to extend."
+              : d.tool === "stitch"
+                ? part
+                  ? `Click the surfaces to join to ${partName}. Enter stitches them.`
+                  : "Click the first surface to stitch."
+                : part
+                  ? `Set how thick and which side. Enter thickens ${partName}.`
+                  : "Click the surface to thicken.";
 
   return {
     tool: d.tool,
@@ -223,6 +385,19 @@ export function useSurface(d: SurfaceDeps) {
     setThickness,
     side,
     setSide,
+    tangent,
+    setTangent,
+    tolerance,
+    setTolerance,
+    others,
+    otherName: others[0] ? (d.parts.find((p) => p.id === others[0])?.name ?? null) : null,
+    drop,
+    /** Trim: every piece back, the surface and its cutting body still picked. */
+    restore: () => setDrop([]),
+    reach,
+    setReach,
+    how,
+    setHow,
     editing: !!editId,
     done,
     edit,

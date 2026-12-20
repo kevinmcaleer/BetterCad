@@ -16,6 +16,18 @@ const session = (c: Partial<SurfaceSession>) =>
     setThickness: vi.fn(),
     side: "out",
     setSide: vi.fn(),
+    tangent: false,
+    setTangent: vi.fn(),
+    tolerance: 0.01,
+    setTolerance: vi.fn(),
+    others: [],
+    otherName: null,
+    drop: [],
+    restore: vi.fn(),
+    reach: 5,
+    setReach: vi.fn(),
+    how: "natural",
+    setHow: vi.fn(),
     editing: false,
     done: vi.fn(),
     edit: vi.fn(),
@@ -73,5 +85,68 @@ describe("Thicken panel (#874)", () => {
     expect(screen.getByRole("alert")).toHaveTextContent("Try a thinner wall");
     fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
     expect(cancel).toHaveBeenCalled();
+  });
+});
+
+describe("Patch, Stitch and Unstitch panels (#871, #880)", () => {
+  it("Patch picks edges and how the patch meets them", () => {
+    const x = session({ tool: "patch", part: "box", partName: "Box 1", refs: [3] });
+    render(<SurfacePanel x={x} onCancel={() => {}} />);
+    expect(screen.getByText(/One click on an open edge finds the whole loop/)).toBeInTheDocument();
+    expect(screen.getByRole("group", { name: "How the patch meets its edges" }).querySelector("[aria-pressed=true]")).toHaveTextContent("Touching");
+    fireEvent.click(screen.getByRole("button", { name: "Tangent" }));
+    expect(x.setTangent).toHaveBeenCalledWith(true);
+    fireEvent.click(screen.getByRole("button", { name: "OK" }));
+    expect(x.done).toHaveBeenCalled();
+  });
+
+  it("Stitch needs two surfaces, and takes a tolerance", () => {
+    const one = session({ tool: "stitch", part: "a", partName: "Surface 1" });
+    const { unmount } = render(<SurfacePanel x={one} onCancel={() => {}} />);
+    expect(screen.getByRole("button", { name: "OK" })).toHaveAttribute("aria-disabled", "true");
+    unmount();
+    const two = session({ tool: "stitch", part: "a", partName: "Surface 1", others: ["b"] });
+    render(<SurfacePanel x={two} onCancel={() => {}} />);
+    expect(screen.getByText("2 selected")).toBeInTheDocument();
+    const t = screen.getByRole("textbox", { name: /Tolerance/ });
+    fireEvent.change(t, { target: { value: "0.1" } });
+    fireEvent.keyDown(t, { key: "Enter" });
+    expect(two.done).toHaveBeenCalledWith(0.1);
+  });
+
+  it("Unstitch says what happens to the body", () => {
+    render(<SurfacePanel x={session({ tool: "unstitch", part: "box", partName: "Box 1", refs: [5] })} onCancel={() => {}} />);
+    expect(screen.getByText(/the body is left open where they were/)).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "OK" })).not.toHaveAttribute("aria-disabled", "true");
+  });
+});
+
+describe("Trim and Extend panels (#877, #879)", () => {
+  it("Trim walks from the surface, to the body that cuts it, to the pieces to remove", () => {
+    const { rerender } = render(<SurfacePanel x={session({ tool: "trim" })} onCancel={() => {}} />);
+    expect(screen.getByText("Click a surface")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "OK" })).toHaveAttribute("aria-disabled", "true");
+    rerender(<SurfacePanel x={session({ tool: "trim", part: "s", partName: "Surface 1" })} onCancel={() => {}} />);
+    expect(screen.getByText("Click a body")).toBeInTheDocument();
+    const x = session({ tool: "trim", part: "s", partName: "Surface 1", others: ["b"], otherName: "Box 2", drop: [[1, 2, 3]] });
+    rerender(<SurfacePanel x={x} onCancel={() => {}} />);
+    expect(screen.getByText("Box 2")).toBeInTheDocument();
+    expect(screen.getByText(/The cutting body stays as it is\./)).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Put every piece back" }));
+    expect(x.restore).toHaveBeenCalled();
+    fireEvent.click(screen.getByRole("button", { name: "OK" }));
+    expect(x.done).toHaveBeenCalled();
+  });
+
+  it("Extend takes a distance and how the surface leaves its edge", () => {
+    const x = session({ tool: "extend", part: "s", partName: "Surface 1", refs: [2] });
+    render(<SurfacePanel x={x} onCancel={() => {}} />);
+    expect(screen.getByRole("group", { name: "Type" }).querySelector("[aria-pressed=true]")).toHaveTextContent("Natural");
+    fireEvent.click(screen.getByRole("button", { name: "Square" }));
+    expect(x.setHow).toHaveBeenCalledWith("perpendicular");
+    const d = screen.getByRole("textbox", { name: /Distance/ });
+    fireEvent.change(d, { target: { value: "7.5" } });
+    fireEvent.keyDown(d, { key: "Enter" });
+    expect(x.done).toHaveBeenCalledWith(7.5);
   });
 });

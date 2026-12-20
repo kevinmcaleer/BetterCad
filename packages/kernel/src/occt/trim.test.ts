@@ -1,0 +1,128 @@
+import type { TopoDS_Shape } from "replicad-opencascadejs";
+import { beforeAll, describe, expect, it } from "vitest";
+import { loadOCCT, type OC } from "./oc";
+import { boundingBox, box, count, cylinder, elements, measure, place } from "./shapes";
+import { extend, isSurface, openEdges, sheetOf, trim, withoutFaces } from "./surfaces";
+
+let oc: OC;
+beforeAll(async () => {
+  oc = await loadOCCT();
+}, 60_000);
+
+const at = (shape: TopoDS_Shape, x: number, y: number, z: number) => place(oc, shape, { position: { x, y, z } });
+/** The top of a 40 × 20 × 20 mm box, as a surface: x from -20 to 20, z = 20. */
+const top = () => sheetOf(oc, box(oc, { x: 40, y: 20, z: 20 }), [5], 0);
+/** The number of the open edge of `sheet` whose middle is nearest a point. */
+function rim(sheet: TopoDS_Shape, near: [number, number, number]): number {
+  const all = elements(oc, sheet, "edge");
+  let best = -1;
+  let off = Infinity;
+  for (const e of openEdges(oc, sheet)) {
+    const b = boundingBox(oc, e);
+    const m = [(b.min[0] + b.max[0]) / 2, (b.min[1] + b.max[1]) / 2, (b.min[2] + b.max[2]) / 2];
+    const d = Math.hypot(m[0]! - near[0], m[1]! - near[1], m[2]! - near[2]);
+    if (d < off) [best, off] = [all.findIndex((x) => x.IsSame(e)), d];
+  }
+  return best;
+}
+
+describe("Trim (#877)", () => {
+  const bar = () => at(box(oc, { x: 10, y: 60, z: 60 }), 0, 0, -10);
+
+  it("splits a surface where a body crosses it and keeps every piece until one is picked", () => {
+    const all = trim(oc, top(), bar());
+    expect(count(oc, all, "face")).toBe(3);
+    expect(measure(oc, all).area).toBeCloseTo(800, 4);
+  });
+  it("takes away the piece nearest each point picked", () => {
+    const one = trim(oc, top(), bar(), [[15, 0, 20]]);
+    expect(isSurface(oc, one)).toBe(true);
+    expect(count(oc, one, "face")).toBe(2);
+    expect(measure(oc, one).area).toBeCloseTo(500, 4);
+    const ends = trim(oc, top(), bar(), [
+      [15, 0, 20],
+      [-15, 3, 20],
+    ]);
+    expect(count(oc, ends, "face")).toBe(1);
+    expect(measure(oc, ends).area).toBeCloseTo(200, 4);
+  });
+  it("cuts with another surface", () => {
+    const wall = at(sheetOf(oc, box(oc, { x: 40, y: 60, z: 60 }), [0], 0), 25, 0, -10);
+    const b = boundingBox(oc, wall);
+    expect(b.min[0]).toBeCloseTo(b.max[0], 6);
+    const out = trim(oc, top(), wall, [[10, 0, 20]]);
+    expect(measure(oc, out).area).toBeCloseTo(20 * (b.min[0] + 20), 4);
+  });
+  it("keeps the faces of one side together as one piece", () => {
+    const open = withoutFaces(oc, box(oc, { x: 40, y: 20, z: 20 }), [5]);
+    const wall = at(sheetOf(oc, box(oc, { x: 40, y: 60, z: 60 }), [0], 0), 20, 0, -10);
+    const out = trim(oc, open, wall, [[15, 0, 0]]);
+    // Half of an open box: half a floor, half of two walls, and one end.
+    expect(measure(oc, out).area).toBeCloseTo(400 + 400 + 400 + 400, 4);
+  });
+  it("says so when the cut misses, takes everything, or the body is solid", () => {
+    expect(() => trim(oc, top(), at(bar(), 100, 0, 0))).toThrow(/doesn't cut this surface in two/);
+    expect(() =>
+      trim(oc, top(), bar(), [
+        [15, 0, 20],
+        [-15, 0, 20],
+        [0, 0, 20],
+      ]),
+    ).toThrow(/whole surface away/);
+    expect(() => trim(oc, box(oc, { x: 40, y: 20, z: 20 }), bar())).toThrow(/Trim cuts surfaces/);
+  });
+});
+
+describe("Extend (#879)", () => {
+  it("carries a flat surface on past an edge", () => {
+    for (const how of ["natural", "tangent"] as const) {
+      const s = top();
+      const out = extend(oc, s, [rim(s, [20, 0, 20])], 5, how);
+      expect(count(oc, out, "face")).toBe(2);
+      expect(openEdges(oc, out)).toHaveLength(6);
+      expect(measure(oc, out).area).toBeCloseTo(900, 4);
+      const b = boundingBox(oc, out);
+      expect([b.min[0], b.max[0], b.min[2], b.max[2]].map((v) => Math.round(v * 1e4) / 1e4)).toEqual([-20, 25, 20, 20]);
+    }
+  });
+  it("turns square to the surface, either way", () => {
+    const s = top();
+    const up = boundingBox(oc, extend(oc, s, [rim(s, [20, 0, 20])], 5, "perpendicular"));
+    const down = boundingBox(oc, extend(oc, s, [rim(s, [20, 0, 20])], -5, "perpendicular"));
+    expect(up.max[2] - up.min[2]).toBeCloseTo(5, 4);
+    expect(down.max[2] - down.min[2]).toBeCloseTo(5, 4);
+    expect(up.max[2]).not.toBeCloseTo(down.max[2], 1);
+    expect(up.max[0]).toBeCloseTo(20, 4);
+  });
+  it("extends several edges in one go", () => {
+    const s = top();
+    const out = extend(oc, s, [rim(s, [20, 0, 20]), rim(s, [-20, 0, 20])], 5, "tangent");
+    expect(measure(oc, out).area).toBeCloseTo(1000, 4);
+  });
+  it("follows a round wall on past its rim", () => {
+    const c = cylinder(oc, { x: 20, y: 20, z: 30 });
+    const caps = elements(oc, c, "face")
+      .map((f, i) => ({ i, b: boundingBox(oc, f) }))
+      .filter((f) => f.b.max[2] - f.b.min[2] < 1e-6)
+      .map((f) => f.i);
+    const wall = withoutFaces(oc, c, caps);
+    const area = measure(oc, wall).area;
+    for (const how of ["natural", "tangent"] as const) {
+      const out = extend(oc, wall, [rim(wall, [0, 0, 30])], 5, how);
+      const b = boundingBox(oc, out);
+      expect(b.max[2]).toBeCloseTo(35, 3);
+      expect(b.max[0]).toBeCloseTo(10, 3);
+      expect(measure(oc, out).area / area).toBeCloseTo(35 / 30, 3);
+      expect(openEdges(oc, out)).toHaveLength(2);
+    }
+  });
+  it("says so for an edge that isn't open, a solid, or no distance", () => {
+    const b = box(oc, { x: 40, y: 20, z: 20 });
+    const open = withoutFaces(oc, b, [5]);
+    const shared = elements(oc, open, "edge").findIndex((e) => !openEdges(oc, open).some((o) => o.IsSame(e)));
+    expect(() => extend(oc, open, [shared], 5)).toThrow(/open edges/);
+    expect(() => extend(oc, b, [0], 5)).toThrow(/Extend grows surfaces/);
+    expect(() => extend(oc, top(), [0], 0)).toThrow(/above 0 mm/);
+    expect(() => extend(oc, top(), [0], -5, "tangent")).toThrow(/above 0 mm/);
+  });
+});

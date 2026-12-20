@@ -96,6 +96,22 @@ describe("ExtrudeBar", () => {
     expect(obj.pickFrom).toHaveBeenCalledWith(true);
   });
 
+  it("offers Solid or Surface for a new body, when started from the Surface tab (#870)", async () => {
+    // From the Model tab the panel stays as it was.
+    const plain = render(<ExtrudeBar x={session({ operation: "new", distance: 10 })} parts={parts} />);
+    expect(screen.queryByRole("group", { name: "Make" })).toBeNull();
+    plain.unmount();
+    const x = { ...session({ operation: "new", distance: 10 }), surfaceMode: true };
+    const { unmount } = render(<ExtrudeBar x={x} parts={parts} />);
+    const make = screen.getByRole("group", { name: "Make" });
+    expect(make.querySelector("[aria-pressed=true]")).toHaveTextContent("Solid");
+    await userEvent.click(within(make).getByRole("button", { name: "Surface" }));
+    expect(x.change).toHaveBeenCalledWith({ surface: true });
+    unmount();
+    render(<ExtrudeBar x={{ ...session({ operation: "cut" }, ["a"]), surfaceMode: true }} parts={parts} />);
+    expect(screen.queryByRole("group", { name: "Make" })).toBeNull();
+  });
+
   it("leans the sides in by a taper, but not through all (#402)", async () => {
     const x = session({ taper: 5 }, ["a"]);
     const { rerender } = render(<ExtrudeBar x={x} parts={parts} />);

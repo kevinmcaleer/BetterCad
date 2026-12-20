@@ -1,6 +1,6 @@
 import { useEffect, type KeyboardEvent, type MutableRefObject } from "react";
-import { Button, FeaturePanel, FeaturePicker, FeatureRow, NumberField, PanelNote, evaluate } from "@bettercad/ui";
-import type { FinishFeature, SurfaceFeature, ThickenSide } from "../state/document";
+import { Button, FeaturePanel, FeaturePicker, FeatureRow, NumberField, PanelNote, evaluate, type IconName } from "@bettercad/ui";
+import type { ExtendHow, FinishFeature, SurfaceFeature, ThickenSide } from "../state/document";
 import type { PreviewBody } from "../viewport/engine";
 import type { Pick } from "../viewport/ids";
 import { usePreview, type PreviewView } from "../kernel/usePreview";
@@ -11,6 +11,12 @@ const SIDES: { id: ThickenSide; label: string; title: string }[] = [
   { id: "out", label: "Out", title: "Add the wall on the side the surface faces" },
   { id: "in", label: "In", title: "Add the wall behind the surface" },
   { id: "both", label: "Both", title: "Half the wall on each side" },
+];
+
+const HOWS: { id: ExtendHow; label: string; title: string }[] = [
+  { id: "natural", label: "Natural", title: "Carry the surface on as it curves" },
+  { id: "tangent", label: "Tangent", title: "Leave the edge in a straight line" },
+  { id: "perpendicular", label: "Square", title: "Turn square to the surface. A minus distance turns the other way" },
 ];
 
 /** What the tool has picked and would make, for the editor to hand to the view. */
@@ -75,6 +81,116 @@ export function SurfacePanel({ x, preview, onCancel }: { x: SurfaceSession; prev
   const error = preview?.error ? <PanelNote tone="error">{preview.error}</PanelNote> : null;
   const cancel = { title: "Put the tool down", onClick: onCancel };
   const n = x.refs.length;
+  if (x.tool === "patch" || x.tool === "unstitch" || x.tool === "stitch") {
+    const patching = x.tool === "patch";
+    const stitching = x.tool === "stitch";
+    const count = stitching ? (x.part ? 1 + x.others.length : 0) : n;
+    const title = patching ? "Patch" : stitching ? "Stitch" : "Unstitch";
+    const what = stitching ? "surfaces" : patching ? "edges" : "faces";
+    return (
+      <FeaturePanel
+        title={title}
+        icon={x.tool as IconName}
+        onFieldEnter={stitching ? onFieldEnter : undefined}
+        cancel={cancel}
+        ok={{
+          title: patching ? "Fill the gap" : stitching ? "Join the surfaces" : "Take the faces off",
+          disabled: stitching ? count < 2 : !n,
+          onClick: () => x.done(),
+        }}
+      >
+        <FeaturePicker
+          label={stitching ? "Surfaces" : patching ? "Edges" : "Faces"}
+          count={count}
+          empty={`Click ${what}`}
+          picking={!x.editing}
+          title={`Click ${what} in the view to add them`}
+          onPick={() => {}}
+          onClear={x.editing ? undefined : x.clear}
+          clearTitle={`Take every ${what.slice(0, -1)} out`}
+        />
+        {patching && (
+          <FeatureRow label="Edge">
+            <span role="group" aria-label="How the patch meets its edges" className="bc-segmented">
+              <Button label="Touching" title="The patch meets the edges, with a crease" on={!x.tangent} onClick={() => x.setTangent(false)} />
+              <Button label="Tangent" title="The patch leaves each edge in line with the face beside it" on={x.tangent} onClick={() => x.setTangent(true)} />
+            </span>
+          </FeatureRow>
+        )}
+        {stitching && <NumberField id="bc-surface-size" label="Tolerance" unit="mm" value={x.tolerance} min={0.001} onCommit={x.setTolerance} />}
+        <PanelNote>
+          {patching
+            ? "One click on an open edge finds the whole loop round the gap. A flat loop gets a flat face."
+            : stitching
+              ? "Edges closer than the tolerance join. With no edge left open, the result is a solid."
+              : "The faces become a surface of their own, and the body is left open where they were."}
+        </PanelNote>
+        {error}
+      </FeaturePanel>
+    );
+  }
+  if (x.tool === "trim") {
+    const k = x.drop.length;
+    return (
+      <FeaturePanel
+        title="Trim"
+        icon="trimSurface"
+        cancel={cancel}
+        ok={{ title: "Remove the picked pieces", disabled: !x.part || !x.others.length || !k, onClick: () => x.done() }}
+      >
+        <FeatureRow label="Surface">
+          <span>{x.partName ?? "Click a surface"}</span>
+        </FeatureRow>
+        <FeatureRow label="Cut with">
+          <span>{x.otherName ?? (x.part ? "Click a body" : "")}</span>
+        </FeatureRow>
+        <FeaturePicker
+          label="Remove"
+          count={k}
+          empty="Click pieces"
+          picking={!!x.others.length}
+          title="Click pieces of the surface in the view to remove them"
+          onPick={() => {}}
+          onClear={k ? x.restore : undefined}
+          clearTitle="Put every piece back"
+        />
+        <PanelNote>The surface is cut where the other body crosses it. The cutting body stays as it is.</PanelNote>
+        {error}
+      </FeaturePanel>
+    );
+  }
+  if (x.tool === "extend") {
+    return (
+      <FeaturePanel
+        title="Extend"
+        icon="extendSurface"
+        onFieldEnter={onFieldEnter}
+        cancel={cancel}
+        ok={{ title: "Extend the surface", disabled: !n, onClick: () => x.done() }}
+      >
+        <FeaturePicker
+          label="Edges"
+          count={n}
+          empty="Click open edges"
+          picking={!x.editing}
+          title={x.editing ? "The edges this step extends" : "Click open edges in the view to add them"}
+          onPick={() => {}}
+          onClear={x.editing ? undefined : x.clear}
+          clearTitle="Take every edge out"
+        />
+        <NumberField id="bc-surface-size" label="Distance" unit="mm" value={x.reach} onCommit={x.setReach} />
+        <FeatureRow label="Type">
+          <span role="group" aria-label="Type" className="bc-segmented">
+            {HOWS.map((h) => (
+              <Button key={h.id} label={h.label} title={h.title} on={x.how === h.id} onClick={() => x.setHow(h.id)} />
+            ))}
+          </span>
+        </FeatureRow>
+        <PanelNote>An open edge is one where the surface stops. Each edge picked grows by the distance.</PanelNote>
+        {error}
+      </FeaturePanel>
+    );
+  }
   if (x.tool === "offsetSurface") {
     return (
       <FeaturePanel

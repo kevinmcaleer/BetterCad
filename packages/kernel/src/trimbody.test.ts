@@ -1,0 +1,85 @@
+import { beforeAll, describe, expect, it } from "vitest";
+import { addFinish, addPart, addSurface, addTrim, build, changeParts, featureSummary, newDoc, updateTrim, type ModelDoc } from "./document";
+import { loadOCCT, type OC } from "./occt/oc";
+import { ModelBuilder } from "./occt/model";
+import { meshBounds } from "./mesh";
+import { loadBcad, saveBcad } from "./bcad";
+
+let oc: OC;
+beforeAll(async () => {
+  oc = await loadOCCT();
+}, 60_000);
+
+/** A 20 × 10 × 5 plate, its top copied as the surface "lid", and a 4 mm bar standing through the middle of it. */
+function scene(): ModelDoc {
+  let doc = changeParts(addPart(newDoc(), "box", "plate"), ["plate"], "size", { x: 20, y: 10, z: 5 });
+  doc = addSurface(doc, { part: "plate", refs: [5], distance: 0 }, "s1", "lid");
+  doc = changeParts(addPart(doc, "box", "bar"), ["bar"], "size", { x: 4, y: 30, z: 30 });
+  return changeParts(doc, ["bar"], "position", { ...build(doc).parts.find((p) => p.id === "plate")!.position, z: -10 });
+}
+const body = (doc: ModelDoc, id: string) => {
+  const r = new ModelBuilder(oc).build(doc);
+  const b = r.bodies.find((x) => x.id === id);
+  return { failed: r.failed, measure: b?.measure, open: b?.mesh.open, box: b ? meshBounds(b.mesh) : undefined };
+};
+/** A point on the lid, x mm from its middle, in the lid's own coordinates. */
+const on = (doc: ModelDoc, x: number): [number, number, number] => {
+  const lid = body(doc, "lid").box!;
+  const plate = build(doc).parts.find((p) => p.id === "plate")!.position;
+  return [(lid.min[0] + lid.max[0]) / 2 - plate.x + x, (lid.min[1] + lid.max[1]) / 2 - plate.y, lid.max[2] - plate.z];
+};
+
+describe("Trim (#877)", () => {
+  it("splits the surface along the bar and keeps every piece until one is picked", () => {
+    const doc = addTrim(scene(), "lid", "bar", [], "t1");
+    expect(doc.features.at(-1)!.name).toBe("Trim 1");
+    expect(build(doc).parts.map((p) => p.id)).toEqual(["plate", "lid", "bar"]);
+    const lid = body(doc, "lid");
+    expect(lid.failed).toEqual([]);
+    expect(lid.measure).toMatchObject({ solids: 0, faces: 3, volume: 0 });
+    expect(lid.measure!.area).toBeCloseTo(200, 5);
+    expect(lid.open).toBe(true);
+  });
+  it("takes the picked pieces away and leaves the cutting body alone", () => {
+    const base = scene();
+    let doc = addTrim(base, "lid", "bar", [on(base, 7)], "t1");
+    expect(body(doc, "lid").measure!.area).toBeCloseTo(120, 5);
+    expect(body(doc, "bar").measure!.volume).toBeCloseTo(4 * 30 * 30, 3);
+    expect(featureSummary(doc, doc.features.at(-1)!)).toBe("Surface 1 along Box 2, 1 piece removed");
+    doc = updateTrim(doc, "t1", [on(base, 7), on(base, -7)]);
+    expect(body(doc, "lid").measure).toMatchObject({ faces: 1 });
+    expect(body(doc, "lid").measure!.area).toBeCloseTo(40, 5);
+    const again = loadBcad(saveBcad(doc));
+    expect("doc" in again && body(again.doc, "lid").measure!.area).toBeCloseTo(40, 5);
+  });
+  it("marks the step when the bar misses the surface", () => {
+    const doc = addTrim(changeParts(scene(), ["bar"], "position", { x: 500 }), "lid", "bar", [], "t1");
+    expect(body(doc, "lid").failed).toEqual([["t1", "The cutting body doesn't cut this surface in two. Move it so it crosses the surface from edge to edge."]]);
+  });
+  it("turns a solid away", () => {
+    const doc = addTrim(scene(), "plate", "bar", [], "t1");
+    expect(body(doc, "plate").failed).toEqual([["t1", "Trim cuts surfaces. To cut a solid, use Combine or Split body."]]);
+  });
+});
+
+describe("Extend (#879)", () => {
+  it("carries the surface on past an edge, each way it can leave", () => {
+    for (const how of ["natural", "tangent", "perpendicular"] as const) {
+      const doc = addFinish(scene(), { type: "extend", part: "lid", refs: [0], size: 5, how }, "e1");
+      expect(doc.features.at(-1)!.name).toBe("Extend 1");
+      const lid = body(doc, "lid");
+      expect(lid.failed).toEqual([]);
+      expect(lid.measure).toMatchObject({ solids: 0, faces: 2 });
+      expect([250, 300]).toContain(Math.round(lid.measure!.area));
+      expect(lid.box!.max[2] - lid.box!.min[2]).toBeCloseTo(how === "perpendicular" ? 5 : 0, 5);
+    }
+  });
+  it("says what it did on its tile, and what is wrong when it can't", () => {
+    let doc = addFinish(scene(), { type: "extend", part: "lid", refs: [0, 1], size: 5, how: "tangent" }, "e1");
+    expect(featureSummary(doc, doc.features.at(-1)!)).toBe("5 mm at a tangent, 2 edges of Surface 1");
+    doc = addFinish(scene(), { type: "extend", part: "lid", refs: [0], size: 0 }, "e1");
+    expect(body(doc, "lid").failed).toEqual([["e1", "Give it a distance above 0 mm"]]);
+    doc = addFinish(scene(), { type: "extend", part: "plate", refs: [0], size: 5 }, "e1");
+    expect(body(doc, "plate").failed).toEqual([["e1", "Extend grows surfaces. To grow a solid, use Push/Pull."]]);
+  });
+});

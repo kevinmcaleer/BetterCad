@@ -20,6 +20,7 @@ import {
   prismOf,
   pushPull,
   offsetFaces,
+  revolveAxis,
   revolveOf,
   loftOf,
   sweepOf,
@@ -35,7 +36,7 @@ import { bodyRef } from "./construct";
 import { triangles } from "./occt/export";
 import { meshSolid } from "./occt/imports";
 import { plug } from "./occt/plug";
-import { sheetOf, thicken } from "./occt/surfaces";
+import { extend, openEdges, patch, sheetOf, stitch, thicken, trim, uncapped, withoutFaces } from "./occt/surfaces";
 import { recognise } from "./recognise";
 import { extent, pickProfiles, startDistance, upToDistance, splineSeg, type PrismSpec, type ProfileSeg } from "./extrude";
 import { createRequire } from "node:module";
@@ -235,6 +236,11 @@ const centred = (w: number) => rectAt(-w / 2, -w / 2, w, w);
 const square = (w: number) => ({ outer: centred(w), holes: [] as ProfileSeg[][], area: w * w });
 
 /** The first face of a shape that is round, or else flat with its outward normal nearest `dir`. */
+/** One edge of a surface's open boundary, numbered as `elements` lists edges. */
+const rimEdge = (oc: OC, shape: TopoDS_Shape): number => {
+  const rim = openEdges(oc, shape)[0]!;
+  return elements(oc, shape, "edge").findIndex((e) => e.IsSame(rim));
+};
 const faceToward = (oc: OC, shape: TopoDS_Shape, dir: [number, number, number] | "round"): number => {
   let best = -1;
   let score = -Infinity;
@@ -620,6 +626,38 @@ const cases: Record<string, (oc: OC) => TopoDS_Shape> = {
   "thicken-tube": (oc) => {
     const c = cylinder(oc, { x: 10, y: 10, z: 20 });
     return thicken(oc, sheetOf(oc, c, [faceToward(oc, c, "round")], 0), 1, "in");
+  },
+  // Extrude and Revolve as surfaces (#870): a box's four walls with no ends, and a quarter turn of a rectangle without
+  // its two flat ends.
+  "extrude-surface": (oc) => uncapped(oc, box(oc, { x: 20, y: 10, z: 30 }), { across: [0, 0, 1] }),
+  "revolve-surface-quarter": (oc) => {
+    const spec = { frame: XZ, profiles: [{ outer: rectAt(5, 0, 10, 30), holes: [], area: 300 }], axis: Z_AXIS, angle: 90 };
+    return uncapped(oc, revolveOf(oc, spec), { round: revolveAxis(spec) });
+  },
+  // Patch (#871) and Stitch (#880): a box with its top and one side off, the gap over the corner filled with a smooth
+  // face, and the box with only its top off, patched flat and stitched back into a solid.
+  "patch-corner": (oc) => {
+    const b = box(oc, { x: 20, y: 20, z: 20 });
+    const open = withoutFaces(oc, b, [faceToward(oc, b, [0, 0, 1]), faceToward(oc, b, [1, 0, 0])]);
+    return patch(oc, open, [rimEdge(oc, open)]);
+  },
+  "stitch-box": (oc) => {
+    const b = box(oc, { x: 20, y: 20, z: 20 });
+    const open = withoutFaces(oc, b, [faceToward(oc, b, [0, 0, 1])]);
+    return stitch(oc, open, patch(oc, open, [rimEdge(oc, open)]));
+  },
+  // Trim (#877): an open box cut by a cylinder standing through its floor, the disc inside the cylinder taken away.
+  // Extend (#879): a tube's wall carried 5 mm on past its top rim, following its curve.
+  "trim-open-box": (oc) => {
+    const b = box(oc, { x: 30, y: 30, z: 10 });
+    const open = withoutFaces(oc, b, [faceToward(oc, b, [0, 0, 1])]);
+    const tool = place(oc, cylinder(oc, { x: 10, y: 10, z: 20 }), { position: { x: 0, y: 0, z: -10 } });
+    return trim(oc, open, tool, [[0, 0, 0]]);
+  },
+  "extend-tube": (oc) => {
+    const c = cylinder(oc, { x: 20, y: 20, z: 30 });
+    const wall = withoutFaces(oc, c, [faceToward(oc, c, [0, 0, 1]), faceToward(oc, c, [0, 0, -1])]);
+    return extend(oc, wall, [rimEdge(oc, wall)], 5, "natural");
   },
   // Holes (#70), into the top of a plate.
   "hole-m3-plate": (oc) => holes(oc, box(oc, { x: 20, y: 20, z: 5 }), holeOn(5, { size: "M3", fit: "printed", head: "none", depth: null })),

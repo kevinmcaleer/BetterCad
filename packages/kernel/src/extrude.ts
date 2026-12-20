@@ -107,6 +107,8 @@ export interface PrismSpec {
    * holes (a circuit board, #649). They must not touch one another or the outline.
    */
   pierced?: boolean;
+  /** A surface (#870): the walls the outline sweeps, with no end caps. Only for a body of its own. */
+  surface?: true;
 }
 
 /** Revolve's geometry (#62): profiles turned round a line in their sketch plane. */
@@ -122,6 +124,8 @@ export interface RevolveSpec {
   angle: number;
   /** Degrees to start from (minus half the angle for a symmetric revolve). */
   start?: number;
+  /** A surface (#870): what the outline sweeps, with no flat ends. Only for a body of its own. */
+  surface?: true;
 }
 
 /**

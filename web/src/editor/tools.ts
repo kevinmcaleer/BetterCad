@@ -19,6 +19,11 @@ export type ToolId =
   | "offsetFace"
   | "offsetSurface"
   | "thicken"
+  | "patch"
+  | "stitch"
+  | "unstitch"
+  | "trim"
+  | "extend"
   | "hole"
   | "mount"
   | "gear"
@@ -158,6 +163,11 @@ export const TOOLS: Tool[] = [
     title: "Give a surface a wall",
     help: "Click the surface to thicken.",
   },
+  { id: "patch", label: "Patch", icon: "patch", title: "Fill a gap with a surface", help: "Click an edge of the gap to patch." },
+  { id: "stitch", label: "Stitch", icon: "stitch", title: "Join surfaces into one body", help: "Click the first surface to stitch." },
+  { id: "unstitch", label: "Unstitch", icon: "unstitch", title: "Take faces off a body as a surface", help: "Click the faces to take off their body." },
+  { id: "trim", label: "Trim", icon: "trimSurface", title: "Cut a surface with another body and remove pieces", help: "Click the surface to trim." },
+  { id: "extend", label: "Extend", icon: "extendSurface", title: "Grow a surface out from its open edges", help: "Click an open edge of a surface to extend." },
   {
     id: "measure",
     label: "Measure",
@@ -204,7 +214,7 @@ export const TOOL_GROUPS: { id: string; label: string; tools: Tool[] }[] = [
   { id: "make", label: "Make", tools: byId(["sketch", "extrude", "pushpull", "revolve", "loft", "sweep", "gear", "construct", "canvas"]) },
   { id: "change", label: "Change", tools: byId(["combine", "split", "hole", "fillet", "shell", "offsetFace", "pattern", "mount", "decal", "joint"]) },
   { id: "check", label: "Check", tools: byId(["measure", "section"]) },
-  { id: "surface", label: "Surface", tools: byId(["offsetSurface", "thicken"]) },
+  { id: "surface", label: "Surface", tools: byId(["offsetSurface", "patch", "thicken", "trim", "extend", "stitch", "unstitch"]) },
 ];
 
 export type ViewId = "iso" | "front" | "side" | "top";
