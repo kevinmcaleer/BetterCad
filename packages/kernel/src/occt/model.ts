@@ -35,7 +35,7 @@ import {
 import { tessellate, type Quality } from "./tessellate";
 import { NAMING_LIMIT, Namer, edgeNames, resolveNames } from "./naming";
 import { plug } from "./plug";
-import { extend, isSurface, patch, sheetOf, stitch, thicken, trim, uncapped, withoutFaces } from "./surfaces";
+import { extend, isSurface, mergeFaces, patch, sheetOf, stitch, thicken, trim, uncapped, untrim, withoutFaces } from "./surfaces";
 import { fromPartLocal } from "../extrude";
 import type { Recognition, RecogniseOptions, V3 } from "../recognise";
 import { build, poseNesting, printed, type BodyOp, type ModelDoc, type Part } from "../document";
@@ -433,7 +433,9 @@ export class ModelBuilder {
       let local: TopoDS_Shape;
       let open = false;
       // A body made as a surface, or a solid with faces taken off it (Unstitch).
-      const sweptOpen = !p.sweep && !p.loft && !!(p.prism?.surface || p.revolve?.surface);
+      // A sweep or a loft made as a surface comes without ends; an extrude or a revolve has them taken off.
+      const madeOpen = !!(p.sweep?.surface || p.loft?.surface);
+      const sweptOpen = madeOpen || (!p.sweep && !p.loft && !!(p.prism?.surface || p.revolve?.surface));
       const surfaced = !!p.sheet || sweptOpen || ops.some((o) => o.op === "unface");
       const failures: [string, string][] = [];
       const recovered: [string, string][] = [];
@@ -485,7 +487,7 @@ export class ModelBuilder {
             : primitive(oc, p);
       // Extrude or Revolve as a surface (#870): the swept walls, without the flat ends.
       if (!kept && sweptOpen) {
-        local = uncapped(oc, local, p.prism?.surface ? { across: p.prism.frame.normal } : { round: revolveAxis(p.revolve!) });
+        if (!madeOpen) local = uncapped(oc, local, p.prism?.surface ? { across: p.prism.frame.normal } : { round: revolveAxis(p.revolve!) });
         open = true;
         namer.off = true;
       }
@@ -521,7 +523,7 @@ export class ModelBuilder {
           for (let j = flips.length - 1; j >= 0; j--) move(undoMove(flips[j]!));
           // Picks stored by name are found again by name; picks without, or on a body too big to name, by number.
           let refs = o.refs ?? [];
-          const edgy = o.op === "fillet" || o.op === "chamfer" || o.op === "extend";
+          const edgy = o.op === "fillet" || o.op === "chamfer" || o.op === "extend" || o.op === "untrim";
           const kind = edgy ? "edge" : "face";
           const copyOf = o.from ? sourceOf(o) : -1;
           if (o.from) {
@@ -558,6 +560,8 @@ export class ModelBuilder {
             s = thicken(oc, s, o.size ?? 0, o.side ?? "out", namer);
             open = false;
           } else if (o.op === "extend") s = extend(oc, s, refs, o.size ?? 0, o.how ?? "natural");
+          else if (o.op === "untrim") s = untrim(oc, s, refs);
+          else if (o.op === "mergeFaces") s = mergeFaces(oc, s);
           else if (o.op === "unface") {
             s = withoutFaces(oc, s, refs);
             open = true;

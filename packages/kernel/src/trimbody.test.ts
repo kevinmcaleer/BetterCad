@@ -83,3 +83,35 @@ describe("Extend (#879)", () => {
     expect(body(doc, "plate").failed).toEqual([["e1", "Extend grows surfaces. To grow a solid, use Push/Pull."]]);
   });
 });
+
+describe("Untrim (#878) and Merge faces (#881)", () => {
+  it("merges the faces a trim left on one plane, as a step", () => {
+    const cut = addTrim(scene(), "lid", "bar", [], "t1");
+    const doc = addFinish(cut, { type: "mergeFaces", part: "lid", refs: [], size: 0 }, "m1");
+    expect(doc.features.at(-1)!.name).toBe("Merge faces 1");
+    expect(featureSummary(doc, doc.features.at(-1)!)).toBe("Faces of Surface 1 on the same surface");
+    const lid = body(doc, "lid");
+    expect(lid.failed).toEqual([]);
+    expect(lid.measure).toMatchObject({ solids: 0, faces: 1 });
+    expect(lid.measure!.area).toBeCloseTo(200, 5);
+    // A solid with nothing to merge says so.
+    const none = addFinish(scene(), { type: "mergeFaces", part: "plate", refs: [], size: 0 }, "m1");
+    expect(body(none, "plate").failed).toEqual([["m1", "No two faces of this body lie on the same surface, so there is nothing to merge."]]);
+  });
+  it("takes the hole a trim made out of the surface again", () => {
+    // A 4 mm round bar through the lid leaves a hole; its edge is the lid's fifth.
+    let doc = changeParts(addPart(scene(), "cylinder", "pin"), ["pin"], "size", { x: 4, y: 4, z: 30 });
+    doc = changeParts(doc, ["pin"], "position", { ...build(doc).parts.find((p) => p.id === "plate")!.position, z: -10 });
+    const base = doc;
+    doc = addTrim(doc, "lid", "pin", [on(base, 0)], "t1");
+    expect(body(doc, "lid").measure!.area).toBeCloseTo(200 - Math.PI * 4, 3);
+    doc = addFinish(doc, { type: "untrim", part: "lid", refs: [4], size: 0 }, "u1");
+    expect(featureSummary(doc, doc.features.at(-1)!)).toBe("1 hole out of Surface 1");
+    const lid = body(doc, "lid");
+    expect(lid.failed).toEqual([]);
+    expect(lid.measure!.area).toBeCloseTo(200, 5);
+    expect(body(addFinish(base, { type: "untrim", part: "lid", refs: [0], size: 0 }, "u1"), "lid").failed).toEqual([
+      ["u1", "That edge is the outside of its face, not a hole in it. Use Extend to move an outside edge."],
+    ]);
+  });
+});

@@ -43,6 +43,8 @@ export interface LoftDeps {
   parts: Part[];
   view: RefObject<View3DHandle>;
   onClose: () => void;
+  /** Started from the Surface tab (#870): a new step makes a surface body, and the panel offers the choice. */
+  surface?: boolean;
   say: (text: string, error?: boolean) => void;
   theme: string;
 }
@@ -146,7 +148,7 @@ export function useLoft(d: LoftDeps) {
         const id = newId("f");
         const L2 = deps.current;
         const target = L2.parts[L2.parts.length - 1]?.id;
-        const params: LoftParams = { sections: [at], operation: "new", ...(target ? { target } : {}) };
+        const params: LoftParams = { sections: [at], operation: "new", ...(target ? { target } : {}), ...(L2.surface ? { surface: true as const } : {}) };
         L2.record((doc, i) => addLoft(doc, params, id, newId(), i), "Loft", KEY(id));
         setSession({ id, isNew: true });
         return;
@@ -285,6 +287,8 @@ export function useLoft(d: LoftDeps) {
     toggleTarget,
     setOperation: (operation: ExtrudeOperation) => change({ operation }),
     setRuled: (ruled: boolean) => change({ ruled }),
+    surfaceMode: !!d.surface,
+    setSurface: (on: boolean) => change({ surface: on || undefined }),
     remove: (i: number) => feature && change({ sections: feature.sections.filter((_, j) => j !== i) }),
     clear: () => change({ sections: [] }),
     done,

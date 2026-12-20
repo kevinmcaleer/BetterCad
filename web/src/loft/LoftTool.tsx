@@ -91,6 +91,14 @@ export function LoftPanel({ x, names, parts, error }: { x: LoftSession; names: M
       />
       {n > 0 && <PanelNote>{`${n === 1 ? "From" : "Through"} ${f.sections.map((s) => names.get(s.sketch) ?? "a gone sketch").join(", then ")}`}</PanelNote>}
       <FeatureCheck label="Straight sides" title="Flat sides from one shape to the next, not one smooth surface" on={!!f.ruled} onChange={x.setRuled} />
+      {f.operation === "new" && (x.surfaceMode || f.surface) && (
+        <FeatureCheck
+          label="Surface"
+          title="Only the walls the shapes make, with no ends: a surface to thicken or stitch"
+          on={!!f.surface}
+          onChange={x.setSurface}
+        />
+      )}
       <FeatureRow label="Operation">
         <span role="group" aria-label="Operation" className="bc-segmented">
           {OPERATIONS.map((o) => (

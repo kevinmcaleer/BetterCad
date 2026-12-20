@@ -78,6 +78,8 @@ const KNOWN: ReadonlySet<FeatureType> = new Set<FeatureType>([
   "offsetFace",
   "thicken",
   "extend",
+  "untrim",
+  "mergeFaces",
   "surface",
   "hole",
   "decal",

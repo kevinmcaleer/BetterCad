@@ -265,6 +265,8 @@ export interface BodyOp {
     | "offsetFace"
     | "thicken"
     | "extend"
+    | "untrim"
+    | "mergeFaces"
     | "hole"
     | "plug";
   /** Edges (fillet, chamfer) or faces left open (shell), numbered on the part as it was before this op. */
@@ -613,9 +615,9 @@ export interface FinishFeature extends FeatureBase {
    * Push/pull (#65) moves one flat face along its normal: out joins, in cuts. Offset face (#264) moves several faces,
    * flat or round, with their neighbours stretched to meet them. Both sizes are signed: out is positive.
    */
-  type: "fillet" | "chamfer" | "shell" | "pushpull" | "offsetFace" | "thicken" | "extend";
+  type: "fillet" | "chamfer" | "shell" | "pushpull" | "offsetFace" | "thicken" | "extend" | "untrim" | "mergeFaces";
   part: string;
-  /** Edges for fillet, chamfer and extend; faces to leave open for shell. */
+  /** Edges for fillet, chamfer, extend and untrim (#878, an edge of each hole); faces to leave open for shell; none for Merge faces (#881). */
   refs: number[];
   /**
    * The same edges or faces by their names (#47), so they are found again when an earlier step changes the body.
@@ -732,6 +734,8 @@ export interface LoftFeature extends FeatureBase {
   sections: LoftPick[];
   /** Straight sides from one shape to the next, rather than one smooth surface through them all. */
   ruled?: boolean;
+  /** A new body only (#870): just the skin through the shapes, with no flat ends. */
+  surface?: true;
   operation: ExtrudeOperation;
   target?: string;
   /** Every body it cuts or intersects (Join takes the first), as for Extrude. */
@@ -751,6 +755,8 @@ export interface SweepFeature extends FeatureBase {
   texts?: string[];
   /** The path: lines and arcs of one sketch, end to end, or one circle. None until one is picked. */
   path?: { sketch: string; curves: string[] };
+  /** A new body only (#870): just the walls the shapes sweep, with no flat ends. */
+  surface?: true;
   operation: ExtrudeOperation;
   target?: string;
   /** Every body it cuts or intersects (Join takes the first), as for Extrude. */
@@ -1136,6 +1142,8 @@ export const FEATURE_LABEL: Record<FeatureType, string> = {
   offsetFace: "Offset face",
   thicken: "Thicken",
   extend: "Extend",
+  untrim: "Untrim",
+  mergeFaces: "Merge faces",
   surface: "Offset surface",
   revolve: "Revolve",
   loft: "Loft",
@@ -1286,6 +1294,8 @@ const BUILT = new Set<string>([
   "offsetFace",
   "thicken",
   "extend",
+  "untrim",
+  "mergeFaces",
   "surface",
   "hole",
   "decal",
@@ -2027,6 +2037,7 @@ export function build(doc: ModelDoc, upTo = doc.features.length): Build {
           break;
         }
         if (f.operation === "new") {
+          if (f.surface) spec.surface = true;
           if (find(f.body.id) < 0)
             parts.push({ id: f.body.id, name: f.body.name, kind: "solid", hidden: false, position: { ...ZERO }, size: loftSize(spec), loft: spec });
           break;
@@ -2045,6 +2056,7 @@ export function build(doc: ModelDoc, upTo = doc.features.length): Build {
           break;
         }
         if (f.operation === "new") {
+          if (f.surface) spec.surface = true;
           if (find(f.body.id) < 0)
             parts.push({ id: f.body.id, name: f.body.name, kind: "solid", hidden: false, position: { ...ZERO }, size: sweepSize(spec), sweep: spec });
           break;
@@ -2123,6 +2135,20 @@ export function build(doc: ModelDoc, upTo = doc.features.length): Build {
           break;
         }
         t.ops = [...(t.ops ?? []), { op: "thicken", size: f.size, side: f.side ?? "out", feature: f.id }];
+        break;
+      }
+      case "untrim":
+      case "mergeFaces": {
+        const t = parts[find(f.part)];
+        if (!t) {
+          failed.set(f.id, f.type === "untrim" ? "The surface it untrims is gone" : "The body whose faces it merges is gone");
+          break;
+        }
+        if (f.type === "untrim" && !f.refs.length) {
+          failed.set(f.id, "Pick an edge of the hole to take out");
+          break;
+        }
+        t.ops = [...(t.ops ?? []), { op: f.type, refs: [...f.refs], ...(f.names ? { names: [...f.names] } : {}), feature: f.id }];
         break;
       }
       case "extend": {
@@ -2757,6 +2783,8 @@ export function featureParts(f: Feature): string[] {
     case "offsetFace":
     case "thicken":
     case "extend":
+    case "untrim":
+    case "mergeFaces":
     case "hole":
     case "mount":
       return [f.part];
@@ -2929,6 +2957,12 @@ export function featureSummary(doc: ModelDoc, f: Feature): string {
     }
     case "thicken":
       return `${mm(f.size)} ${f.side === "both" ? "both ways" : f.side === "in" ? "inwards" : "outwards"}, ${who([f.part])}`;
+    case "untrim": {
+      const n = f.refs.length;
+      return `${n === 1 ? "1 hole" : `${n} holes`} out of ${who([f.part])}`;
+    }
+    case "mergeFaces":
+      return `Faces of ${who([f.part])} on the same surface`;
     case "extend": {
       const n = f.refs.length;
       const how = f.how === "tangent" ? "at a tangent" : f.how === "perpendicular" ? "square to it" : "following its curve";
@@ -3062,7 +3096,9 @@ export function updateFinish(doc: ModelDoc, id: string, change: Partial<FinishPa
           f.type !== "pushpull" &&
           f.type !== "offsetFace" &&
           f.type !== "thicken" &&
-          f.type !== "extend")
+          f.type !== "extend" &&
+          f.type !== "untrim" &&
+          f.type !== "mergeFaces")
       )
         return f;
       const next = { ...f, ...change } as FinishFeature;
@@ -3085,7 +3121,7 @@ export function addRevolve(doc: ModelDoc, params: RevolveParams, id = newId("f")
   return insert(doc, at, { id, type: "revolve", name: nextFeatureName(doc, "revolve"), ...params, body: { id: bodyId, name: nextName(doc, "solid") } });
 }
 
-export type LoftParams = Pick<LoftFeature, "sections" | "ruled" | "operation" | "target" | "targets">;
+export type LoftParams = Pick<LoftFeature, "sections" | "ruled" | "surface" | "operation" | "target" | "targets">;
 
 /** Adds a Loft step (#399). Its new body (when it makes one) gets the part id `bodyId`. */
 export function addLoft(doc: ModelDoc, params: LoftParams, id = newId("f"), bodyId = newId(), at?: number): ModelDoc {
@@ -3097,7 +3133,7 @@ export function updateLoft(doc: ModelDoc, id: string, change: Partial<LoftParams
   return { ...doc, features: doc.features.map((f) => (f.id === id && f.type === "loft" ? { ...f, ...change } : f)) };
 }
 
-export type SweepParams = Pick<SweepFeature, "sketch" | "seeds" | "split" | "texts" | "path" | "operation" | "target" | "targets">;
+export type SweepParams = Pick<SweepFeature, "sketch" | "seeds" | "split" | "texts" | "path" | "surface" | "operation" | "target" | "targets">;
 
 /** Adds a Sweep step (#400). Its new body (when it makes one) gets the part id `bodyId`. */
 export function addSweep(doc: ModelDoc, params: SweepParams, id = newId("f"), bodyId = newId(), at?: number): ModelDoc {

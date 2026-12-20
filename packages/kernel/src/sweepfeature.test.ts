@@ -68,6 +68,21 @@ describe("sweep (#400)", () => {
     expect(dependsOn(s, "w1")).toEqual(expect.arrayContaining(["s1", "s2"]));
   });
 
+  it("as a surface, leaves only the walls the ring sweeps: an outer skin and the bore's (#870)", () => {
+    const d = tube();
+    const s = addSweep(d, params(d, { surface: true }), "w1", "b1");
+    const r = built(s);
+    expect(r.failed).toEqual([]);
+    const b = r.bodies[0]!;
+    expect(b.measure).toMatchObject({ solids: 0, volume: 0 });
+    expect(b.mesh.open).toBe(true);
+    // Both skins, 2 mm and 1 mm in radius, along the whole path.
+    expect(b.measure.area).toBeCloseTo(2 * Math.PI * 3 * LEN, 1);
+    // The flag is for a new body only: a cut still cuts with the solid.
+    const again = loadBcad(saveBcad(s));
+    expect("doc" in again && built(again.doc).bodies[0]!.mesh.open).toBe(true);
+  });
+
   it("cuts a sweep from a body", () => {
     let d = tube();
     d = addPart(d, "box", "box1");

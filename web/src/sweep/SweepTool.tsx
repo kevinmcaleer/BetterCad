@@ -1,5 +1,5 @@
 import { useEffect, type MutableRefObject } from "react";
-import { Button, FeaturePanel, FeaturePicker, FeatureRow, MenuButton, PanelNote, type MenuEntry } from "@bettercad/ui";
+import { Button, FeatureCheck, FeaturePanel, FeaturePicker, FeatureRow, MenuButton, PanelNote, type MenuEntry } from "@bettercad/ui";
 import { OPERATIONS } from "../extrude/useExtrude";
 import { useSweep, type SweepDeps, type SweepSession } from "./useSweep";
 
@@ -94,6 +94,14 @@ export function SweepPanel({ x, names, parts, error }: { x: SweepSession; names:
       />
       {n > 0 && (
         <PanelNote>{`${n === 1 ? "1 shape" : `${n} shapes`} in ${sketchName(f.sketch)}${f.path && k ? `, along ${k === 1 ? "1 curve" : `${k} curves`} in ${sketchName(f.path.sketch)}` : ""}`}</PanelNote>
+      )}
+      {f.operation === "new" && (x.surfaceMode || f.surface) && (
+        <FeatureCheck
+          label="Surface"
+          title="Only the walls the shapes make, with no ends: a surface to thicken or stitch"
+          on={!!f.surface}
+          onChange={x.setSurface}
+        />
       )}
       <FeatureRow label="Operation">
         <span role="group" aria-label="Operation" className="bc-segmented">

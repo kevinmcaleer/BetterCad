@@ -150,3 +150,23 @@ describe("Trim and Extend panels (#877, #879)", () => {
     expect(x.done).toHaveBeenCalledWith(7.5);
   });
 });
+
+describe("Untrim and Merge faces panels (#878, #881)", () => {
+  it("Untrim asks for an edge of a hole", () => {
+    const { rerender } = render(<SurfacePanel x={session({ tool: "untrim" })} onCancel={() => {}} />);
+    expect(screen.getByText(/One edge of a hole is enough\./)).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "OK" })).toHaveAttribute("aria-disabled", "true");
+    const x = session({ tool: "untrim", part: "s", partName: "Surface 1", refs: [4] });
+    rerender(<SurfacePanel x={x} onCancel={() => {}} />);
+    fireEvent.click(screen.getByRole("button", { name: "OK" }));
+    expect(x.done).toHaveBeenCalled();
+  });
+
+  it("Merge faces names the body and shows why there is nothing to merge", () => {
+    const x = session({ tool: "mergeFaces", part: "b", partName: "Box 1" });
+    const why = "No two faces of this body lie on the same surface, so there is nothing to merge.";
+    render(<SurfacePanel x={x} preview={{ bodies: null, busy: false, error: why }} onCancel={() => {}} />);
+    expect(screen.getByText("Box 1")).toBeInTheDocument();
+    expect(screen.getByText(why)).toBeInTheDocument();
+  });
+});

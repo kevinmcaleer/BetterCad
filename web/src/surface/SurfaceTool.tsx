@@ -159,6 +159,35 @@ export function SurfacePanel({ x, preview, onCancel }: { x: SurfaceSession; prev
       </FeaturePanel>
     );
   }
+  if (x.tool === "untrim") {
+    return (
+      <FeaturePanel title="Untrim" icon="untrim" cancel={cancel} ok={{ title: "Take the holes out", disabled: !n, onClick: () => x.done() }}>
+        <FeaturePicker
+          label="Holes"
+          count={n}
+          empty="Click an edge"
+          picking
+          title="Click an edge of each hole in the view"
+          onPick={() => {}}
+          onClear={x.clear}
+          clearTitle="Take every edge out"
+        />
+        <PanelNote>One edge of a hole is enough. The face is made whole there, as if the hole had never been cut.</PanelNote>
+        {error}
+      </FeaturePanel>
+    );
+  }
+  if (x.tool === "mergeFaces") {
+    return (
+      <FeaturePanel title="Merge faces" icon="mergeFaces" cancel={cancel} ok={{ title: "Merge the faces", disabled: !x.part, onClick: () => x.done() }}>
+        <FeatureRow label="Body">
+          <span>{x.partName ?? "Click a body"}</span>
+        </FeatureRow>
+        <PanelNote>Faces side by side on the same plane, cylinder or other surface become one face. Works on solids and surfaces.</PanelNote>
+        {error}
+      </FeaturePanel>
+    );
+  }
   if (x.tool === "extend") {
     return (
       <FeaturePanel

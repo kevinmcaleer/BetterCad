@@ -85,4 +85,16 @@ describe("picking loft shapes", () => {
     const c: LoftPick = { sketch: "s1", seed: [30, 0] };
     expect(pickInto([a, b], c, () => false)).toEqual([c, b]);
   });
+
+  it("offers Surface only when started from the Surface tab (#870)", () => {
+    const plain = render(<LoftPanel x={session(feature())} names={names} parts={[]} />);
+    expect(screen.queryByRole("checkbox", { name: /Surface/ })).toBeNull();
+    plain.unmount();
+    const x = { ...session(feature({ surface: true })), surfaceMode: true, setSurface: vi.fn() } as unknown as LoftSession;
+    render(<LoftPanel x={x} names={names} parts={[]} />);
+    const box = screen.getByRole("checkbox", { name: /Surface/ });
+    expect(box).toBeChecked();
+    fireEvent.click(box);
+    expect(x.setSurface).toHaveBeenCalledWith(false);
+  });
 });
