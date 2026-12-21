@@ -428,6 +428,99 @@ function flatFace(oc: OC, loop: TopoDS_Shape[]): TopoDS_Shape | null {
   }
 }
 
+/** One hole of a body: the open edges round it, in order, and how far across it is. */
+interface Rim {
+  loop: TopoDS_Shape[];
+  corners: V3[];
+  size: number;
+}
+
+/** The open edges of a body, sorted into the closed loops they make. Runs that don't close are in `stray`. */
+function rims(oc: OC, shape: TopoDS_Shape): { rims: Rim[]; stray: number } {
+  const free = openEdges(oc, shape).map((edge) => ({ edge, ends: edgeEnds(oc, edge), used: false }));
+  const key = (p: V3) => p.map((v) => Math.round(v * 1e4)).join(",");
+  const at = new Map<string, (typeof free)[number][]>();
+  for (const f of free) for (const p of f.ends) at.set(key(p), [...(at.get(key(p)) ?? []), f]);
+  const out: Rim[] = [];
+  let stray = 0;
+  for (const first of free) {
+    if (first.used) continue;
+    first.used = true;
+    const loop = [first.edge];
+    const corners: V3[] = [first.ends[0]];
+    let tip = first.ends[1];
+    let closed = key(tip) === key(first.ends[0]);
+    while (!closed) {
+      const next = (at.get(key(tip)) ?? []).find((f) => !f.used);
+      if (!next) break;
+      next.used = true;
+      loop.push(next.edge);
+      corners.push(tip);
+      tip = key(next.ends[0]) === key(tip) ? next.ends[1] : next.ends[0];
+      closed = key(tip) === key(first.ends[0]);
+    }
+    if (!closed) {
+      stray++;
+      continue;
+    }
+    const lo = [0, 1, 2].map((k) => Math.min(...corners.map((c) => c[k]!)));
+    const hi = [0, 1, 2].map((k) => Math.max(...corners.map((c) => c[k]!)));
+    out.push({ loop, corners, size: Math.hypot(hi[0]! - lo[0]!, hi[1]! - lo[1]!, hi[2]! - lo[2]!) });
+  }
+  return { rims: out, stray };
+}
+
+/** A fan of flat triangles from the middle of a rim to each of its edges: a fill that always closes a straight-edged hole. */
+function fan(oc: OC, rim: Rim): TopoDS_Shape[] {
+  const n = rim.corners.length;
+  const mid = [0, 1, 2].map((k) => rim.corners.reduce((t, c) => t + c[k]!, 0) / n) as V3;
+  const out: TopoDS_Shape[] = [];
+  for (let i = 0; i < n; i++) {
+    const pts = [rim.corners[i]!, rim.corners[(i + 1) % n]!, mid].map((c) => new oc.gp_Pnt(c[0], c[1], c[2]));
+    const e = [0, 1, 2].map((k) => new oc.BRepBuilderAPI_MakeEdge(pts[k]!, pts[(k + 1) % 3]!));
+    const w = new oc.BRepBuilderAPI_MakeWire(e[0]!.Edge(), e[1]!.Edge(), e[2]!.Edge());
+    const f = new oc.BRepBuilderAPI_MakeFace(w.Wire(), true);
+    if (f.IsDone()) out.push(f.Face());
+    for (const x of [...pts, ...e, w, f]) x.delete();
+  }
+  return out;
+}
+
+/** What Close holes did. */
+export interface Closed {
+  shape: TopoDS_Shape;
+  /** Holes filled, and holes left: bigger than `under`, or a run of open edges that is not a closed loop. */
+  filled: number;
+  left: number;
+}
+
+/**
+ * Close holes (#864): every hole of a body filled, or every hole no more than `under` mm across. A hole whose rim
+ * lies in a plane gets one flat face; any other a fan of flat triangles from its middle. When nothing is left open
+ * the result is a solid. Throws when there is nothing to close.
+ */
+export function closeHoles(oc: OC, source: TopoDS_Shape, under?: number): Closed {
+  if (under !== undefined && !(under > 0)) throw new KernelError("invalid-size", "The hole size needs to be above 0 mm.");
+  if (!isSurface(oc, source)) throw new KernelError("failed", "This body has no holes: it is already a closed solid.");
+  const found = rims(oc, source);
+  const take = found.rims.filter((r) => under === undefined || r.size <= under);
+  if (!take.length) {
+    if (found.rims.length)
+      throw new KernelError("failed", `No hole here is ${mm(under!)} across or less. The smallest is ${mm(Math.min(...found.rims.map((r) => r.size)))}.`);
+    throw new KernelError("failed", "This body has no closed rim to fill. Its open edges don't make loops.");
+  }
+  return guard(oc, "failed", "Those holes could not be closed.", () => {
+    const fills = take.flatMap((r) => {
+      const flat = flatFace(oc, r.loop);
+      return flat ? [flat] : fan(oc, r);
+    });
+    const out = sew(oc, [...elements(oc, source, "face"), ...fills]);
+    const open = openEdges(oc, out).length;
+    const left = found.rims.length - take.length + found.stray;
+    return { shape: (open ? null : solidFrom(oc, out)) ?? out, filled: take.length, left };
+  });
+}
+
 /**
  * A swept solid opened into a surface (#870): its flat end caps taken away, leaving the walls its outline swept.
  * `across` is the way an extrude went (its caps face along it); `round` the axis of a revolve (its caps face square

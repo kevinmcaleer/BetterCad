@@ -27,6 +27,28 @@ export type Progress = (fraction: number) => void;
 /** How often a mesh's triangle loop says how far it has got. */
 const TRIANGLES_PER_TICK = 2000;
 
+/** Whether the triangle at `i` has no area: its corners lie in a line, however far apart they are. */
+function flat(t: Float32Array, i: number): boolean {
+  const ux = t[i + 3]! - t[i]!,
+    uy = t[i + 4]! - t[i + 1]!,
+    uz = t[i + 5]! - t[i + 2]!;
+  const vx = t[i + 6]! - t[i]!,
+    vy = t[i + 7]! - t[i + 1]!,
+    vz = t[i + 8]! - t[i + 2]!;
+  const cx = uy * vz - uz * vy,
+    cy = uz * vx - ux * vz,
+    cz = ux * vy - uy * vx;
+  const longest = Math.max(ux * ux + uy * uy + uz * uz, vx * vx + vy * vy + vz * vz);
+  // Twice the area, squared, against the longest side squared: a height under a ten-millionth of the side.
+  return cx * cx + cy * cy + cz * cz <= longest * longest * 1e-14;
+}
+
+/** A name for the triangle at `i` that any triangle with the same three corners shares, whichever way it is wound. */
+function sameTriangle(t: Float32Array, i: number): string {
+  const c = [0, 3, 6].map((k) => `${t[i + k]},${t[i + k + 1]},${t[i + k + 2]}`);
+  return c.sort().join("|");
+}
+
 /**
  * Sews triangles into a closed solid, or an open shell when they don't close. `progress` hears the triangle loop (to
  * 60%) and the sewing (to 90%); OpenCascade can't say how far its sewing has got, so that part is one step.
@@ -34,6 +56,7 @@ const TRIANGLES_PER_TICK = 2000;
 export function meshSolid(oc: OC, t: Float32Array, progress?: Progress): { shape: TopoDS_Shape; open: boolean } {
   const sewing = new oc.BRepBuilderAPI_Sewing(1e-4, true, true, true, false);
   const pts: unknown[] = [];
+  const seen = new Set<string>();
   try {
     for (let i = 0; i < t.length; i += 9) {
       if (progress && (i / 9) % TRIANGLES_PER_TICK === 0) progress((0.6 * i) / t.length);
@@ -43,6 +66,12 @@ export function meshSolid(oc: OC, t: Float32Array, progress?: Progress): { shape
       pts.push(a, b, c);
       // Skip slivers: two corners in the same place make no face.
       if (a.Distance(b) < 1e-7 || b.Distance(c) < 1e-7 || c.Distance(a) < 1e-7) continue;
+      // Skip a triangle with no area (its corners in a line) and one the file has already given (#865): either
+      // leaves a doubled or empty face, and the skin then closes without sewing into a solid.
+      if (flat(t, i)) continue;
+      const key = sameTriangle(t, i);
+      if (seen.has(key)) continue;
+      seen.add(key);
       const e1 = new oc.BRepBuilderAPI_MakeEdge(a, b);
       const e2 = new oc.BRepBuilderAPI_MakeEdge(b, c);
       const e3 = new oc.BRepBuilderAPI_MakeEdge(c, a);

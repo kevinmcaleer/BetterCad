@@ -1176,6 +1176,7 @@ export function Editor({ active = true, model, share: shareToken, sample, frame 
     tool === "extend" ||
     tool === "untrim" ||
     tool === "mergeFaces" ||
+    tool === "closeHoles" ||
     tool === "ruled" ||
     tool === "boundaryFill" ||
     tool === "deleteFace" ||
@@ -3289,6 +3290,7 @@ export function Editor({ active = true, model, share: shareToken, sample, frame 
             "extend",
             "untrim",
             "mergeFaces",
+            "closeHoles",
             "ruled",
             "boundaryFill",
             "deleteFace",
