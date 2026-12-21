@@ -19,6 +19,8 @@ const session = (c: Partial<SurfaceSession>) =>
     tangent: false,
     setTangent: vi.fn(),
     heal: true,
+    stretch: false,
+    setStretch: vi.fn(),
     setHeal: vi.fn(),
     tolerance: 0.01,
     setTolerance: vi.fn(),
@@ -227,6 +229,25 @@ describe("Delete face panel (#884)", () => {
     expect(heal).toBeChecked();
     fireEvent.click(heal);
     expect(x.setHeal).toHaveBeenCalledWith(false);
+    fireEvent.click(screen.getByRole("button", { name: "OK" }));
+    expect(x.done).toHaveBeenCalled();
+  });
+});
+
+describe("Replace face panel (#884)", () => {
+  it("wants faces and a surface, and offers to extend the surface", () => {
+    const half = session({ tool: "replaceFace", part: "b", partName: "Box 1", refs: [5] });
+    const { unmount } = render(<SurfacePanel x={half} onCancel={() => {}} />);
+    expect(screen.getByText("Click a surface")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "OK" })).toHaveAttribute("aria-disabled", "true");
+    unmount();
+    const x = session({ tool: "replaceFace", part: "b", partName: "Box 1", refs: [5], others: ["s"], otherName: "Surface 1" });
+    const why = "The surface doesn't reach across the faces round these. Tick Extend the surface, or pick a bigger one.";
+    render(<SurfacePanel x={x} preview={{ bodies: null, busy: false, error: why }} onCancel={() => {}} />);
+    expect(screen.getByText("Surface 1")).toBeInTheDocument();
+    expect(screen.getByText(why)).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("checkbox", { name: "Extend the surface" }));
+    expect(x.setStretch).toHaveBeenCalledWith(true);
     fireEvent.click(screen.getByRole("button", { name: "OK" }));
     expect(x.done).toHaveBeenCalled();
   });

@@ -105,6 +105,38 @@ export function SurfacePanel({ x, preview, onCancel }: { x: SurfaceSession; prev
       </FeaturePanel>
     );
   }
+  if (x.tool === "replaceFace") {
+    return (
+      <FeaturePanel
+        title="Replace face"
+        icon="replaceFace"
+        cancel={cancel}
+        ok={{ title: "Replace the faces", disabled: !n || !x.others.length, onClick: () => x.done() }}
+      >
+        <FeaturePicker
+          label="Faces"
+          count={n}
+          empty="Click faces"
+          picking={!x.others.length}
+          title="Click faces of a solid in the view to add them"
+          onPick={() => {}}
+          onClear={x.clear}
+          clearTitle="Take every face out"
+        />
+        <FeatureRow label="Surface">
+          <span>{x.otherName ?? "Click a surface"}</span>
+        </FeatureRow>
+        <FeatureCheck
+          label="Extend the surface"
+          title="Carry the surface on past its own edges, so it reaches right across the body"
+          on={x.stretch}
+          onChange={x.setStretch}
+        />
+        <PanelNote>The faces beside them grow or are cut back to meet the surface. The surface stays as it is.</PanelNote>
+        {error}
+      </FeaturePanel>
+    );
+  }
   if (x.tool === "boundaryFill") {
     const count = x.part ? 1 + x.others.length : 0;
     return (

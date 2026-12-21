@@ -301,3 +301,44 @@ test("delete a fillet's face to get the sharp corner back", async ({ page }) => 
   await page.keyboard.press("Enter");
   await expect(page.getByText("Deleted 1 face of Box 1, left open")).toBeVisible();
 });
+
+// Replace face (#884): a box's top gives way to a surface 6 mm above it, so the box grows to meet the surface and
+// holds 20 × 20 × 26 mm; the surface stays.
+test("replace a box's top with a surface above it", async ({ page }) => {
+  await page.setViewportSize({ width: 1400, height: 900 });
+  await page.addInitScript(() => localStorage.removeItem("bettercad.toolbar"));
+  await page.goto("/");
+  await page.getByRole("button", { name: "Library" }).click();
+  await page.getByRole("button", { name: "Box", exact: true }).click();
+  await expect(page.locator(".bc-view-engine")).toHaveCount(0, { timeout: 60_000 });
+  await page.waitForTimeout(800);
+
+  await page.getByRole("tab", { name: "Surface" }).click();
+  await page.getByRole("button", { name: /^Offset surface/ }).click();
+  await expect(page.getByText("Click the faces to copy as a surface.").first()).toBeVisible({ timeout: 20_000 });
+  await click(page, 0, 0, 20);
+  const d = page.getByRole("textbox", { name: "Distance" });
+  await d.fill("6");
+  await d.press("Enter");
+  await expect(page.getByText("Made a surface 6 mm outside 1 face of Box 1")).toBeVisible();
+
+  await page.getByRole("button", { name: "Modify", exact: true }).click();
+  await page.getByRole("menuitem", { name: /^Replace face/ }).click();
+  await expect(page.getByText("Click the faces to replace, on a solid.").first()).toBeVisible({ timeout: 20_000 });
+  const panel = page.getByRole("group", { name: "Replace face options" });
+  // The surface comes first by mistake: it is turned away with the reason.
+  await click(page, 0, 0, 26);
+  await expect(page.getByText("Surface 1 is a surface. Click the faces to replace on a solid first")).toBeVisible();
+  // The corner of the box's top nearest the eye, clear of the surface above it.
+  await click(page, 9, -9, 20);
+  await expect(panel.getByText("1 selected", { exact: true })).toBeVisible();
+  await click(page, 0, 0, 26);
+  await expect(panel.getByText("Surface 1")).toBeVisible();
+  await panel.getByRole("checkbox", { name: "Extend the surface" }).check();
+  await page.keyboard.press("Enter");
+  await expect(page.getByText("Replaced 1 face of Box 1 with Surface 1")).toBeVisible();
+  await expect(page.getByRole("button", { name: /^Replace face 1, 1 face of Box 1 with Surface 1/ })).toBeVisible();
+  await expect(page.getByRole("treeitem", { name: /Surface 1/ })).toBeVisible();
+  await page.getByRole("treeitem", { name: /Box 1/ }).click();
+  await expect(page.getByText("10,400 mm³")).toBeVisible({ timeout: 20_000 });
+});

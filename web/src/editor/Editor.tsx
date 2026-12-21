@@ -1177,7 +1177,8 @@ export function Editor({ active = true, model, share: shareToken, sample, frame 
     tool === "mergeFaces" ||
     tool === "ruled" ||
     tool === "boundaryFill" ||
-    tool === "deleteFace"
+    tool === "deleteFace" ||
+    tool === "replaceFace"
       ? tool
       : null;
   const surfaceApi = useRef<{ done(): void } | null>(null);
@@ -3287,6 +3288,7 @@ export function Editor({ active = true, model, share: shareToken, sample, frame 
             "ruled",
             "boundaryFill",
             "deleteFace",
+            "replaceFace",
             "construct",
           ].includes(live.current.tool),
       },

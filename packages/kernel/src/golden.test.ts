@@ -44,6 +44,7 @@ import {
   mergeFaces,
   openEdges,
   patch,
+  replaceFaces,
   ruledFrom,
   sheetOf,
   splitBy,
@@ -756,6 +757,16 @@ const cases: Record<string, (oc: OC) => TopoDS_Shape> = {
       b,
       elements(oc, b, "face").flatMap((x, i) => (boundingBox(oc, x).max[2] > 20.01 ? [i] : [])),
     );
+  },
+  // Replace face (#884): a box's top gives way to the crest of a tube lying across it, 40 mm wide with its axis
+  // 10 mm above the floor, so the sides grow up to meet it.
+  "replace-face-tube": (oc) => {
+    const b = box(oc, { x: 20, y: 20, z: 20 });
+    const tube = place(oc, uncapped(oc, cylinder(oc, { x: 40, y: 40, z: 60 }), { across: [0, 0, 1] }), {
+      position: { x: 0, y: 30, z: 10 },
+      rotation: { x: 90, y: 0, z: 0 },
+    });
+    return replaceFaces(oc, b, [faceToward(oc, b, [0, 0, 1])], tube);
   },
   "fillet-open-box": (oc) => {
     const b = box(oc, { x: 30, y: 30, z: 10 });

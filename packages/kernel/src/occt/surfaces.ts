@@ -1078,6 +1078,53 @@ export function deleteFaces(oc: OC, solid: TopoDS_Shape, faceIndices: number[]):
   const gone = new Set(faceIndices.filter((i) => i >= 0 && i < faces.length));
   if (!gone.size) throw new KernelError("failed", "Pick at least one face to delete.");
   if (gone.size >= faces.length) throw new KernelError("failed", "That would delete every face. Leave some of the body.");
+  return healed(oc, solid, gone, [], NO);
+}
+
+/**
+ * Replace face (#884): the picked faces of a solid give way to `tool`, a surface, and the faces beside them grow or
+ * are cut back to meet it, so the body ends on the surface there. The surface has to reach right across those faces;
+ * with `reach` it is carried on past its own edges first. The surface itself stays as it is.
+ */
+export function replaceFaces(oc: OC, solid: TopoDS_Shape, faceIndices: number[], tool: TopoDS_Shape, reach = false): TopoDS_Shape {
+  const NO = reach
+    ? "The surface can't take the place of these faces. It has to cross every face round them."
+    : "The surface doesn't reach across the faces round these. Tick Extend the surface, or pick a bigger one.";
+  if (isSurface(oc, solid)) throw new KernelError("failed", "Replace face needs a solid. Stitch or thicken the surface first.");
+  const faces = elements(oc, solid, "face");
+  const gone = new Set(faceIndices.filter((i) => i >= 0 && i < faces.length));
+  if (!gone.size) throw new KernelError("failed", "Pick at least one face to replace.");
+  if (gone.size >= faces.length) throw new KernelError("failed", "That would replace every face. Leave some of the body.");
+  const walls = elements(oc, tool, "face");
+  if (!walls.length) throw new KernelError("failed", "Pick a surface to put in the faces' place.");
+  if (!reach) return healed(oc, solid, gone, walls, NO);
+  const size = boundingBox(oc, solid);
+  const far = Math.hypot(size.max[0] - size.min[0], size.max[1] - size.min[1], size.max[2] - size.min[2]);
+  return guard(oc, "failed", NO, () =>
+    healed(
+      oc,
+      solid,
+      gone,
+      walls.map((w) => {
+        const out = new oc.TopoDS_Face();
+        try {
+          oc.BRepLib.ExtendFace(oc.TopoDS.Face(w), far, true, true, true, true, out);
+          return out.IsNull() ? w : out;
+        } catch {
+          return w;
+        }
+      }),
+      NO,
+    ),
+  );
+}
+
+/**
+ * A solid with the `gone` faces taken off and the gap closed: the faces beside them are carried on over their own
+ * surfaces, and with `extra` walls (Replace face) the body is closed by those too. `NO` is what to say when it can't.
+ */
+function healed(oc: OC, solid: TopoDS_Shape, gone: Set<number>, extra: TopoDS_Shape[], NO: string): TopoDS_Shape {
+  const faces = elements(oc, solid, "face");
   return guard(oc, "failed", NO, () => {
     // The faces that share an edge with a deleted one and stay.
     const beside = new Set<number>();
@@ -1098,7 +1145,7 @@ export function deleteFaces(oc: OC, solid: TopoDS_Shape, faceIndices: number[]):
         // A face that can't be carried on is left as it is.
       }
     }
-    const cells = cellsBetween(oc, [sew(oc, kept), ...grown]);
+    const cells = cellsBetween(oc, [sew(oc, kept), ...grown, ...extra]);
     if (!cells.length) throw new KernelError("failed", NO);
     // The body is the cells that hold what was there before: a cell with no part of the old body in it is a pocket
     // the grown faces happened to close off outside.
@@ -1122,8 +1169,10 @@ export function deleteFaces(oc: OC, solid: TopoDS_Shape, faceIndices: number[]):
     if (!valid(oc, out) || count(oc, out, "solid") !== 1) throw new KernelError("failed", NO);
     // Every corner of the faces that stay must still be on the body. A grown face can close off a space of its own (a
     // fillet's face carried right round makes a cylinder), which is not the body healed.
+    // A replaced face may cut the faces beside it back, so there the check is on the faces further off.
     const skin = elements(oc, out, "shell");
-    for (const v of elements(oc, sew(oc, kept), "vertex")) {
+    const sure = extra.length ? faces.filter((_f, i) => !gone.has(i) && !beside.has(i)) : kept;
+    for (const v of sure.length ? elements(oc, sew(oc, sure), "vertex") : []) {
       const p = oc.BRep_Tool.Pnt(oc.TopoDS.Vertex(v));
       const at: V3 = [p.X(), p.Y(), p.Z()];
       p.delete();
