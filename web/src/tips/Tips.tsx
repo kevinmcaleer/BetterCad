@@ -77,7 +77,12 @@ export function tips(): Tip[] {
     {
       id: "electronics-ask-ai",
       title: "Describe a circuit",
-      text: "On the Electronics tab, press Ask AI and describe a circuit. It places blocks, joins them and runs the rules check.",
+      text: "On the Electronics tab, press Ask AI and describe a board. It shows a plan, then places blocks, joins them, lays the board out and checks it.",
+    },
+    {
+      id: "electronics-shield-hat",
+      title: "Make a shield or a HAT",
+      text: "On an empty schematic, choose Start a shield or HAT. The outline, connector and mounting holes are set for an Arduino Uno or a Raspberry Pi, and locked.",
     },
     {
       id: "electronics-group",

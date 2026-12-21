@@ -97,6 +97,32 @@ Pick the group from a part's card to move or turn them as one.
 To see a whole board made this way, choose Open a board made from blocks on an empty schematic. The lesson
 [Build a robot board from blocks](lessons/robot-board-from-blocks.md) makes it step by step.
 
+## Make a shield or a HAT
+
+A board that plugs into another board has to match it to a fraction of a millimetre. On an empty schematic choose
+Start a shield or HAT, or open Board setup (B) on the PCB and pick under What it plugs into:
+
+- **An Arduino Uno (a shield):** 68.58 × 53.34 mm with the Uno's outline, both header rows and four 3.2 mm holes.
+- **A Raspberry Pi (a HAT):** 65 × 56 mm with 3 mm corners, the 40-pin socket and four 2.75 mm holes. Tick Slots for
+  the camera and display cables if you need them.
+
+The outline, the connector and the holes are locked, so a slip of the mouse cannot move them. Unlock the standard
+lets you change them on purpose, and Put it back to the standard undoes that.
+
+- The connector on the schematic stands in for the microcontroller. Join it for me wires each block to a pin that
+  can do the job: PWM, analogue in, I2C or serial. It leaves an Uno's D0 and D1 for USB, keeps a Pi's two ID pins
+  for the HAT ID memory, and will not wire a 3.3 V I2C part straight to an Uno's 5 V pins.
+- A HAT needs the HAT ID memory block, from the Blocks shelf. If your HAT powers the Pi, put the HAT power
+  protection block between your 5 V supply and the Pi's 5 V pins.
+- Push to PCB keeps parts off the Uno's USB socket and power jack.
+- The board check has a line for anything that no longer fits: a moved connector (with Put it back), a signal on a
+  pin that cannot do it, 5 V on a Pi pin, more current than a supply pin gives, a HAT with no ID memory.
+- In 3D the Uno or Pi sits under your board, 11 mm down, so you can model a case round both. Hide it with its eye
+  in the browser.
+
+Where the numbers come from is in `packages/electronics/src/standards`: each standard names its sources and the day
+they were read.
+
 ## Find and make parts
 
 Components opens with a starter library of a couple of hundred parts: resistors, capacitors, LEDs, headers, common
