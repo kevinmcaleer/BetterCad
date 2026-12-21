@@ -97,6 +97,9 @@ export interface AskArgs extends AgentEvents {
   text: string;
   pictures: Picture[];
   signal: AbortSignal;
+  /** The tools and fixed instructions for this answer, when they are not the model's own (the Electronics workspace, #946). */
+  tools?: AiTool[];
+  system?: string;
 }
 
 /** How many times the AI may call tools in one answer before it is stopped. */
@@ -189,12 +192,13 @@ async function askClaude(args: AskArgs): Promise<void> {
       { type: "text", text: args.text },
     ],
   });
-  const tools = TOOLS.map((t, i) => ({
+  const list = args.tools ?? TOOLS;
+  const tools = list.map((t, i) => ({
     name: t.name,
     description: t.description,
     input_schema: t.input_schema,
     // One cache breakpoint after the tools and the fixed instructions, which are the same every time.
-    ...(i === TOOLS.length - 1 ? { cache_control: { type: "ephemeral" } } : {}),
+    ...(i === list.length - 1 ? { cache_control: { type: "ephemeral" } } : {}),
   }));
   const fallback = FALLBACK_MODELS.has(args.model);
   for (let round = 0; round < MAX_ROUNDS; round += 1) {
@@ -212,7 +216,7 @@ async function askClaude(args: AskArgs): Promise<void> {
       body: JSON.stringify({
         model: args.model,
         max_tokens: 16000,
-        system: [{ type: "text", text: SYSTEM_PROMPT, cache_control: { type: "ephemeral" } }],
+        system: [{ type: "text", text: args.system ?? SYSTEM_PROMPT, cache_control: { type: "ephemeral" } }],
         tools,
         messages: history,
         output_config: { effort: "medium" },
@@ -272,7 +276,7 @@ const parseArgs = (s: string): unknown => {
 
 async function askOpenAi(args: AskArgs): Promise<void> {
   const history = args.history as Record<string, unknown>[];
-  if (!history.length) history.push({ role: "system", content: SYSTEM_PROMPT });
+  if (!history.length) history.push({ role: "system", content: args.system ?? SYSTEM_PROMPT });
   history.push({
     role: "user",
     content: [
@@ -280,7 +284,7 @@ async function askOpenAi(args: AskArgs): Promise<void> {
       { type: "text", text: args.text },
     ],
   });
-  const tools = TOOLS.map((t) => ({ type: "function", function: { name: t.name, description: t.description, parameters: t.input_schema } }));
+  const tools = (args.tools ?? TOOLS).map((t) => ({ type: "function", function: { name: t.name, description: t.description, parameters: t.input_schema } }));
   for (let round = 0; round < MAX_ROUNDS; round += 1) {
     args.onRound?.(round);
     const res = await fetch("https://api.openai.com/v1/chat/completions", {
@@ -330,7 +334,7 @@ async function askGemini(args: AskArgs): Promise<void> {
     role: "user",
     parts: [...args.pictures.map((p) => ({ inlineData: { mimeType: p.mediaType, data: p.data } })), { text: args.text }],
   });
-  const decls = TOOLS.map((t: AiTool) => {
+  const decls = (args.tools ?? TOOLS).map((t: AiTool) => {
     const params = geminiSchema(t.input_schema) as { properties: Record<string, unknown> };
     return { name: t.name, description: t.description, ...(Object.keys(params.properties).length ? { parameters: params } : {}) };
   });
@@ -341,7 +345,7 @@ async function askGemini(args: AskArgs): Promise<void> {
       method: "POST",
       headers: { "content-type": "application/json", "x-goog-api-key": args.apiKey },
       body: JSON.stringify({
-        systemInstruction: { parts: [{ text: SYSTEM_PROMPT }] },
+        systemInstruction: { parts: [{ text: args.system ?? SYSTEM_PROMPT }] },
         contents: history,
         tools: [{ functionDeclarations: decls }],
       }),

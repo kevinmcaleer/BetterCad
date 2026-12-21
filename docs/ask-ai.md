@@ -56,6 +56,24 @@ copy, colour, rename and delete bodies, and set parameters. The list is `TOOLS` 
 It can't make fillets, chamfers, sketches or extrudes yet. When you need one, it builds what it can and tells you
 which tool to use for the rest.
 
+## In the Electronics workspace
+
+Open Ask AI from the Electronics tab and it builds a circuit instead of a part. Describe it ("a two-motor robot with
+a Pico and a LiPo battery") and it places a microcontroller and ready-made blocks from the Blocks shelf, joins their
+points, and runs the rules check.
+
+- It only places blocks and joins their points. It cannot add loose parts or draw wires of its own, so every circuit
+  it makes is one that follows a datasheet, and the rules check vouches for how the blocks are joined.
+- It uses Join it for me first, so it never joins a 5 V output to a 3.3 V pin, and it leaves a motor's own wires for
+  you.
+- It tells you what the check found that it could not fix, such as a supply asked for more current than it gives.
+- Each answer is one undo step, as in the model. When it is done, choose Push to PCB, then Lay it out.
+- The conversation there is separate from the one about your model.
+
+The tools are `ELECTRONICS_TOOLS` in `web/src/ai/electronicsTools.ts`: list blocks, place a module, place a block,
+join a block, join two points, mark unused pins, describe the circuit and run the rules check. They and the parts library load only
+when Ask AI is used in Electronics.
+
 ## For developers
 
 - `providers.ts` calls each AI with `fetch` from the browser and runs the same loop for all three: ask, run the tools

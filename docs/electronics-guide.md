@@ -64,6 +64,10 @@ drawn and checked: the parts, how they join, and the points you join to the rest
 Blocks shelf: power (USB-C, LiPo charger and protection, 5 V boost, 3.3 V regulators), motor drivers, servo headers,
 level shifters, Qwiic and other connectors. More about each is in [electronics-blocks.md](electronics-blocks.md).
 
+Or describe it: open Ask AI on the Electronics tab and type what you want, such as "a two-motor robot with a Pico
+and a LiPo battery". It places the blocks, joins them and runs the rules check, as one step you can undo. See
+[ask-ai.md](ask-ai.md).
+
 1. **Place one.** Press P for Components and choose Blocks. Pick a block to read what it does and what it needs,
    then choose Place and click the sheet. It lands in an outline with its name on top, and its points on the edge.
 2. **Join it up.** Pick the block. The card lists its points: Joined, Open or Needed, with the voltage each one
