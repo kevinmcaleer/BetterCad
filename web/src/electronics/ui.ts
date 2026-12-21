@@ -58,6 +58,8 @@ export interface EUi {
   focus: number;
   /** The grid parts, tracks and holes snap to on the board, mm. */
   grid: number;
+  /** A short word on what just happened, such as why Tidy up left the sheet alone. Shown on the status strip. */
+  said: string | null;
   /** The grid's dots are drawn on the schematic and the board. Saved in this browser. */
   gridShown: boolean;
   /** Routing stops at anything the rules say a track must keep clear of. Off lets a track go anywhere. */
@@ -123,6 +125,7 @@ const start = (): EUi => ({
   spot: null,
   focus: 0,
   grid: 0.5,
+  said: null,
   gridShown: readGridShown(),
   keepClear: true,
   shove: false,

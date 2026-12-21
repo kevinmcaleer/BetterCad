@@ -23,6 +23,8 @@ export interface EActions {
   paste?(): void;
   duplicate?(): void;
   renumber?(): void;
+  /** Schematic only: lay the sheet out the way a person would draw it (#1000). */
+  tidy?(): void;
   /** Gather the selection into a named group, or take the picked groups apart (#766). On the board, pick the whole group (#774). */
   group?(): void;
   ungroup?(): void;

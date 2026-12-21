@@ -278,6 +278,16 @@ function useTools(view: EView, readOnly: boolean): Tool[] {
         run: () => eactions.current?.port?.(),
       },
       {
+        id: "tidy",
+        group: "Edit",
+        label: "Tidy up",
+        short: "Tidy",
+        icon: "template",
+        tip: "Lay the sheet out as a person would: supplies along the top, the microcontroller in the middle, inputs on its left and outputs on its right, on buses. Undo puts it back",
+        disabled: readOnly,
+        run: () => eactions.current?.tidy?.(),
+      },
+      {
         id: "renumber",
         group: "Edit",
         label: "Renumber",
@@ -806,6 +816,16 @@ function commands(design: () => ElectronicsDesign): Command[] {
     },
     {
       ...e,
+      id: "electronics.tidy",
+      label: "Tidy up the schematic",
+      group: "Edit",
+      icon: "template",
+      when: schematic,
+      run: () => eactions.current?.tidy?.(),
+      keywords: "arrange lay out layout neat buses clean up",
+    },
+    {
+      ...e,
       id: "electronics.renumber",
       label: "Renumber the parts",
       group: "Edit",
@@ -1277,21 +1297,23 @@ export default function ElectronicsView({
               </button>
             )}
             <span className="bc-ec-status-far">
-              {sheet.use?.master
-                ? `This sheet follows ${design.sheets.find((s) => s.id === sheet.use!.master)?.name ?? "its first use"}. Change that sheet and this one changes with it.`
-                : ui.schTool === "place" && (ui.placing || ui.placingBlock)
-                  ? `Placing ${ui.placing?.name ?? ui.placingBlock!.built.spec.name}. Click to place, Esc to stop.`
-                  : ui.schTool === "wire"
-                    ? "Click a pin to start a wire, click again to turn or finish."
-                    : ui.schTool === "bus"
-                      ? "Click to draw a bus, double-click to finish. Click a bus to take a wire off it."
-                      : ui.schTool === "text"
-                        ? "Click where the note goes."
-                        : ui.schTool === "line" || ui.schTool === "rect" || ui.schTool === "circle"
-                          ? `Click to start the ${ui.schTool === "rect" ? "box" : ui.schTool}, click again to finish it.`
-                          : ui.net
-                            ? `Net ${ui.net}`
-                            : ""}
+              {ui.said
+                ? ui.said
+                : sheet.use?.master
+                  ? `This sheet follows ${design.sheets.find((s) => s.id === sheet.use!.master)?.name ?? "its first use"}. Change that sheet and this one changes with it.`
+                  : ui.schTool === "place" && (ui.placing || ui.placingBlock)
+                    ? `Placing ${ui.placing?.name ?? ui.placingBlock!.built.spec.name}. Click to place, Esc to stop.`
+                    : ui.schTool === "wire"
+                      ? "Click a pin to start a wire, click again to turn or finish."
+                      : ui.schTool === "bus"
+                        ? "Click to draw a bus, double-click to finish. Click a bus to take a wire off it."
+                        : ui.schTool === "text"
+                          ? "Click where the note goes."
+                          : ui.schTool === "line" || ui.schTool === "rect" || ui.schTool === "circle"
+                            ? `Click to start the ${ui.schTool === "rect" ? "box" : ui.schTool}, click again to finish it.`
+                            : ui.net
+                              ? `Net ${ui.net}`
+                              : ""}
             </span>
             <GridButton view="schematic" />
           </>

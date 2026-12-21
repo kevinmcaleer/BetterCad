@@ -3,7 +3,8 @@ import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import type { LibraryPack } from "@bettercad/electronics";
 import { check } from "@bettercad/electronics/erc";
-import { newDoc, type ModelDoc } from "@bettercad/kernel/document";
+import { build, newDoc, type ModelDoc } from "@bettercad/kernel/document";
+import { boardStep } from "@bettercad/kernel/board";
 import { layOut } from "@bettercad/electronics/pcb/layout";
 import { checkBoard } from "@bettercad/electronics/drc";
 import { ELECTRONICS_PROMPT, ELECTRONICS_TOOLS, describeCircuit, layOutTool, runElectronicsTool, type LaidOut } from "./electronicsTools";
@@ -83,7 +84,10 @@ describe("Ask AI's electronics tools (#946)", () => {
     const found = check(doc.electronics!).filter((r) => r.level === "error");
     // What is left is what the person has to choose, such as the motor wires.
     expect(found.map((r) => `${r.rule}: ${r.text}`).filter((r) => !r.startsWith("block-point-open"))).toEqual([]);
-    expect(step("check_circuit").note).toBe("Ran the rules check: no problems found.");
+    expect(step("check_circuit").note).toBe("Ran the rules check: no problems found. Laid the schematic out tidily.");
+    // The check lays the sheet out as a person would (#1000): the blocks the Pico drives hang off a bus.
+    expect(doc.electronics!.sheets[0]!.buses?.length).toBeGreaterThan(0);
+    expect(check(doc.electronics!).filter((r) => r.level === "error").length).toBe(found.length);
     // Every call changed only the circuit: no timeline step was made.
     expect(doc.features).toEqual([]);
   });
@@ -202,9 +206,14 @@ describe("Ask AI builds a board to a standard, all the way to a laid-out board (
         .map((r) => r.text),
     ).toEqual([]);
     expect(step("push_to_board").result).toMatch(/^Pushed \d+ parts to a 68\.6 × 53\.3 mm board\.$/);
+    // The board stands in the 3D model, with its parts on it, as the workspace's own Push to PCB leaves it.
+    expect(boardStep(doc)).toBeTruthy();
+    const parts = build(doc).parts.filter((p) => p.link === boardStep(doc)!.id);
+    expect(parts.length).toBeGreaterThan(5);
     const laid = await layOutTool(doc, lay);
     expect(laid.error, laid.result).toBeFalsy();
     doc = laid.doc;
+    expect(boardStep(doc)).toBeTruthy();
     expect(laid.result).toMatch(/^Poured GND on both sides\. Routed (\d+) of \1 connections\./);
     const found = checkBoard(doc.electronics!).filter((r) => r.waived === undefined);
     expect(found.filter((r) => r.rule === "standard" || r.rule === "unrouted").map((r) => r.text)).toEqual([]);

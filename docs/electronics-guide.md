@@ -38,10 +38,16 @@ Raspberry Pi Pico with two servo headers, routed and ready to order. The lesson
    change to the first sheet shows on every copy. Double-click a box to open its sheet. On the PCB, Repeat its board
    layout on the copies (on the same tab menu) lays the copies out as you laid out the first. Boxes go to KiCad as
    hierarchical sheets, one file for the block, and come back the same.
-4. **Write on the sheet.** The Draw group has Text, Line, Box and Circle, for titles, notes and boxes round a
+4. **Tidy it up.** Tidy up, in the Edit group or on the right-click menu of an empty spot, lays the sheet out the
+   way people draw schematics: supplies in a row along the top in the order the power flows, the microcontroller in
+   the middle, what it reads (buttons, sensors) on its left and what it drives (motor drivers, servos, lights) on its
+   right. A bus runs round the microcontroller to both columns, with a labelled entry for each signal, and supplies
+   join by name (5V, 3V3). Every pin stays on the same net; Undo puts the old layout back. Ask AI tidies the sheet
+   this way when it checks a circuit it built.
+5. **Write on the sheet.** The Draw group has Text, Line, Box and Circle, for titles, notes and boxes round a
    group of parts. Double-click a text note to change its words. Notes don't join anything.
-5. **Mark pins you leave open.** Press Q and click the pin, so the rules check knows it is on purpose.
-6. **Check it.** Press E for the rules check. It lists pins left unconnected, outputs wired together, nets with one
+6. **Mark pins you leave open.** Press Q and click the pin, so the rules check knows it is on purpose.
+7. **Check it.** Press E for the rules check. It lists pins left unconnected, outputs wired together, nets with one
    pin and more, each with a way to fix it. Click a line to go to the spot. Choose the rules shows a table of which
    pin types may meet; click a cell to make that pair fine, a warning or an error.
    Each cause is one line: ten open pins are "10 pins are not connected", and the line opens to show each one.
@@ -200,7 +206,7 @@ design. Wire it on the schematic to give its pads nets.
    A **Test point** clicked onto a track gives your meter's probe somewhere to land.
    To repeat a routed channel, pick its parts, press Ctrl+C, pick the matching parts of the next channel and press
    Ctrl+V. They are laid out and routed the same way, on their own nets.
-6. **Check it.** Press E for the board check. It finds shorts, gaps that are too small, connections left to route,
+7. **Check it.** Press E for the board check. It finds shorts, gaps that are too small, connections left to route,
    copper too close to the edge, holes too small or too close together and text too small to print, against the
    rules you picked. One line for each cause, worst first: a board that is not routed is one line with Route it
    for me, parts off the board have Move onto the board, and tracks that are too narrow have Widen them. Copper
