@@ -231,6 +231,47 @@ describe("Ask AI", () => {
     expect(build(store.get()).parts).toHaveLength(1);
   });
 
+  it("takes a circuit board asked for in Model to Electronics, starting from the schematic", async () => {
+    localStorage.setItem("bettercad.ai.adult", "1");
+    sessionStorage.setItem("bettercad.ai.key.anthropic", "sk-ant-test");
+    const calls: AskArgs[] = [];
+    ask.mockImplementation(async (_p, a) => {
+      calls.push(a);
+      if (calls.length > 1) return a.onText("Here is the plan.");
+      await a.onTool("open_electronics", {});
+      // The next request goes out with the stopped signal, as the real loop's fetch would.
+      await a.onTool("add_shape", { shape: "box", name: "PCB" });
+      if (a.signal.aborted) throw new AiError("Stopped.");
+    });
+    const store = createStore<ModelDoc>(newDoc());
+    const onElectronics = vi.fn();
+    render(
+      <AskAi
+        getDoc={store.get}
+        apply={(fn, label, key) => store.edit(fn, label, key)}
+        seal={store.seal}
+        undoLabel={store.undoLabel}
+        undo={store.undo}
+        show={vi.fn()}
+        onClose={vi.fn()}
+        workspace="model"
+        onElectronics={onElectronics}
+      />,
+    );
+    await userEvent.type(screen.getByLabelText("Describe what to build or change"), "a robot PCB with an RP2350{Enter}");
+    expect(await screen.findByText("Here is the plan.")).toBeInTheDocument();
+    expect(onElectronics).toHaveBeenCalledTimes(1);
+    expect(calls).toHaveLength(2);
+    expect(calls[0].tools).toBeUndefined();
+    expect(calls[1].tools?.some((t) => t.name === "list_blocks")).toBe(true);
+    expect(calls[1].text).toMatch(/^The schematic now:[\s\S]*a robot PCB with an RP2350$/);
+    expect(calls[1].history).toEqual([]);
+    expect(screen.getByText(/starts from its schematic/)).toBeInTheDocument();
+    expect(screen.queryByText(/Stopped/)).toBeNull();
+    // No box was built for the board.
+    expect(store.get().features).toHaveLength(0);
+  });
+
   it("labels an answer by its question", () => {
     expect(answerLabel("  a plate   with holes ")).toBe("Ask AI: a plate with holes");
     expect(answerLabel("x".repeat(60))).toBe(`Ask AI: ${"x".repeat(40)}…`);

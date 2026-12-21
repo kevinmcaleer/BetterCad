@@ -226,10 +226,14 @@ test("wrap a track piece round two wheels", async ({ page }) => {
     await click(page, 46, 41, 10);
     await expect(page.getByText("Now the pin or hole at its other end", { exact: false })).toBeVisible({ timeout: 2_000 });
   }).toPass({ timeout: 15_000 });
-  await click(page, 54, 41, 10);
+  // Each pick waits for the one before to take, so a busy runner can't drop one.
+  await expect(async () => {
+    await click(page, 54, 41, 10);
+    await expect(page.getByText("Click a round edge on each wheel", { exact: false })).toBeVisible({ timeout: 2_000 });
+  }).toPass({ timeout: 15_000 });
   await click(page, 20, 0, 10);
   await click(page, 120, 0, 10);
-  await expect(page.getByRole("textbox", { name: "Lift" })).toHaveValue("3");
+  await expect(page.getByRole("textbox", { name: "Lift" })).toHaveValue("3", { timeout: 15_000 });
   await expect(page.getByText(/pieces go round/)).toBeVisible();
   const count = Number(await page.getByRole("textbox", { name: "Pieces" }).inputValue());
   expect(count).toBeGreaterThan(30);

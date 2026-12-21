@@ -61,7 +61,12 @@ export interface ToolOutcome {
   made?: string[];
   /** The plan the AI shared, or the steps it finished (the plan tool). */
   plan?: { steps?: string[]; done?: number[] };
+  /** The request is for a circuit board: Ask AI opens Electronics and asks again there, starting from the schematic. */
+  electronics?: boolean;
 }
+
+/** The tool that hands a circuit or PCB request over to the Electronics workspace (Kev, 2026-12-21). */
+export const OPEN_ELECTRONICS = "open_electronics";
 
 const num = { anyOf: [{ type: "number" }, { type: "string" }] };
 const vec = (what: string) => ({
@@ -85,6 +90,12 @@ const BASE_TOOLS: AiTool[] = [
       },
       additionalProperties: false,
     },
+  },
+  {
+    name: OPEN_ELECTRONICS,
+    description:
+      "Hand the request to the Electronics workspace. Call it, on its own and before anything else, when the person wants a circuit or a circuit board (PCB) designed: a board with chips, a microcontroller, sensors, a motor driver or a schematic. Electronics starts from the schematic and builds the board and its 3D parts from it. Don't call it for a case, mount or holder for a board, which is a printed part. It changes nothing in the model.",
+    input_schema: { type: "object", properties: {}, additionalProperties: false },
   },
   {
     name: "get_model",
@@ -417,6 +428,13 @@ function act(doc: ModelDoc, name: string, a: Record<string, unknown>, solver?: S
       return { doc, result: steps?.length ? `Showed a plan of ${steps.length} steps.` : `Ticked off step ${done!.join(", ")}.`, plan: { steps, done } };
     }
 
+    case OPEN_ELECTRONICS:
+      return {
+        doc,
+        result: "Opening Electronics. The request goes there.",
+        note: "A circuit board starts from its schematic, so this opens Electronics.",
+        electronics: true,
+      };
     case "get_model":
       return { doc, result: describeModel(doc) };
 
@@ -756,6 +774,10 @@ Build the Fusion way, from sketches, always where you can:
 - For holes through a body you already made, draw circles on its top face's plane and extrude with operation cut and through_all.
 - Only use add_shape for spheres and tori, which a sketch can't make simply, or when the person asks for shapes by name (Tinkercad style). A shape's position is the centre of its base.
 - Common printed clearances: M3 screw hole 3.4 mm, M3 nut 6.4 mm across flats (a 6-sided polygon 7.4 mm across the corners).
+
+Circuit boards start from the schematic:
+- When the person wants a circuit or a circuit board (PCB) designed, call open_electronics first and nothing else. Electronics builds the schematic from circuit blocks, then lays out the board, and the board's 3D model comes from its parts. Never model a PCB, chips or other electronic parts here as boxes.
+- A case, mount, bracket or holder for a board is a printed part: build it here.
 
 Structure the model with components, like a Fusion browser:
 - A component is one separately printed (or bought) part, or a sub-assembly that holds other components. The browser shows them as a tree, so the person can find, hide and move each part.
