@@ -16587,16 +16587,16 @@
     "y": 0
    },
    {
-    "x": 50,
+    "x": 78,
     "y": 0
    },
    {
-    "x": 50,
-    "y": 40
+    "x": 78,
+    "y": 66
    },
    {
     "x": 0,
-    "y": 40
+    "y": 66
    }
   ],
   "thickness": 1.6,
@@ -16605,8 +16605,8 @@
    {
     "part": "pt2",
     "ref": "A1",
-    "x": 67.54,
-    "y": 11.7,
+    "x": 34.54,
+    "y": 32.55,
     "rot": 0,
     "side": "top",
     "footprint": "RaspberryPi_Pico_Common_Unspecified"
@@ -16614,8 +16614,8 @@
    {
     "part": "pt44",
     "ref": "C1",
-    "x": 82.78,
-    "y": 36.02,
+    "x": 49.7,
+    "y": 17.84,
     "rot": 0,
     "side": "top",
     "footprint": "C_0805_2012Metric"
@@ -16623,8 +16623,8 @@
    {
     "part": "pt45",
     "ref": "C2",
-    "x": 87.18,
-    "y": 36.02,
+    "x": 54.1,
+    "y": 17.84,
     "rot": 0,
     "side": "top",
     "footprint": "C_0805_2012Metric"
@@ -16632,8 +16632,8 @@
    {
     "part": "pt46",
     "ref": "D1",
-    "x": 91.36,
-    "y": 36.27,
+    "x": 58.28,
+    "y": 18.09,
     "rot": 0,
     "side": "top",
     "footprint": "LED_0603_1608Metric"
@@ -16641,8 +16641,8 @@
    {
     "part": "pt47",
     "ref": "D2",
-    "x": 82.56,
-    "y": 33.31,
+    "x": 49.48,
+    "y": 15.13,
     "rot": 0,
     "side": "top",
     "footprint": "LED_0603_1608Metric"
@@ -16650,8 +16650,8 @@
    {
     "part": "pt43",
     "ref": "R3",
-    "x": 86.52,
-    "y": 33.31,
+    "x": 53.44,
+    "y": 15.13,
     "rot": 0,
     "side": "top",
     "footprint": "R_0603_1608Metric"
@@ -16659,8 +16659,8 @@
    {
     "part": "pt48",
     "ref": "R4",
-    "x": 90.48,
-    "y": 33.31,
+    "x": 57.4,
+    "y": 15.13,
     "rot": 0,
     "side": "top",
     "footprint": "R_0603_1608Metric"
@@ -16668,8 +16668,8 @@
    {
     "part": "pt49",
     "ref": "R5",
-    "x": 94.44,
-    "y": 33.31,
+    "x": 61.36,
+    "y": 15.13,
     "rot": 0,
     "side": "top",
     "footprint": "R_0603_1608Metric"
@@ -16677,8 +16677,8 @@
    {
     "part": "pt42",
     "ref": "U1",
-    "x": 84.78,
-    "y": 28.88,
+    "x": 51.7,
+    "y": 10.7,
     "rot": 0,
     "side": "top",
     "footprint": "SOIC-8-1EP_3.9x4.9mm_P1.27mm_EP2.41x3.3mm_ThermalVias"
@@ -16686,8 +16686,8 @@
    {
     "part": "pt7e",
     "ref": "C3",
-    "x": 99.4,
-    "y": 36.27,
+    "x": 64.48,
+    "y": 56.47,
     "rot": 0,
     "side": "top",
     "footprint": "C_0603_1608Metric"
@@ -16695,8 +16695,8 @@
    {
     "part": "pt7a",
     "ref": "Q1",
-    "x": 103.8,
-    "y": 35.3,
+    "x": 68.88,
+    "y": 55.5,
     "rot": 0,
     "side": "top",
     "footprint": "SOT-23"
@@ -16704,8 +16704,8 @@
    {
     "part": "pt7b",
     "ref": "Q2",
-    "x": 99.84,
-    "y": 30.9,
+    "x": 64.92,
+    "y": 51.1,
     "rot": 0,
     "side": "top",
     "footprint": "SOT-23"
@@ -16713,8 +16713,8 @@
    {
     "part": "pt7c",
     "ref": "R6",
-    "x": 104.24,
-    "y": 31.87,
+    "x": 69.32,
+    "y": 52.07,
     "rot": 0,
     "side": "top",
     "footprint": "R_0603_1608Metric"
@@ -16722,8 +16722,8 @@
    {
     "part": "pt7d",
     "ref": "R7",
-    "x": 108.2,
-    "y": 31.87,
+    "x": 73.28,
+    "y": 52.07,
     "rot": 0,
     "side": "top",
     "footprint": "R_0603_1608Metric"
@@ -16731,8 +16731,8 @@
    {
     "part": "pt79",
     "ref": "U2",
-    "x": 99.97,
-    "y": 26.5,
+    "x": 65.05,
+    "y": 46.7,
     "rot": 0,
     "side": "top",
     "footprint": "SOT-23-6"
@@ -16740,8 +16740,8 @@
    {
     "part": "pta7",
     "ref": "C4",
-    "x": 58.3,
-    "y": -20,
+    "x": 50.3,
+    "y": 55.05,
     "rot": 0,
     "side": "top",
     "footprint": "C_1206_3216Metric"
@@ -16749,8 +16749,8 @@
    {
     "part": "pta8",
     "ref": "C5",
-    "x": 63.9,
-    "y": -20,
+    "x": 55.9,
+    "y": 55.05,
     "rot": 0,
     "side": "top",
     "footprint": "C_1206_3216Metric"
@@ -16758,8 +16758,8 @@
    {
     "part": "pta4",
     "ref": "D3",
-    "x": 59.5,
-    "y": -23.9,
+    "x": 51.5,
+    "y": 51.15,
     "rot": 0,
     "side": "top",
     "footprint": "D_SMA"
@@ -16767,8 +16767,8 @@
    {
     "part": "pta3",
     "ref": "L1",
-    "x": 66.35,
-    "y": -23.35,
+    "x": 58.35,
+    "y": 51.7,
     "rot": 0,
     "side": "top",
     "footprint": "L_1206_3216Metric"
@@ -16776,8 +16776,8 @@
    {
     "part": "pta5",
     "ref": "R8",
-    "x": 57.48,
-    "y": -27.38,
+    "x": 49.48,
+    "y": 47.67,
     "rot": 0,
     "side": "top",
     "footprint": "R_0603_1608Metric"
@@ -16785,8 +16785,8 @@
    {
     "part": "pta6",
     "ref": "R9",
-    "x": 61.44,
-    "y": -27.38,
+    "x": 53.44,
+    "y": 47.67,
     "rot": 0,
     "side": "top",
     "footprint": "R_0603_1608Metric"
@@ -16794,8 +16794,8 @@
    {
     "part": "pta2",
     "ref": "U3",
-    "x": 65.97,
-    "y": -28.35,
+    "x": 57.97,
+    "y": 46.7,
     "rot": 0,
     "side": "top",
     "footprint": "SOT-23-6"
@@ -16803,8 +16803,8 @@
    {
     "part": "ptc6",
     "ref": "C6",
-    "x": 83.08,
-    "y": -23.95,
+    "x": 20.38,
+    "y": 55.1,
     "rot": 90,
     "side": "top",
     "footprint": "C_0805_2012Metric"
@@ -16812,8 +16812,8 @@
    {
     "part": "ptc7",
     "ref": "C7",
-    "x": 71.68,
-    "y": -23.95,
+    "x": 8.98,
+    "y": 55.1,
     "rot": 90,
     "side": "top",
     "footprint": "C_0805_2012Metric"
@@ -16821,8 +16821,8 @@
    {
     "part": "ptc5",
     "ref": "U4",
-    "x": 77.38,
-    "y": -22.45,
+    "x": 14.68,
+    "y": 56.6,
     "rot": 0,
     "side": "top",
     "footprint": "SOT-223-3_TabPin2"
@@ -16830,8 +16830,8 @@
    {
     "part": "ptg9",
     "ref": "C8",
-    "x": 89.91,
-    "y": -19.83,
+    "x": 14.85,
+    "y": 35.63,
     "rot": 0,
     "side": "top",
     "footprint": "C_0805_2012Metric"
@@ -16839,8 +16839,8 @@
    {
     "part": "ptga",
     "ref": "C9",
-    "x": 87.91,
-    "y": -27.73,
+    "x": 12.85,
+    "y": 27.73,
     "rot": 0,
     "side": "top",
     "footprint": "C_0603_1608Metric"
@@ -16848,8 +16848,8 @@
    {
     "part": "ptgb",
     "ref": "C10",
-    "x": 91.91,
-    "y": -27.73,
+    "x": 16.85,
+    "y": 27.73,
     "rot": 0,
     "side": "top",
     "footprint": "C_0603_1608Metric"
@@ -16857,8 +16857,8 @@
    {
     "part": "ptgc",
     "ref": "R12",
-    "x": 95.51,
-    "y": -23.93,
+    "x": 20.45,
+    "y": 31.53,
     "rot": 90,
     "side": "top",
     "footprint": "R_0603_1608Metric"
@@ -16866,8 +16866,8 @@
    {
     "part": "ptg8",
     "ref": "U5",
-    "x": 89.91,
-    "y": -23.93,
+    "x": 14.85,
+    "y": 31.53,
     "rot": 0,
     "side": "top",
     "footprint": "TSSOP-16_4.4x5mm_P0.65mm"
@@ -16875,8 +16875,8 @@
    {
     "part": "ptjj",
     "ref": "C11",
-    "x": 58.5,
-    "y": -38.3,
+    "x": 50.5,
+    "y": 37.05,
     "rot": 0,
     "side": "top",
     "footprint": "CP_Radial_D8.0mm_P3.50mm"
@@ -16884,8 +16884,8 @@
    {
     "part": "ptjf",
     "ref": "M1",
-    "x": 67.3,
-    "y": -35.85,
+    "x": 59.3,
+    "y": 39.5,
     "rot": 0,
     "side": "top",
     "footprint": "PinHeader_1x03_P2.54mm_Vertical"
@@ -16893,8 +16893,8 @@
    {
     "part": "ptjg",
     "ref": "M2",
-    "x": 71.9,
-    "y": -35.85,
+    "x": 63.9,
+    "y": 39.5,
     "rot": 0,
     "side": "top",
     "footprint": "PinHeader_1x03_P2.54mm_Vertical"
@@ -16902,8 +16902,8 @@
    {
     "part": "ptjh",
     "ref": "M3",
-    "x": 57.8,
-    "y": -45.5,
+    "x": 49.8,
+    "y": 29.85,
     "rot": 0,
     "side": "top",
     "footprint": "PinHeader_1x03_P2.54mm_Vertical"
@@ -16911,8 +16911,8 @@
    {
     "part": "ptji",
     "ref": "M4",
-    "x": 62.4,
-    "y": -45.5,
+    "x": 54.4,
+    "y": 29.85,
     "rot": 0,
     "side": "top",
     "footprint": "PinHeader_1x03_P2.54mm_Vertical"
@@ -16920,8 +16920,8 @@
    {
     "part": "pt16",
     "ref": "J1",
-    "x": 81.02,
-    "y": -39.32,
+    "x": 8.32,
+    "y": 9.61,
     "rot": 0,
     "side": "top",
     "footprint": "USB_C_Receptacle_HRO_TYPE-C-31-M-12"
@@ -16929,8 +16929,8 @@
    {
     "part": "pt17",
     "ref": "R1",
-    "x": 88.82,
-    "y": -34.78,
+    "x": 16.12,
+    "y": 14.15,
     "rot": 0,
     "side": "top",
     "footprint": "R_0603_1608Metric"
@@ -16938,8 +16938,8 @@
    {
     "part": "pt18",
     "ref": "R2",
-    "x": 77.18,
-    "y": -45.2,
+    "x": 4.48,
+    "y": 3.73,
     "rot": 0,
     "side": "top",
     "footprint": "R_0603_1608Metric"
@@ -16947,8 +16947,8 @@
    {
     "part": "ptdj",
     "ref": "J2",
-    "x": 96.2,
-    "y": -37.33,
+    "x": 16.9,
+    "y": 46.03,
     "rot": 0,
     "side": "top",
     "footprint": "JST_SH_SM04B-SRSS-TB_1x04-1MP_P1.00mm_Horizontal"
@@ -16956,8 +16956,8 @@
    {
     "part": "ptdk",
     "ref": "R10",
-    "x": 94.2,
-    "y": -41.63,
+    "x": 14.9,
+    "y": 41.73,
     "rot": 0,
     "side": "top",
     "footprint": "R_0603_1608Metric"
@@ -16965,8 +16965,8 @@
    {
     "part": "ptdl",
     "ref": "R11",
-    "x": 98.2,
-    "y": -41.63,
+    "x": 18.9,
+    "y": 41.73,
     "rot": 0,
     "side": "top",
     "footprint": "R_0603_1608Metric"
@@ -16974,8 +16974,8 @@
    {
     "part": "ptkx",
     "ref": "J3",
-    "x": 104.55,
-    "y": -34.25,
+    "x": 70.45,
+    "y": 41.3,
     "rot": 0,
     "side": "top",
     "footprint": "JST_PH_B2B-PH-K_1x02_P2.00mm_Vertical"
@@ -16983,8 +16983,8 @@
    {
     "part": "ptm9",
     "ref": "M5",
-    "x": 57.8,
-    "y": -56.15,
+    "x": 15.8,
+    "y": 23.35,
     "rot": 0,
     "side": "top",
     "footprint": "PinHeader_1x02_P2.54mm_Vertical"
@@ -16992,8 +16992,8 @@
    {
     "part": "ptmh",
     "ref": "M6",
-    "x": 63.4,
-    "y": -56.15,
+    "x": 6.8,
+    "y": 34.35,
     "rot": 0,
     "side": "top",
     "footprint": "PinHeader_1x02_P2.54mm_Vertical"
@@ -17007,18 +17007,20 @@
   "holes": [],
   "keepouts": [],
   "rules": {
-   "clearance": 0.2,
+   "clearance": 0.15,
    "trackWidth": 0.25,
-   "minTrackWidth": 0.15,
-   "viaDiameter": 0.7,
+   "minTrackWidth": 0.1,
+   "viaDiameter": 0.6,
    "viaDrill": 0.3,
-   "minDrill": 0.3,
+   "minDrill": 0.2,
    "minRing": 0.15,
-   "holeToHole": 0.5,
-   "copperToEdge": 0.3,
+   "holeToHole": 0.41,
+   "copperToEdge": 0.25,
    "minSilkWidth": 0.15,
-   "minSilkHeight": 1,
-   "maskMargin": 0.05
+   "minSilkHeight": 0.8,
+   "maskMargin": 0.05,
+   "preset": "pcbway-2layer",
+   "presetChecked": "2026-11-24"
   },
   "classes": [],
   "synced": {

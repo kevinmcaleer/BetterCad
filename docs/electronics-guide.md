@@ -103,6 +103,10 @@ from. Star the ones you use.
 ## Lay out the board
 
 Choose Push to PCB in the schematic. It lists what it will do (make the board, add each part) before you say yes.
+The parts land on the board, each block's parts together and blocks that join each other side by side, and a new
+board grows to hold them. On a board you have already worked on, new parts take the first clear space; only what
+has no room is set down beside the board. For a simple board, choose Autoroute and then **Lay it out**: it pours
+ground on both sides, routes every connection and joins the two pours with vias, as one step you can undo.
 After that, the PCB tab shows how many changes the board is behind whenever the schematic has moved on; Update from
 schematic brings it up to date and lists the changes first.
 
@@ -128,8 +132,9 @@ design. Wire it on the schematic to give its pads nets.
    to route.
 3. **Route.** Press W and click a pad. Each click lays a piece of track with a 45° bend; click the pad it goes to and
    the track ends. Press V to drop a via and carry on on the other side. With Keep clear on, a track stops before it
-   comes too close to anything else and says what is in the way. Or choose Autoroute: it lays tracks for the
-   connections still to make, on both sides or one, and leaves your own tracks where they are. Stop keeps what it
+   comes too close to anything else and says what is in the way. Or choose Autoroute. Lay it out does the whole
+   board: ground poured on both sides, every connection routed, the pours joined. Route only lays tracks for the
+   connections still to make, on both sides or one. Both leave your own tracks where they are. Stop keeps what it
    has done, and one undo takes its tracks out. It suits simple boards and finishing off; it lists any connection
    it finds no way for.
    Turn on Push and a track you lay moves other tracks aside to make room, keeping every gap. Pair routes two nets

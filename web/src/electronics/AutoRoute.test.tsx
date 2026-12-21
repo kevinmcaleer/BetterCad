@@ -4,10 +4,11 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { BASICS, addWire, emptyDesign, placePart, pushToBoard, ratsnest, type ElectronicsDesign } from "@bettercad/electronics";
 import { checkBoard } from "@bettercad/electronics/drc";
 import { autoroute, type AutorouteOptions } from "@bettercad/electronics/pcb/autoroute";
+import { layOut } from "@bettercad/electronics/pcb/layout";
 import { setPlacement } from "@bettercad/electronics/pcb/route";
 import { boardState } from "@bettercad/electronics/pcb/state";
 import type { EEdit } from "./actions";
-import AutoRoute from "./AutoRoute";
+import AutoRoute, { laidWords } from "./AutoRoute";
 import { startRouting, type RouteEvents } from "./autorouteJob";
 import { eui } from "./ui";
 
@@ -17,12 +18,17 @@ const fake = vi.hoisted(() => ({ run: null as null | ((design: ElectronicsDesign
 // jsdom has no workers: the card's router runs in the page here, a moment after it is asked.
 vi.mock("./autorouteJob", async (real) => ({
   ...(await real<typeof import("./autorouteJob")>()),
-  startRouting: (design: ElectronicsDesign, options: AutorouteOptions, on: RouteEvents, make?: () => Worker) => {
+  startRouting: (design: ElectronicsDesign, options: AutorouteOptions, on: RouteEvents, make?: () => Worker, layout?: boolean) => {
     if (make) return direct(design, options, on, make);
     let live = true;
     queueMicrotask(() => {
       if (!live) return;
       if (fake.run) return fake.run(design, on);
+      if (layout) {
+        const r = layOut(design, options);
+        const { tracks, vias, pours } = r.design.board!;
+        return on.done({ copper: { tracks, vias, pours }, routed: r.routed, total: r.total, lost: [], poured: r.poured, stitched: r.stitched });
+      }
       autoroute(design, { ...options, onProgress: (p) => on.progress(p) });
       on.done();
     });
@@ -91,6 +97,26 @@ describe("Autoroute (#647)", () => {
     expect(made.labels).toEqual(["Autoroute"]);
     expect(left(made.design())).toBe(0);
     expect(checkBoard(made.design())).toEqual([]);
+  });
+
+  it("lays the whole board out as one step (#934)", async () => {
+    const { d } = board();
+    const made = setup(d);
+    await userEvent.click(screen.getByRole("button", { name: "Lay it out" }));
+    expect(await screen.findByText("Routed 2 of 2 connections. Undo takes it all back in one step.")).toBeInTheDocument();
+    expect(made.labels).toEqual(["Lay it out"]);
+    expect(left(made.design())).toBe(0);
+    expect(checkBoard(made.design())).toEqual([]);
+  });
+
+  it("says what a layout poured, joined and could not route (#934)", () => {
+    const copper = { tracks: [], vias: [], pours: [] };
+    expect(laidWords({ copper, routed: 75, total: 75, lost: [], ground: "GND", poured: 2, stitched: 118 })).toBe(
+      "Poured GND on both sides. Routed 75 of 75 connections. 118 vias join the two pours. Undo takes it all back in one step.",
+    );
+    expect(laidWords({ copper, routed: 3, total: 4, lost: ["SDA"], poured: 0, stitched: 0 })).toBe(
+      "Routed 3 of 4 connections. No way was found for SDA. Move its parts apart and lay it out again, or route it by hand. Undo takes it all back in one step.",
+    );
   });
 
   it("lays the router's new set when it took routes up to make room (#754)", async () => {

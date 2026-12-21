@@ -96,10 +96,18 @@ eight boxes round a Pico. Double-click a box to open it again.
 
 ## Push it to a board
 
-Choose Push to PCB, then press 2 for the [PCB](bettercad:view/pcb). Each block's parts arrive together, set out
-the way its datasheet suggests, inside an outline with the block's name. Pick a part and choose Pick the group to
-move a whole block at once.
-
-Compare with the sample: on an empty schematic, choose Open a board made from blocks.
+Choose Push to PCB, then press 2 for the [PCB](bettercad:view/pcb). Each block's parts arrive together on the board,
+set out the way its datasheet suggests, inside an outline with the block's name, and the board is made big enough to
+hold them. Pick a part and choose Pick the group to move a whole block at once.
 
 <!-- done: board -->
+
+## Lay it out
+
+Choose Autoroute, then Lay it out. It pours ground on both sides, routes every connection and joins the two pours
+with vias. It takes about half a minute. Press E for the board check when it is done. Ctrl+Z takes the whole layout
+back if you want to move a block and try again.
+
+<!-- done: board routed -->
+
+Compare with the sample: on an empty schematic, choose Open a board made from blocks.
