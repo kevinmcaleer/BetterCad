@@ -1,5 +1,5 @@
-import { useEffect, useId, useMemo, useState } from "react";
-import type { CheckLevel, ElectronicsDesign } from "@bettercad/electronics";
+import { useEffect, useId, useMemo, useRef, useState } from "react";
+import { inflate, type CheckLevel, type ElectronicsDesign } from "@bettercad/electronics";
 import { RULES, check, levelOf, setLevel, tally, tallyText, waive, type CheckResult } from "@bettercad/electronics/erc";
 import type { ReactNode } from "react";
 import { FIXES, blockWords, fixGroup, groupChecks, type CheckGroup } from "@bettercad/electronics/checkGroups";
@@ -85,6 +85,8 @@ export function ChecksPanel({ design, edit, readOnly, onClose, title, results, r
   };
   const [open, setOpen] = useState<string | null>(null);
   const [failed, setFailed] = useState("");
+  const now = useRef(design);
+  now.current = design;
   const [at, setAt] = useState<string | null>(null);
   const [waiving, setWaiving] = useState<string | null>(null);
   const [note, setNote] = useState("");
@@ -110,14 +112,30 @@ export function ChecksPanel({ design, edit, readOnly, onClose, title, results, r
   const fix = (g: CheckGroup) => {
     setFailed("");
     if (g.fix === "route") return eui.set({ card: "autoroute", spot: null });
-    const next = fixGroup(design, g);
-    if (typeof next === "string") {
-      setFailed(next);
-      const first = g.results[0];
-      if (first) go(first);
+    const done = (next: ElectronicsDesign | string) => {
+      if (typeof next === "string") {
+        setFailed(next);
+        const first = g.results[0];
+        if (first) go(first);
+        return;
+      }
+      edit(() => next, FIXES[g.fix!].step);
+    };
+    if (g.fix === "pull-ups") {
+      // The resistor comes from the starter parts, which load the first time they are asked for.
+      void import("./starter")
+        .then((m) => m.loadStarter())
+        .then(
+          (pack) => {
+            const part = pack.parts.find((p) => p.id === "resistor");
+            return part && inflate(pack, part);
+          },
+          () => undefined,
+        )
+        .then((resistor) => done(fixGroup(now.current, g, resistor ? { resistor } : {})));
       return;
     }
-    edit(() => next, FIXES[g.fix!].step);
+    done(fixGroup(design, g));
   };
   const fixButton = (g: CheckGroup) =>
     g.fix && !readOnly ? <Button size="dense" variant="primary" label={FIXES[g.fix].label} title={FIXES[g.fix].title} onClick={() => fix(g)} /> : null;
