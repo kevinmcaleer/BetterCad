@@ -75,6 +75,14 @@ export const PI_HAT: BoardStandard = {
   keepClear: [],
   options: [{ id: "slots", label: "Slots for the camera and display cables", outline: notched, cutouts: [cameraSlot] }],
   logic: { volts: 3.3, takes5V: false },
+  blocks: {
+    id: { block: "hat-id-memory", without: "This is a Pi add-on, not a HAT: it has no ID memory, so a Pi cannot tell what it is or set itself up for it." },
+    power: {
+      block: "hat-back-power",
+      rail: "5 V",
+      why: "Without protection, power can flow back when the Pi has its own supply plugged in too, and damage one of them.",
+    },
+  },
   rails: [
     {
       pins: ["2", "4"],

@@ -264,6 +264,16 @@ const PICO_ADC = new Set([26, 27, 28]);
 const PICO_UART_TX = new Set([0, 4, 8, 12, 16]);
 const PICO_UART_RX = new Set([1, 5, 9, 13, 17]);
 
+/** What a signal point asks of the microcontroller pin it joins: a job from a standard's pin table. */
+export function signalJob(point: Pick<BlockPoint, "name" | "note">): PinJob {
+  const words = `${point.name} ${point.note ?? ""}`;
+  if (/^TX\b/i.test(point.name)) return "uart-tx";
+  if (/^RX\b/i.test(point.name)) return "uart-rx";
+  if (/ADC|analog/i.test(words)) return "analogue-in";
+  // A servo signal is made by a timer library on any pin, so it does not need one of the host's few PWM pins.
+  return /PWM/i.test(words) && !/servo/i.test(words) ? "pwm" : "digital";
+}
+
 const NO_WAY = "I found no clear way for a wire. Move the block closer to what it joins and try again.";
 
 /**
@@ -383,9 +393,8 @@ export function joinAll(
     }
     const analogue = /ADC|analog/i.test(words);
     const uart = /^TX\b/i.test(point.name) ? PICO_UART_TX : /^RX\b/i.test(point.name) ? PICO_UART_RX : null;
-    // A servo signal is made by a timer library on any pin, so it does not need one of the host's few PWM pins.
-    const pwm = /PWM/i.test(words) && !/servo/i.test(words);
-    const job: PinJob = uart ? (uart === PICO_UART_TX ? "uart-tx" : "uart-rx") : analogue ? "analogue-in" : pwm ? "pwm" : "digital";
+    const job = signalJob(point);
+    const pwm = job === "pwm";
     let tooHigh = false;
     const free = targets.filter((t) => {
       if (t.kind !== "pin" || nl.of.get(`${t.part}:${t.pin}`)) return false;

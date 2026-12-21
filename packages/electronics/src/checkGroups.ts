@@ -7,11 +7,12 @@ import type { CheckResult } from "./erc";
 import type { ElectronicsDesign, Id } from "./model";
 import { applyChanges, type Change } from "./sync";
 import { widenForAmps } from "./pcb/robot";
+import { restoreStandard } from "./standards/checks";
 
 type Result = CheckResult<string>;
 
 /** A fix the card can make for a whole cause. "route" opens Autoroute; the others change the design in one step. */
-export type FixId = "route" | "move-on" | "widen" | "widen-amps" | "not-connected";
+export type FixId = "route" | "move-on" | "widen" | "widen-amps" | "not-connected" | "put-back";
 
 export interface CheckGroup {
   rule: string;
@@ -49,6 +50,8 @@ const MANY: Record<string, (n: number) => string> = {
   "track-amps": (n) => `Tracks on ${n} nets are thin for their current`,
   "cap-far": (n) => `${n} decoupling capacitors are far from their chips`,
   "connector-inside": (n) => `${n} sockets are not at the board's edge`,
+  standard: (n) => `The board does not fit what it plugs into in ${n} ways`,
+  "standard-advice": (n) => `${n} things would make it a better fit for what it plugs into`,
   "block-amps": (n) => `${n} supplies are asked for more current than they give`,
   "pwm-pin": (n) => `${n} motor or servo signals are on pins that cannot pulse`,
   "pin-open": (n) => `${n} pins are not connected`,
@@ -74,6 +77,11 @@ export const FIXES: Record<FixId, { label: string; title: string; step: string }
   "move-on": { label: "Move onto the board", title: "Put these parts in clear space on the board", step: "Move parts onto the board" },
   widen: { label: "Widen them", title: "Make each track as wide as the rules' narrowest", step: "Widen narrow tracks" },
   "widen-amps": { label: "Widen them", title: "Make each track as wide as its current needs, where there is room", step: "Widen tracks for their current" },
+  "put-back": {
+    label: "Put it back",
+    title: "Move the outline, connector and holes back where the standard has them, and lock them",
+    step: "Put the board back to its standard",
+  },
   "not-connected": {
     label: "Mark not connected",
     title: "Mark every one of these pins Not connected. Only for pins you are leaving open on purpose",
@@ -92,7 +100,9 @@ const fixOf = (rule: string, results: Result[]): FixId | undefined =>
           ? "widen-amps"
           : rule === "pin-open"
             ? "not-connected"
-            : undefined;
+            : rule === "standard" && results.some((r) => /:moved:/.test(r.key))
+              ? "put-back"
+              : undefined;
 
 /**
  * Results that are not waived, one group for each rule, errors first and in the order the rules came. `label` gives a
@@ -140,6 +150,7 @@ export function fixGroup(d: ElectronicsDesign, group: CheckGroup): ElectronicsDe
   }
   const board = d.board;
   if (!board) return "There is no board yet.";
+  if (group.fix === "put-back") return restoreStandard(d) ?? "The connector is gone from the schematic. Pick the standard again in Board setup.";
   if (group.fix === "widen") {
     const min = board.rules.minTrackWidth;
     const tracks = board.tracks.map((t) => (t.width < min - 1e-6 ? { ...t, width: min } : t));

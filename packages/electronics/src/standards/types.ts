@@ -88,6 +88,8 @@ export interface BoardStandard {
   /** The voltage of the host's signal pins, and whether they survive 5 V. */
   logic: { volts: number; takes5V: boolean };
   rails: StandardRail[];
+  /** Blocks the standard asks for (#959): the one that names the board to its host, and the one a board that powers its host must have. */
+  blocks?: { id?: { block: string; without: string }; power?: { block: string; rail: string; why: string } };
   pins: StandardPin[];
   /** What the locked parts are, in the words of the Board shape step. */
   locks: string[];

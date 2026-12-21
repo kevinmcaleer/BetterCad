@@ -1,3 +1,4 @@
+import { standardChecks } from "../standards/checks";
 import { ratsnest, type BoardPad } from "../board";
 import { levelOf, waiveIn, type CheckResult } from "../erc";
 import { placeOnBoard, rad } from "../geom";
@@ -39,7 +40,9 @@ export type BoardRuleId =
   | "track-amps"
   | "cap-far"
   | "connector-inside"
-  | "no-holes";
+  | "no-holes"
+  | "standard"
+  | "standard-advice";
 
 export interface BoardRule {
   id: BoardRuleId;
@@ -48,6 +51,7 @@ export interface BoardRule {
 }
 
 export const BOARD_RULES: BoardRule[] = [
+  { id: "standard", label: "The board does not fit its shield or HAT standard", level: "error" },
   { id: "short", label: "Copper on two nets touches", level: "error" },
   { id: "clearance", label: "Copper is too close together", level: "error" },
   { id: "unrouted", label: "A connection is not routed", level: "error" },
@@ -72,6 +76,7 @@ export const BOARD_RULES: BoardRule[] = [
   { id: "cap-far", label: "A decoupling capacitor is far from its chip", level: "warning" },
   { id: "connector-inside", label: "A socket is not at the board's edge", level: "warning" },
   { id: "no-holes", label: "The board has no mounting holes", level: "warning" },
+  { id: "standard-advice", label: "A shield or HAT could fit its standard better", level: "warning" },
 ];
 
 export type BoardResult = CheckResult<BoardRuleId>;
@@ -622,6 +627,9 @@ export function checkBoard(d: ElectronicsDesign, nl: Netlist = netlist(d)): Boar
   // The robot checks (#945).
   if (on("track-amps") || on("cap-far") || on("connector-inside") || on("no-holes"))
     for (const f of robotChecks(d, nl, pads, yards, loops)) add(f.rule, f.key, f.text, f.fix, f.at, f.parts);
+
+  // Does it fit what it plugs into (#959)?
+  if (board.standard && (on("standard") || on("standard-advice"))) for (const f of standardChecks(d, nl)) add(f.rule, f.key, f.text, f.fix, f.at, f.parts);
 
   const rank = (r: BoardResult) => (r.waived !== undefined ? 2 : r.level === "error" ? 0 : 1);
   const order = (r: BoardResult) => BOARD_RULES.findIndex((x) => x.id === r.rule);

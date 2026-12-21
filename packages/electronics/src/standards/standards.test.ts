@@ -233,7 +233,8 @@ describe("the board check on a standard's board", () => {
   for (const std of STANDARDS)
     it(`has nothing to say about ${std.name}'s own connector, holes and keep-clear areas`, () => {
       const d = made(std);
-      const found = checkBoard(d).filter((r) => r.rule !== "unrouted");
+      // A bare HAT is told it has no ID memory yet, which is advice of its own (#959).
+      const found = checkBoard(d).filter((r) => r.rule !== "unrouted" && r.rule !== "standard-advice");
       expect(found.map((r) => r.text)).toEqual([]);
     });
 });
