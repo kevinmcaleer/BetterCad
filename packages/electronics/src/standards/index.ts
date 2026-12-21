@@ -64,6 +64,14 @@ function standardKeepouts(std: BoardStandard): Keepout[] {
   ];
 }
 
+/** The host as the board carries it: its record, and where the middle of its underside sits below the board. */
+function hostUnder(u: NonNullable<BoardStandard["under"]>): NonNullable<NonNullable<Board["standard"]>["under"]> {
+  const shapes = u.body.model as { size: [number, number, number]; at: [number, number, number] }[];
+  const span = (i: 0 | 1) => q(Math.max(...shapes.map((s) => s.at[i] + s.size[i] / 2)) - Math.min(...shapes.map((s) => s.at[i] - s.size[i] / 2)));
+  const tall = q(Math.max(...shapes.map((s) => s.at[2] + s.size[2])));
+  return { part: u.body, at: [u.at[0], u.at[1], -(u.gap + u.thickness)], size: [span(0), span(1), tall] };
+}
+
 export interface AppliedStandard {
   design: ElectronicsDesign;
   /** What changed, in words for the card. */
@@ -122,7 +130,7 @@ export function applyStandard(
     ...rest,
     outline: shape.outline,
     ...(shape.cutouts.length ? { cutouts: shape.cutouts } : {}),
-    standard: { id: std.id, ...(on.length ? { options: on } : {}), host },
+    standard: { id: std.id, ...(on.length ? { options: on } : {}), host, ...(std.under ? { under: hostUnder(std.under) } : {}) },
     placements: [...board.placements.filter((p) => p.part !== host), placement],
     holes: [...board.holes.filter((h) => !h.id.startsWith(OWN)), ...standardHoles(std)],
     keepouts: [...board.keepouts.filter((k) => !k.id.startsWith(OWN)), ...standardKeepouts(std)],

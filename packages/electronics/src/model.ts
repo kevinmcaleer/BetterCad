@@ -609,6 +609,8 @@ export interface BoardStandardUse {
   host?: Id;
   /** Unlocked in Board setup: everything moves again, and the standard check still runs. */
   unlocked?: boolean;
+  /** The host board, shown under this one in 3D (#960): its record, and the middle of its underside in the board's axes. */
+  under?: { part: CatalogueBody; at: [number, number, number]; size: [number, number, number] };
 }
 
 export interface Board {

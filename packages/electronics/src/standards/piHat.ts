@@ -1,3 +1,4 @@
+import { asBody, PI_5 } from "./hosts";
 import type { Corner } from "../model";
 import type { BoardStandard, PinJob, StandardPin } from "./types";
 
@@ -82,6 +83,14 @@ export const PI_HAT: BoardStandard = {
       rail: "5 V",
       why: "Without protection, power can flow back when the Pi has its own supply plugged in too, and damage one of them.",
     },
+  },
+  // The Pi's middle in the HAT's own x and y: the holes line up, and the Pi runs 20 mm further to the USB end.
+  under: {
+    body: asBody(PI_5),
+    at: [42.5, 28],
+    gap: 11,
+    thickness: 1.4,
+    why: "An 8.5 mm socket on the HAT over the 2.5 mm plastic of the Pi's header: 11 mm standoffs. A Pi 5 with its cooler wants 16 mm and a taller socket.",
   },
   rails: [
     {

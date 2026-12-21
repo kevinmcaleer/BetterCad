@@ -1,4 +1,4 @@
-import type { Corner, P2, Side } from "../model";
+import type { CatalogueBody, Corner, P2, Side } from "../model";
 
 /**
  * A board standard (#954): what a board must match to plug into a host, as data. An Arduino Uno shield and a
@@ -88,6 +88,11 @@ export interface BoardStandard {
   /** The voltage of the host's signal pins, and whether they survive 5 V. */
   logic: { volts: number; takes5V: boolean };
   rails: StandardRail[];
+  /**
+   * The host board itself, to show under this one in 3D (#960): its catalogue record, where its middle sits in this
+   * board's own x and y, and the gap between its top face and this board's underside.
+   */
+  under?: { body: CatalogueBody; at: [number, number]; gap: number; thickness: number; why: string };
   /** Blocks the standard asks for (#959): the one that names the board to its host, and the one a board that powers its host must have. */
   blocks?: { id?: { block: string; without: string }; power?: { block: string; rail: string; why: string } };
   pins: StandardPin[];

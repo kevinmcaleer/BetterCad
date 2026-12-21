@@ -7,7 +7,9 @@ import { footprintBox, pushToBoard, turnedBox } from "../sync";
 import { packageOf } from "../model";
 import { moveOnBoard, removeFromBoard } from "../edit";
 import { emptyBoard, emptyDesign, type ElectronicsDesign } from "../model";
+import { q } from "../geom";
 import { checkBoard } from "../pcb/drc";
+import { boardSolid } from "../pcb/solid";
 import { plainBoard } from "../pcb/resize";
 import { leaveStandard, PI_HAT, STANDARDS, standardLocked, standardOf, standardShape, unlockStandard, UNO_SHIELD, applyStandard } from "./index";
 
@@ -42,7 +44,7 @@ describe("board standards (#954)", () => {
   it("puts the connector on the schematic and locks it on the board", () => {
     const d = made();
     const b = d.board!;
-    expect(b.standard).toEqual({ id: "arduino-uno-shield", host: d.parts[0]!.id });
+    expect(b.standard).toMatchObject({ id: "arduino-uno-shield", host: d.parts[0]!.id });
     expect(d.parts[0]!.value).toBe("Arduino Uno headers");
     expect(d.sheets[0]!.symbols).toHaveLength(1);
     expect(b.placements[0]).toMatchObject({ locked: true, side: "bottom" });
@@ -237,4 +239,34 @@ describe("the board check on a standard's board", () => {
       const found = checkBoard(d).filter((r) => r.rule !== "unrouted" && r.rule !== "standard-advice");
       expect(found.map((r) => r.text)).toEqual([]);
     });
+});
+
+describe("the host under the board in 3D (#960)", () => {
+  it("puts the Pi under a HAT with its holes under the HAT's, 11 mm down", () => {
+    const d = made(PI_HAT);
+    const body = boardSolid(d)!.bodies.find((b) => b.part === "host")!;
+    expect(body.ref).toBe("Raspberry Pi 5");
+    expect(body.at).toEqual([42.5, 28, -12.4]);
+    const holes = (body.catalogue!.part as unknown as { cutout: { holes: { at: [number, number] }[] } }).cutout.holes.map((h) => [
+      h.at[0] + body.at[0],
+      h.at[1] + body.at[1],
+    ]);
+    expect(holes.sort()).toEqual(PI_HAT.holes.map((h) => [h.x, h.y]).sort());
+  });
+
+  it("puts the Uno under a shield, outline on outline and holes under holes", () => {
+    const d = made(UNO_SHIELD);
+    const body = boardSolid(d)!.bodies.find((b) => b.part === "host")!;
+    expect(body.ref).toBe("Arduino Uno R3");
+    expect(body.at).toEqual([34.29, 26.67, -12.6]);
+    const holes = (body.catalogue!.part as unknown as { cutout: { holes: { at: [number, number] }[] } }).cutout.holes.map((h) => [
+      q(h.at[0] + body.at[0]),
+      q(h.at[1] + body.at[1]),
+    ]);
+    expect(holes.sort()).toEqual(UNO_SHIELD.holes.map((h) => [h.x, h.y]).sort());
+  });
+
+  it("goes when the board leaves its standard", () => {
+    expect(boardSolid(leaveStandard(made(PI_HAT)))!.bodies.some((b) => b.part === "host")).toBe(false);
+  });
 });

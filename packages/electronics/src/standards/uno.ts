@@ -1,3 +1,4 @@
+import { asBody, UNO_R3 } from "./hosts";
 import type { BoardStandard, PinJob, StandardPin } from "./types";
 
 /**
@@ -41,6 +42,9 @@ const d = (pin: number, n: number, jobs: PinJob[] = ["digital"], more: Partial<S
 });
 const NO_PWM_WITH_SERVOS = { job: "pwm" as const, when: "servos" as const, why: "The Servo library takes the timer that gives D9 and D10 their PWM." };
 
+/** Board to board: an 8.5 mm socket and 2.5 mm of pin strip plastic (2.54 mm pin header and socket datasheets), mm. */
+const STACK_GAP = 11;
+
 export const UNO_SHIELD: BoardStandard = {
   id: "arduino-uno-shield",
   name: "Arduino Uno shield",
@@ -78,6 +82,14 @@ export const UNO_SHIELD: BoardStandard = {
   ],
   options: [],
   logic: { volts: 5, takes5V: true },
+  // Middle of the Uno in the shield's own x and y: the two outlines are the same box.
+  under: {
+    body: asBody(UNO_R3),
+    at: [34.29, 26.67],
+    gap: STACK_GAP,
+    thickness: 1.6,
+    why: "8.5 mm header sockets on the Uno and the 2.5 mm plastic of the shield's pin strips: 11 mm between the boards.",
+  },
   rails: [
     {
       pins: ["5"],
