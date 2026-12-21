@@ -686,7 +686,7 @@
         "vias": []
       },
       "defs": {
-        "ams1117-3-3-io5fgz": {
+        "ams1117-3-3-jmopia": {
           "datasheet": "http://www.advanced-monolithic.com/pdf/ds1117.pdf",
           "description": "1A Low Dropout regulator, positive, 3.3V fixed output, SOT-223",
           "keywords": [
@@ -885,6 +885,11 @@
                     1.6
                   ]
                 }
+              },
+              "supplier": {
+                "lcsc": "C6186",
+                "manufacturer": "Advanced Monolithic Systems",
+                "mpn": "AMS1117-3.3"
               }
             }
           ],
@@ -948,7 +953,7 @@
           },
           "value": "AMS1117-3.3"
         },
-        "ao3400a-n6k1eb": {
+        "ao3400a-1jlkelx": {
           "datasheet": "http://www.aosmd.com/pdfs/datasheet/AO3400A.pdf",
           "description": "30V Vds, 5.7A Id, N-Channel MOSFET, SOT-23",
           "keywords": [
@@ -1134,6 +1139,11 @@
                     1.1
                   ]
                 }
+              },
+              "supplier": {
+                "lcsc": "C20917",
+                "manufacturer": "Alpha & Omega Semicon",
+                "mpn": "AO3400A"
               }
             }
           ],
@@ -5184,7 +5194,7 @@
           },
           "value": "DRV8833PW"
         },
-        "dw01a-16qtdfo": {
+        "dw01a-1yaopvb": {
           "datasheet": "https://hmsemi.com/downfile/DW01A.PDF",
           "description": "Overcharge, overcurrent and overdischarge protection IC for single cell lithium-ion/polymer battery",
           "keywords": [
@@ -5404,6 +5414,11 @@
                     1.1
                   ]
                 }
+              },
+              "supplier": {
+                "lcsc": "C85680",
+                "manufacturer": "Shenzhen Fuman Elec",
+                "mpn": "DW01A"
               }
             }
           ],
@@ -6134,7 +6149,7 @@
           },
           "value": "JST PH 2"
         },
-        "jst-sh-4-pins-qwiic-stemma-qt-1vja3to": {
+        "jst-sh-4-pins-qwiic-stemma-qt-17lap4g": {
           "description": "Generic connector, single row, 01x04, script generated (kicad-library-utils/schlib/autogen/connector/)",
           "keywords": [
             "qwiic",
@@ -6362,6 +6377,11 @@
                     3
                   ]
                 }
+              },
+              "supplier": {
+                "lcsc": "C160404",
+                "manufacturer": "JST",
+                "mpn": "SM04B-SRSS-TB(LF)(SN)"
               }
             }
           ],
@@ -6745,7 +6765,7 @@
           },
           "value": "Red"
         },
-        "mt3608-1jz27v3": {
+        "mt3608-1nblbe1": {
           "datasheet": "https://www.olimex.com/Products/Breadboarding/BB-PWR-3608/resources/MT3608.pdf",
           "description": "High Efficiency 1.2MHz 2A Step Up Converter, 2-24V Vin, 28V Vout, 4A current limit, 1.2MHz, SOT23-6",
           "keywords": [
@@ -6964,6 +6984,11 @@
                     1.1
                   ]
                 }
+              },
+              "supplier": {
+                "lcsc": "C84817",
+                "manufacturer": "XI'AN Aerosemi Tech",
+                "mpn": "MT3608"
               }
             }
           ],
@@ -10938,7 +10963,7 @@
           },
           "value": "Servo"
         },
-        "ss34-ioslyz": {
+        "ss34-18h430": {
           "datasheet": "https://www.vishay.com/docs/88751/ss32.pdf",
           "description": "40V 3A Schottky Diode, SMA",
           "keywords": [
@@ -11122,6 +11147,11 @@
                     1.1
                   ]
                 }
+              },
+              "supplier": {
+                "lcsc": "C8678",
+                "manufacturer": "MDD",
+                "mpn": "SS34"
               }
             }
           ],
@@ -11232,7 +11262,7 @@
           },
           "value": "SS34"
         },
-        "tp4056-42-esop8-g4f1h7": {
+        "tp4056-42-esop8-hhfasm": {
           "datasheet": "https://www.lcsc.com/datasheet/lcsc_datasheet_2410121619_TOPPOWER-Nanjing-Extension-Microelectronics-TP4056-42-ESOP8_C16581.pdf",
           "description": "1A Standalone Linear Li-ion/LiPo single-cell battery charger, 4.2V ±1% charge voltage, VCC = 4.0..8.0V, SOIC-8 (SOP-8)",
           "keywords": [
@@ -11551,6 +11581,11 @@
                     1.6
                   ]
                 }
+              },
+              "supplier": {
+                "lcsc": "C16581",
+                "manufacturer": "TOPPOWER",
+                "mpn": "TP4056-42-ESOP8"
               }
             }
           ],
@@ -11668,7 +11703,7 @@
           },
           "value": "TP4056-42-ESOP8"
         },
-        "usb-c-socket-usb-2-0-10ehrhn": {
+        "usb-c-socket-usb-2-0-17j9haf": {
           "datasheet": "https://www.usb.org/sites/default/files/documents/usb_type-c.zip",
           "description": "USB 2.0-only 16P Type-C Receptacle connector",
           "keywords": [
@@ -12018,6 +12053,11 @@
                     3.2
                   ]
                 }
+              },
+              "supplier": {
+                "lcsc": "C165948",
+                "manufacturer": "Korean Hroparts Elec",
+                "mpn": "TYPE-C-31-M-12"
               }
             }
           ],
@@ -12491,7 +12531,7 @@
           "value": "Pico"
         },
         {
-          "def": "usb-c-socket-usb-2-0-10ehrhn",
+          "def": "usb-c-socket-usb-2-0-17j9haf",
           "id": "pt16",
           "pkg": 0,
           "ref": "J1",
@@ -12512,7 +12552,7 @@
           "value": "5.1 kΩ"
         },
         {
-          "def": "tp4056-42-esop8-g4f1h7",
+          "def": "tp4056-42-esop8-hhfasm",
           "id": "pt42",
           "pkg": 0,
           "ref": "U1",
@@ -12568,21 +12608,21 @@
           "value": "1 kΩ"
         },
         {
-          "def": "dw01a-16qtdfo",
+          "def": "dw01a-1yaopvb",
           "id": "pt79",
           "pkg": 0,
           "ref": "U2",
           "value": "DW01A"
         },
         {
-          "def": "ao3400a-n6k1eb",
+          "def": "ao3400a-1jlkelx",
           "id": "pt7a",
           "pkg": 0,
           "ref": "Q1",
           "value": "AO3400A"
         },
         {
-          "def": "ao3400a-n6k1eb",
+          "def": "ao3400a-1jlkelx",
           "id": "pt7b",
           "pkg": 0,
           "ref": "Q2",
@@ -12610,7 +12650,7 @@
           "value": "100 nF"
         },
         {
-          "def": "mt3608-1jz27v3",
+          "def": "mt3608-1nblbe1",
           "id": "pta2",
           "pkg": 0,
           "ref": "U3",
@@ -12624,7 +12664,7 @@
           "value": "22 µH"
         },
         {
-          "def": "ss34-ioslyz",
+          "def": "ss34-18h430",
           "id": "pta4",
           "pkg": 0,
           "ref": "D3",
@@ -12659,7 +12699,7 @@
           "value": "22 µF"
         },
         {
-          "def": "ams1117-3-3-io5fgz",
+          "def": "ams1117-3-3-jmopia",
           "id": "ptc5",
           "pkg": 0,
           "ref": "U4",
@@ -12680,7 +12720,7 @@
           "value": "22 µF"
         },
         {
-          "def": "jst-sh-4-pins-qwiic-stemma-qt-1vja3to",
+          "def": "jst-sh-4-pins-qwiic-stemma-qt-17lap4g",
           "id": "ptdj",
           "pkg": 0,
           "ref": "J2",

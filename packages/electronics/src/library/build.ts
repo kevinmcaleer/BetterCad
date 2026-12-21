@@ -32,6 +32,12 @@ export interface ManifestPart {
    * catalogue part's id, and how it is turned (degrees about X, Y, Z) to lie on the footprint.
    */
   body?: { catalogue: string; rotate?: [number, number, number] };
+  /**
+   * A part to buy for a package (#937), by the footprint's name ("SOT-23"): the maker, the maker's part number and
+   * the LCSC number, with the page they were read from and the day. Add one only from the part's own page, for the
+   * package it names; `type` is JLCPCB's library type that day.
+   */
+  buy?: Record<string, { manufacturer: string; mpn: string; lcsc?: string; type?: string; source: string; read: string }>;
   /** Makes one part per number: `{n}` and `{nn}` (two digits) are filled in everywhere. */
   repeat?: { from: number; to: number };
 }
@@ -128,7 +134,9 @@ export function buildPack(manifest: Manifest, src: Sources): { pack: LibraryPack
         const fp = readKicadFootprint(text);
         const model = simpleBody(key, fp.footprint);
         const pinMap = m.pinMap?.[key];
-        packages.push({ footprint: fp.footprint, ...(pinMap ? { pinMap } : {}), ...(model ? { model } : {}) });
+        const buy = m.buy?.[fp.footprint.name];
+        const supplier = buy && { manufacturer: buy.manufacturer, mpn: buy.mpn, ...(buy.lcsc ? { lcsc: buy.lcsc } : {}) };
+        packages.push({ footprint: fp.footprint, ...(pinMap ? { pinMap } : {}), ...(model ? { model } : {}), ...(supplier ? { supplier } : {}) });
         labels.push(packageLabel(key));
       }
       if (!sym.symbol.power && packages.length === 0) {
@@ -146,6 +154,8 @@ export function buildPack(manifest: Manifest, src: Sources): { pack: LibraryPack
         ...(sym.datasheet ? { datasheet: sym.datasheet } : {}),
       };
     }
+    for (const name of Object.keys(m.buy ?? {}))
+      if (!def.packages.some((p) => p.footprint.name === name)) problems.push(`${m.id}: a part to buy names ${name}, which is not one of its packages`);
     const bad = checkPinMap(def);
     if (bad.length) {
       problems.push(

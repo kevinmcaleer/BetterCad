@@ -66,6 +66,7 @@
     "./fab/ipc2581": "./src/fab/ipc2581.ts",
     "./fab/read": "./src/fab/read.ts",
     "./fab/common": "./src/fab/common.ts",
+    "./fab/parts": "./src/fab/parts.ts",
     "./fab/font": "./src/fab/font.ts",
     "./find": "./src/find.ts",
     "./calc": "./src/calc.ts",
