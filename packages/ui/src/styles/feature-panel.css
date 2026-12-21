@@ -269,3 +269,49 @@
 .bc-recognise-left {
   color: var(--bc-color-muted);
 }
+
+/* Check geometry (#861): the three quick answers, then each problem as a row to click. */
+.bc-check-ok,
+.bc-check-no {
+  font-weight: 600;
+}
+.bc-check-no {
+  color: var(--bc-color-danger);
+}
+.bc-check-list {
+  grid-column: 1 / -1;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+  gap: var(--bc-space-1);
+  max-height: 40vh;
+  overflow-y: auto;
+}
+.bc-check-list button {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  width: 100%;
+  padding: var(--bc-space-1) var(--bc-space-2);
+  border: 0;
+  border-radius: var(--bc-radius-sm);
+  background: none;
+  color: inherit;
+  font: inherit;
+  line-height: 1.4;
+  text-align: left;
+  cursor: pointer;
+}
+.bc-check-list button:hover,
+.bc-check-list li.bc-on button {
+  background: var(--bc-color-hover);
+}
+.bc-check-list button:focus-visible {
+  outline: 2px solid var(--bc-color-accent);
+  outline-offset: -2px;
+}
+.bc-check-list span {
+  color: var(--bc-color-muted);
+}

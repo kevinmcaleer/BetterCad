@@ -104,6 +104,11 @@ const handlers: { [M in keyof Methods]: (params: Methods[M]["params"], id: numbe
     const { recognise, moved } = await import("./recognise");
     return builder!.recognise(doc, upTo, body, { tol, flat, rough }, recognise, moved);
   },
+  // The checks load the first time they are asked for.
+  check: async ({ doc, upTo, body }) => {
+    const { checkMesh } = await import("./check/mesh");
+    return builder!.checkGeometry(doc, upTo, body, checkMesh);
+  },
   estimate: (params, id) => exporter!.estimate(params, () => cancelled.has(id)),
   export: (params, id) => exporter!.export(params, () => cancelled.has(id)),
   thickness: ({ bodies, threshold }, id) =>

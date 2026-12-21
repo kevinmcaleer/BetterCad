@@ -201,6 +201,8 @@ const DRAW: Record<string, () => string> = {
   deleteFace: () =>
     box(-6, -6, -6, 12, 12, 8) +
     `<path d="${path([P(-6, -6, 2), P(6, -6, 2), P(6, 6, 2), P(-6, 6, 2)], true)}" fill="none" stroke="${HI}" stroke-width="1.4"${dashed}/>`,
+  // A body with one edge marked as a problem.
+  checkGeometry: () => box(-6, -6, -6, 12, 12, 10) + `<path d="${path([P(-6, -6, 4), P(6, -6, 4)], false)}" fill="none" stroke="${HI}" stroke-width="2.2"/>`,
   // A body with a surface set down in place of its top.
   replaceFace: () => box(-6, -6, -6, 12, 12, 7) + sheet([P(-8, -8, 3), P(8, -8, 5), P(8, 8, 3), P(-8, 8, 5)]),
   // A strip standing up from a body's edge.
