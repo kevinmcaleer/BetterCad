@@ -1337,6 +1337,79 @@ test.describe("on a wide screen", () => {
     }
   });
 
+  test("drag a plain board's edge and corner to resize it, and undo puts it back (#950)", async ({ page }) => {
+    test.setTimeout(60_000);
+    await page.goto("/");
+    await page.getByRole("group", { name: "View cube" }).waitFor();
+    await page.getByRole("tab", { name: "Electronics" }).click();
+    await page
+      .getByRole("tablist", { name: "Electronics views" })
+      .getByRole("tab", { name: /^Schematic/ })
+      .click();
+    await ledCircuit(page);
+    await tools(page)
+      .getByRole("button", { name: /^Push to PCB/ })
+      .click();
+    await page.getByRole("group", { name: "Push to PCB options" }).getByRole("button", { name: "Make the board" }).click();
+    const canvas = page.getByRole("img", { name: /^PCB: 2 parts/ });
+    await expect(canvas).toBeVisible();
+    const status = page.getByRole("status", { name: "Electronics status" });
+    // A size to start from, typed in Board setup, which also says the edges drag.
+    await page.keyboard.press("b");
+    const setup = page.getByRole("group", { name: "Board setup options" });
+    await expect(setup.getByText("Or drag the board's edges and corners in the PCB view.")).toBeVisible();
+    for (const [label, value] of [
+      ["Width (mm)", "50"],
+      ["Height (mm)", "40"],
+    ] as const)
+      await expect(async () => {
+        await setup.getByLabel(label).fill(value);
+        await setup.getByLabel(label).press("Enter");
+        await expect(setup.getByLabel(label)).toHaveValue(value, { timeout: 1000 });
+      }).toPass();
+    await expect(status).toContainText("Board 50 × 40 mm");
+    // A new board has its bottom left corner at 0, 0.
+    await page.keyboard.press("Escape");
+    await canvas.focus();
+    await page.keyboard.press("f");
+
+    /** Presses on one point of the board and lets go on another. */
+    const dragTo = async (from: [number, number], to: [number, number]) => {
+      const [x1, y1] = await onCanvas(page, ...from);
+      const [x2, y2] = await onCanvas(page, ...to);
+      await page.mouse.move(x1, y1);
+      await page.mouse.down();
+      await page.mouse.move((x1 + x2) / 2, (y1 + y2) / 2, { steps: 4 });
+      await page.mouse.move(x2, y2, { steps: 4 });
+      await page.mouse.up();
+    };
+    const size = async () => {
+      const m = /Board ([\d.]+) × ([\d.]+) mm/.exec((await status.textContent()) ?? "");
+      return [Number(m?.[1]), Number(m?.[2])] as const;
+    };
+
+    // The right edge, held half way up, goes out by about 10 mm: the width grows and the height stays.
+    await dragTo([50, 20], [60, 20]);
+    await expect(page.getByRole("group", { name: "Board size" }).getByRole("status")).toContainText(/^The board is \d+(\.\d+)? × 40 mm\./);
+    const [w1, h1] = await size();
+    expect(w1).toBeGreaterThan(58);
+    expect(w1).toBeLessThan(62);
+    expect(h1).toBe(40);
+
+    // The top right corner goes in and down: both sides change.
+    await dragTo([w1, 40], [w1 - 5, 35]);
+    const [w2, h2] = await size();
+    expect(w2).toBeLessThan(w1 - 3);
+    expect(h2).toBeLessThan(38);
+
+    // Each drag is one step to undo.
+    await canvas.focus();
+    await page.keyboard.press("ControlOrMeta+z");
+    await expect(status).toContainText(`Board ${w1} × 40 mm`);
+    await page.keyboard.press("ControlOrMeta+z");
+    await expect(status).toContainText("Board 50 × 40 mm");
+  });
+
   test("pour copper, keep it out of an area, and delete a part from the board and the schematic", async ({ page }) => {
     // A long journey: on a CI runner, two to three times slower than a laptop, it runs close to the usual 30 s.
     test.setTimeout(90_000);

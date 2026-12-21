@@ -11,6 +11,7 @@ import {
   type OutlineShape,
 } from "@bettercad/electronics/pcb/outline";
 import { addRule, areaRect, changeRule, removeRule } from "@bettercad/electronics/pcb/customRules";
+import { plainBoard, setBoardBox } from "@bettercad/electronics/pcb/resize";
 import { outlineRadius, roundedOutline, setBoard } from "@bettercad/electronics/pcb/route";
 import { STACKS, buildOf, layerName, setStack, stackLoses, stackOf } from "@bettercad/electronics/pcb/stack";
 import { PRESETS, RULE_FIELDS, applyPreset, keepRules, matchesPreset, presetChanges, presetOf, setRule } from "@bettercad/electronics/pcb/rules";
@@ -110,7 +111,13 @@ export default function BoardSetup({
   };
   const behind = !!source && outlineBehind(board, source.shape);
 
-  const shape = (w: number, h: number, r: number) => edit((d) => setBoard(d, { outline: roundedOutline(w, h, r) }), "Change the board's size", "ec-board-size");
+  // A plain board keeps its bottom left corner where it is, and a pour over the whole board follows (#950).
+  const shape = (w: number, h: number, r: number) =>
+    edit(
+      (d) => (d.board && plainBoard(d.board) ? setBoardBox(d, { x: size.x, y: size.y, w, h, r }) : setBoard(d, { outline: roundedOutline(w, h, r) })),
+      "Change the board's size",
+      "ec-board-size",
+    );
   const classes = (next: NetClass[], label: string, key?: string) => edit((d) => setBoard(d, { classes: next }), label, key);
   const setClass = (k: NetClass, change: Partial<NetClass>, label: string) =>
     classes(
@@ -173,11 +180,14 @@ export default function BoardSetup({
             )}
           </>
         ) : plain ? (
-          <div className="bc-ec-set-row">
-            <NumberField label="Width" value={size.w} min={2} max={500} onCommit={(v) => shape(v, size.h, radius)} />
-            <NumberField label="Height" value={size.h} min={2} max={500} onCommit={(v) => shape(size.w, v, radius)} />
-            <NumberField label="Corners" value={radius} min={0} max={Math.min(size.w, size.h) / 2} step={0.5} onCommit={(v) => shape(size.w, size.h, v)} />
-          </div>
+          <>
+            <div className="bc-ec-set-row">
+              <NumberField label="Width" value={size.w} min={2} max={500} onCommit={(v) => shape(v, size.h, radius)} />
+              <NumberField label="Height" value={size.h} min={2} max={500} onCommit={(v) => shape(size.w, v, radius)} />
+              <NumberField label="Corners" value={radius} min={0} max={Math.min(size.w, size.h) / 2} step={0.5} onCommit={(v) => shape(size.w, size.h, v)} />
+            </div>
+            <PanelNote>Or drag the board's edges and corners in the PCB view.</PanelNote>
+          </>
         ) : (
           <>
             <PanelNote>

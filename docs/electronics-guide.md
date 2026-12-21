@@ -126,6 +126,9 @@ design. Wire it on the schematic to give its pads nets.
    logic), or a clearance and track width of their own inside an area, such as under a fine-pitch chip.
    Most boards need two copper layers. Layers gives you four or six: the inner ones show in the Layers card, L steps
    through them while you route, and a pour over the whole board on an inner layer makes it a ground or power plane.
+   A plain rectangular board also resizes by hand: with the Select tool, drag any edge or corner of the board. The
+   size shows as you drag, parts stay where they are, and a pour over the whole board follows. A board that follows
+   a sketch or a face keeps the model's shape, so change it in the model.
 2. **Place the parts.** Drag them into place. R turns a part, X flips it to the other side of the board, K locks it.
    Thin lines show which pads still need joining. Pick a track or a via and its net's section can give the net a
    colour for its lines, or hide them, handy for ground before the pour is drawn. Hidden lines still count as left
