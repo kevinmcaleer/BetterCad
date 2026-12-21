@@ -618,4 +618,73 @@ export const STARTER_BLOCKS: BlockSpec[] = [
       G,
     ],
   },
+
+  // ------------------------------------------------------------------ Raspberry Pi HATs (#956)
+  {
+    id: "hat-id-memory",
+    version: 1,
+    name: "HAT ID memory",
+    shelf: "Connectors",
+    tag: "ID",
+    summary: "The small memory chip that tells a Raspberry Pi what your HAT is, so the Pi can set itself up.",
+    needs: "3.3 V from the Pi, and the Pi's two ID pins (27 and 28). Nothing else may use those pins.",
+    keywords: ["hat", "eeprom", "id", "raspberry pi", "id_sd", "id_sc", "24lc256", "memory"],
+    // Pull-ups and the write-protect parts beside the chip.
+    layout: { U1: [0, 0], R1: [-2, -4.6], R2: [2, -4.6], R3: [-2, 4.6], TP1: [2.5, 4.6] },
+    // Read 2026-12-21: 3.3 V, 16-bit addresses, address 0x50, 3.9 kΩ pull-ups, write protect to a test point with 1 kΩ to 3.3 V.
+    source: { title: "Raspberry Pi HAT design guide: ID EEPROM", url: "https://github.com/raspberrypi/hats/blob/master/designguide.md" },
+    parts: [
+      { ref: "U1", part: "24lc256", note: "The ID memory. Its three address pins go to ground, which gives address 0x50" },
+      { ref: "R1", part: "resistor", value: "3.9 kΩ", note: "ID_SD pull-up" },
+      { ref: "R2", part: "resistor", value: "3.9 kΩ", note: "ID_SC pull-up" },
+      { ref: "R3", part: "resistor", value: "1 kΩ", note: "Keeps the memory write-protected" },
+      { ref: "TP1", part: "test-point", note: "Hold this to ground while you write the memory" },
+    ],
+    nets: {
+      "3V3": ["U1.VCC", "R1.1", "R2.1", "R3.1"],
+      ID_SD: ["U1.SDA", "R1.2"],
+      ID_SC: ["U1.SCL", "R2.2"],
+      WP: ["U1.WP", "R3.2", "TP1.1"],
+      GND: ["U1.GND", "U1.A0", "U1.A1", "U1.A2"],
+    },
+    points: [
+      { name: "3V3", net: "3V3", kind: "power-in", volts: "3.3 V", required: true },
+      { name: "ID_SD", net: "ID_SD", kind: "plain", note: "To the Pi's pin 27 only", required: true },
+      { name: "ID_SC", net: "ID_SC", kind: "plain", note: "To the Pi's pin 28 only", required: true },
+      G,
+    ],
+  },
+  {
+    id: "hat-back-power",
+    version: 1,
+    name: "HAT power protection",
+    shelf: "Power",
+    tag: "BP",
+    summary: "Lets your HAT power the Raspberry Pi through the 5 V pins, and stops power flowing back when the Pi has its own supply.",
+    needs: "A steady 5 V supply on the HAT that can give 2.5 A or more. Never feed the Pi's 3.3 V pins.",
+    keywords: ["hat", "back power", "backpower", "ideal diode", "raspberry pi", "5v", "protection"],
+    layout: { Q1: [0, 0], Q2: [-3.2, -3.6], Q3: [3.2, -3.6], R1: [-3.2, -7], R2: [3.2, -7] },
+    // Read 2026-12-21. The guide draws a matched transistor pair (DMMT5401) and a DMG2305UX switch; two matched
+    // single transistors placed side by side do the same job with a little more voltage lost.
+    source: { title: "Raspberry Pi HAT design guide: back powering the Pi", url: "https://github.com/raspberrypi/hats/blob/master/designguide.md" },
+    parts: [
+      { ref: "Q1", part: "ao3401a", note: "The switch: on while your supply is higher than the Pi's 5 V" },
+      { ref: "Q2", part: "mmbt3906", note: "Watches your supply's side" },
+      { ref: "Q3", part: "mmbt3906", note: "Watches the Pi's side and turns the switch off when power would flow back" },
+      { ref: "R1", part: "resistor", value: "10 kΩ", note: "Sets the current through the first transistor" },
+      { ref: "R2", part: "resistor", value: "47 kΩ", note: "Pulls the switch's gate down so it turns on" },
+    ],
+    nets: {
+      IN: ["Q1.D", "Q2.E"],
+      OUT: ["Q1.S", "Q3.E"],
+      SENSE: ["Q2.B", "Q2.C", "Q3.B", "R1.1"],
+      GATE: ["Q1.G", "Q3.C", "R2.1"],
+      GND: ["R1.2", "R2.2"],
+    },
+    points: [
+      { name: "5V IN", net: "IN", kind: "power-in", volts: "5 V", note: "From your HAT's 5 V supply", required: true },
+      { name: "5V PI", net: "OUT", kind: "power-out", volts: "5 V", note: "To the Pi's 5 V pins (2 and 4)" },
+      G,
+    ],
+  },
 ];

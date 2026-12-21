@@ -38,6 +38,7 @@ const ChecksCard = lazy(() => import("./Checks"));
 const PartsTable = lazy(() => import("./PartsTable"));
 const ExportSchematic = lazy(() => import("./ExportSchematic"));
 const OpenProject = lazy(() => import("./OpenProject"));
+const StartStandard = lazy(() => import("./StartStandard"));
 const OrderBoard = lazy(() => import("./OrderBoard"));
 // The board's own cards: its check, its setup and the numbers of whatever is picked on it.
 const BoardChecks = lazy(() => import("./BoardChecks"));
@@ -1115,6 +1116,12 @@ export default function ElectronicsView({
           <Button variant="primary" icon="chip" label="Components" shortcut="P" onClick={() => eui.set({ card: "components" })} />
           {onSample && <Button icon="folder" label="Open the sample board" onClick={() => onSample()} />}
           {onSample && <Button icon="folder" label="Open a board made from blocks" onClick={() => onSample("robot-blocks")} />}
+          <Button
+            icon="chip"
+            label="Start a shield or HAT"
+            title="A board that plugs into an Arduino Uno or a Raspberry Pi"
+            onClick={() => eui.set({ card: "standard" })}
+          />
           <Button icon="folder" label="Open a KiCad or Eagle project" onClick={() => eui.set({ card: "open" })} />
           <a className="bc-note" href={GUIDE_URL} target="_blank" rel="noreferrer">
             Read the electronics guide
@@ -1172,6 +1179,17 @@ export default function ElectronicsView({
           {ui.card === "checks" && <ChecksCard design={design} edit={edit} readOnly={readOnly} onClose={() => eui.set({ card: null })} />}
           {ui.card === "table" && <PartsTable design={design} edit={edit} readOnly={readOnly} onClose={() => eui.set({ card: null })} />}
           {ui.card === "sim" && <Simulate design={design} edit={edit} readOnly={readOnly} onClose={() => eui.set({ card: null })} />}
+          {ui.card === "standard" && !readOnly && (
+            <StartStandard
+              design={design}
+              edit={edit}
+              onClose={() => eui.set({ card: null })}
+              onBoard={() => {
+                eui.set({ card: null });
+                go("pcb");
+              }}
+            />
+          )}
           {ui.card === "export" && <ExportSchematic design={design} sheet={sheet} name={name || "Schematic"} onClose={() => eui.set({ card: null })} />}
         </Suspense>
       )}

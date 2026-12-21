@@ -1,7 +1,9 @@
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
 import { act, fireEvent, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it } from "vitest";
-import { BASICS, addLabel, emptyDesign, placePart, pushToBoard, type ElectronicsDesign } from "@bettercad/electronics";
+import { BASICS, addLabel, boardSize, emptyDesign, inflate, placePart, pushToBoard, type ElectronicsDesign, type LibraryPack } from "@bettercad/electronics";
 import { addKeepoutArea, addPour, wholeBoard } from "@bettercad/electronics/pcb/pour";
 import { addPicture, packInk, pictureRects } from "@bettercad/electronics/pcb/picture";
 import { addHole, addText, addTrack, setPlacement } from "@bettercad/electronics/pcb/route";
@@ -455,5 +457,43 @@ describe("what is picked on the board", () => {
     await userEvent.selectOptions(screen.getByLabelText("Screw"), "M2.5, 2.7 mm hole");
     await userEvent.click(screen.getByLabelText("Copper ring"));
     expect(s.design().board!.holes[0]).toMatchObject({ drill: 2.7, pad: 5 });
+  });
+});
+
+describe("what the board plugs into (#957)", () => {
+  const pack = JSON.parse(readFileSync(join(__dirname, "../../../packages/electronics/library/starter.json"), "utf8")) as LibraryPack;
+  const lookup = (id: string) => {
+    const p = pack.parts.find((x) => x.id === id);
+    return p && inflate(pack, p);
+  };
+  const view = (design: ElectronicsDesign, edit: EEdit) => <BoardSetup design={design} edit={edit} parts={lookup} onClose={() => {}} />;
+
+  it("makes the board a Raspberry Pi HAT, locks its size and cuts the cable slots when asked", async () => {
+    const s = setup(board().d, view);
+    await userEvent.selectOptions(screen.getByLabelText("What the board plugs into"), "A Raspberry Pi (a HAT)");
+    expect(s.labels).toEqual(["Make the board a Raspberry Pi HAT"]);
+    const made = s.design().board!;
+    expect(made.standard?.id).toBe("raspberry-pi-hat");
+    expect(boardSize(made)).toMatchObject({ w: 65, h: 56 });
+    expect(made.placements.filter((p) => p.locked)).toHaveLength(1);
+    expect(made.placements).toHaveLength(3);
+    expect(screen.getByText(/65 × 56 mm, set by Raspberry Pi HAT/)).toBeInTheDocument();
+    expect(screen.queryByLabelText("Width")).not.toBeInTheDocument();
+    await userEvent.click(screen.getByLabelText("Slots for the camera and display cables"));
+    expect(s.design().board!.cutouts).toHaveLength(1);
+  });
+
+  it("unlocks the standard, puts it back, and makes the board its own again", async () => {
+    const s = setup(board().d, view);
+    await userEvent.selectOptions(screen.getByLabelText("What the board plugs into"), "An Arduino Uno (a shield)");
+    await userEvent.click(screen.getByRole("button", { name: "Unlock the standard" }));
+    expect(s.design().board!.standard?.unlocked).toBe(true);
+    expect(s.design().board!.placements.some((p) => p.locked)).toBe(false);
+    await userEvent.click(screen.getByRole("button", { name: "Put it back to the standard" }));
+    expect(s.design().board!.standard?.unlocked).toBeUndefined();
+    await userEvent.selectOptions(screen.getByLabelText("What the board plugs into"), "Nothing, it is its own board");
+    expect(s.design().board!.standard).toBeUndefined();
+    expect(s.design().board!.holes).toHaveLength(4);
+    expect(screen.getByRole("status")).toHaveTextContent("The board is its own now.");
   });
 });

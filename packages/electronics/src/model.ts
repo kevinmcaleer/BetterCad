@@ -495,6 +495,8 @@ export interface BoardHole {
   drill: number;
   /** Copper ring diameter for a plated hole; none is a bare hole. */
   pad?: number;
+  /** Held where a board standard puts it (#954): it does not move or go until the standard is unlocked. */
+  locked?: boolean;
 }
 
 /**
@@ -589,10 +591,27 @@ export interface BoardRule {
   trackWidth?: number;
 }
 
+/**
+ * The standard a board is built to (#954): an Arduino Uno shield, a Raspberry Pi HAT. While it is locked, the
+ * outline, the host connector and the standard's holes stay where the standard puts them.
+ */
+export interface BoardStandardUse {
+  /** One of `STANDARDS` in standards/index.ts. A standard this build does not know leaves the board a plain one. */
+  id: string;
+  /** The standard's options that are on, by id. */
+  options?: string[];
+  /** The host connector's part. */
+  host?: Id;
+  /** Unlocked in Board setup: everything moves again, and the standard check still runs. */
+  unlocked?: boolean;
+}
+
 export interface Board {
   /** The edge, anticlockwise, then any cut-outs. */
   outline: Corner[];
   cutouts?: Corner[][];
+  /** The standard the board is built to (#954). */
+  standard?: BoardStandardUse;
   /** A sketch or face in the model the outline follows (#638). */
   outlineFrom?: {
     sketch?: string;

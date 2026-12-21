@@ -29,8 +29,9 @@ export interface BoardGrip {
 }
 
 /** The box of a plain board, or null where the board follows the model or has a shape of its own. */
-export function plainBoard(board: Pick<Board, "outline" | "outlineFrom">): BoardBox | null {
-  if (board.outlineFrom) return null;
+export function plainBoard(board: Pick<Board, "outline" | "outlineFrom" | "standard">): BoardBox | null {
+  // A board locked to a standard (#954) keeps the standard's outline.
+  if (board.outlineFrom || (board.standard && !board.standard.unlocked)) return null;
   const o = board.outline;
   const { x, y, w, h } = boardSize(board);
   const r = outlineRadius(o);

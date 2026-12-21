@@ -26,7 +26,7 @@ describe("the Blocks tab (#768)", () => {
     expect(searchBlocks(STARTER_BLOCKS, "motor").map((b) => b.id)).toEqual(expect.arrayContaining(["drv8833", "tb6612fng", "stepper-carrier"]));
     expect(searchBlocks(STARTER_BLOCKS, "lipo charger").map((b) => b.id)).toContain("lipo-charger");
     expect(searchBlocks(STARTER_BLOCKS, "sda").map((b) => b.id)).toEqual(expect.arrayContaining(["qwiic", "i2c-level-shifter"]));
-    expect(searchBlocks(STARTER_BLOCKS, "")).toHaveLength(19);
+    expect(searchBlocks(STARTER_BLOCKS, "")).toHaveLength(21);
   });
 
   it("shows a block in plain words, then places it as a group with its points", async () => {
