@@ -121,7 +121,7 @@ export function robotBlocksBoard(): ElectronicsDesign {
  * Keeps only the packages the design's parts use, so the sample file carries one footprint per part rather than every
  * one the library offers. Each part's package number follows.
  */
-function slim(d: ElectronicsDesign): ElectronicsDesign {
+export function slim(d: ElectronicsDesign): ElectronicsDesign {
   const used = new Map<string, number[]>();
   for (const p of d.parts)
     used.set(

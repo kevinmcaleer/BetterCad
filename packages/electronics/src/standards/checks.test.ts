@@ -5,7 +5,7 @@ import { fixGroup, groupChecks } from "../checkGroups";
 import { joinAll, joinPoint, pointsJoined } from "../connect";
 import { STARTER_BLOCKS } from "../library/blocks";
 import { emptyDesign, type ElectronicsDesign } from "../model";
-import { placedPins } from "../nets";
+import { netAt, netlist, placedPins } from "../nets";
 import { checkBoard } from "../pcb/drc";
 import { setPlacement } from "../pcb/route";
 import { movedFromStandard, standardChecks } from "./checks";
@@ -67,6 +67,35 @@ describe("does it fit the standard (#959)", () => {
     expect(f!.fix).toBe("Move it to D3, D5, D6 or D9.");
   });
 
+  it("moves a signal to a pin that can do the job, as one fix", () => {
+    const { raw, group } = add(made(UNO_SHIELD), "drv8833");
+    const d = force(raw, group, "AIN1", "D2");
+    const g = groupChecks(checkBoard(d)).find((x) => x.rule === "standard")!;
+    expect(g.fix).toBe("re-home");
+    const fixed = fixGroup(d, g) as ElectronicsDesign;
+    expect(texts(fixed)).toEqual([]);
+    // The wire to D2 is gone and AIN1 is on the first free PWM pin.
+    const on = (pin: string) => placedPins(fixed).find((p) => p.part === fixed.board!.standard!.host && p.name.split("/").includes(pin))!.at;
+    const wired = (at: number[]) => fixed.sheets[0]!.wires.some((w) => [w.a, w.b].some((e) => e[0] === at[0] && e[1] === at[1]));
+    expect(wired(on("D2"))).toBe(false);
+    expect(wired(on("D3"))).toBe(true);
+    // A wire something else shares is left for the person.
+    const led = add(d, "button-led", -120);
+    const shared = force(led.raw, led.group, "LED", "D2");
+    const g2 = groupChecks(checkBoard(shared)).find((x) => x.rule === "standard")!;
+    expect(fixGroup(shared, g2)).toMatch(/shares its wire with something else/);
+  });
+
+  it("adds the HAT ID memory and joins it, as one fix", () => {
+    const bare = made(PI_HAT);
+    const g = groupChecks(checkBoard(bare)).find((x) => x.rule === "standard-advice")!;
+    expect(g.fix).toBe("add-id");
+    expect(fixGroup(bare, g)).toMatch(/^The parts library did not load/);
+    const fixed = fixGroup(bare, g, { block: buildBlock(spec("hat-id-memory"), lookup) }) as ElectronicsDesign;
+    expect(texts(fixed)).toEqual([]);
+    expect(fixed.sheets[0]!.groups!.map((x) => x.block?.def)).toEqual(["hat-id-memory"]);
+  });
+
   it("finds PWM on D9 once servos are on the board", () => {
     const servo = add(made(UNO_SHIELD), "servo-headers");
     const { raw, group } = add(servo.d, "low-side-switch", 120);
@@ -91,6 +120,36 @@ describe("does it fit the standard (#959)", () => {
     expect(found[0]!.fix).toBe("Put the I2C level shifter block between them.");
   });
 
+  it("adds the level shifter between them, as one fix", () => {
+    const { raw, group } = add(made(UNO_SHIELD), "qwiic");
+    let d = force(raw, group, "SDA", "SDA/A4");
+    d = force(d, group, "SCL", "SCL/A5");
+    const g = groupChecks(checkBoard(d)).find((x) => x.rule === "standard")!;
+    expect(g.fix).toBe("add-shifter");
+    expect(fixGroup(d, g)).toMatch(/^The parts library did not load/);
+    const fixed = fixGroup(d, g, { block: buildBlock(spec("i2c-level-shifter"), lookup) }) as ElectronicsDesign;
+    expect(texts(fixed)).toEqual([]);
+    // The Qwiic socket's bus is on the shifter's 3.3 V side, and the Uno's on its 5 V side.
+    const nl = netlist(fixed);
+    const hostId = fixed.board!.standard!.host!;
+    const sheet = fixed.sheets[0]!;
+    const netOf = (grp: string, point: string) =>
+      netAt(
+        nl,
+        sheet.id,
+        pointsJoined(
+          sheet,
+          sheet.groups!.find((x) => x.id === grp)!,
+        ).find((p) => p.point.name === point)!.at,
+      );
+    const shifter = sheet.groups!.find((x) => x.block?.def === "i2c-level-shifter")!.id;
+    expect(netOf(group, "SDA")).toBe(netOf(shifter, "SDA 3V3"));
+    expect(netOf(group, "SCL")).toBe(netOf(shifter, "SCL 3V3"));
+    const onHost = (net: string | undefined) => nl.nets.find((n) => n.name === net)!.pins.some((p) => p.part === hostId);
+    expect(onHost(netOf(shifter, "SDA 5V"))).toBe(true);
+    expect(onHost(netOf(group, "SDA"))).toBe(false);
+  });
+
   it("on a HAT, asks for the ID memory and keeps everything else off the ID pins", () => {
     const bare = made(PI_HAT);
     expect(standardChecks(bare).map((f) => [f.rule, f.key])).toEqual([["standard-advice", "id"]]);
@@ -107,6 +166,12 @@ describe("does it fit the standard (#959)", () => {
     const boost = add(base, "boost-5v", 120);
     const fed = force(boost.raw, boost.group, "5V", "5V");
     expect(texts(fed).join(" ")).toMatch(/powers the Raspberry Pi through its 5 V pins with no protection\. Without protection, power can flow back/);
+    // The fix puts the protection block between them.
+    const g = groupChecks(checkBoard(fed)).find((x) => x.rule === "standard")!;
+    expect(g.fix).toBe("add-guard");
+    const fixed = fixGroup(fed, g, { block: buildBlock(spec("hat-back-power"), lookup) }) as ElectronicsDesign;
+    expect(texts(fixed)).toEqual([]);
+    expect(fixed.sheets[0]!.groups!.map((x) => x.block?.def)).toContain("hat-back-power");
     const guard = add(base, "hat-back-power", 120);
     const safe = force(guard.raw, guard.group, "5V PI", "5V");
     expect(texts(safe)).toEqual([]);

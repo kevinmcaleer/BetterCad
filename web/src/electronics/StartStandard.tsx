@@ -13,12 +13,15 @@ export default function StartStandard({
   edit,
   onClose,
   onBoard,
+  onSample,
   parts,
 }: {
   design: ElectronicsDesign;
   edit: EEdit;
   onClose: () => void;
   onBoard: () => void;
+  /** Opens a finished sample in place of the empty model. */
+  onSample?: (id: string) => void;
   parts?: PartLookup;
 }) {
   useEscape(true, onClose, ESC.panel);
@@ -32,6 +35,13 @@ export default function StartStandard({
     >
       <PanelNote>Pick what your board plugs into. It gets the right outline, connector and mounting holes, locked in place.</PanelNote>
       <PlugsInto design={design} edit={edit} parts={parts} />
+      {!std && onSample && (
+        <>
+          <PanelNote>Or open a finished one to look round.</PanelNote>
+          <Button icon="folder" label="Open a motor shield for an Uno" onClick={() => onSample("motor-shield")} />
+          <Button icon="folder" label="Open a robot HAT for a Pi" onClick={() => onSample("robot-hat")} />
+        </>
+      )}
       {std && (
         <>
           <PanelNote>Next, add circuit blocks to the schematic, or look at the board.</PanelNote>

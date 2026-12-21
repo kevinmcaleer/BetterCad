@@ -3,7 +3,7 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
 import { sampleBoard } from "../sample";
-import type { FootprintDef } from "../model";
+import type { ElectronicsDesign, FootprintDef } from "../model";
 import { kicadFootprint, kicadName, kicadProject, uuidOf } from "./export";
 import { importKicadProject } from "./project";
 import { tangle } from "./fixture";
@@ -181,5 +181,19 @@ describe("exporting to KiCad (#664)", () => {
         .map((x) => x.value)
         .sort(),
     ).toEqual(["5V", "GND"]);
+  });
+});
+
+describe("a board built to a standard, out to KiCad and back (#954)", () => {
+  it("keeps the connector and the mounting holes locked", () => {
+    const d = JSON.parse(readFileSync(join(here, "..", "..", "..", "..", "fixtures", "electronics", "motor-shield.design.json"), "utf8")) as ElectronicsDesign;
+    const out = kicadProject(d, "Motor shield");
+    const pcb = out.files.find((f) => f.name.endsWith(".kicad_pcb"))!.text;
+    // The connector and four holes, each written as KiCad 7 writes a locked footprint.
+    expect(pcb.match(/\(footprint "[^"]+" locked/g)).toHaveLength(5);
+    const back = importKicadProject(out.files.map((f) => ({ name: f.name, text: f.text }))).design;
+    const host = back.parts.find((p) => p.ref === "A1")!;
+    expect(back.board!.placements.filter((p) => p.locked).map((p) => p.part)).toEqual([host.id]);
+    expect(back.board!.holes.map((h) => [h.drill, h.locked])).toEqual(Array(4).fill([3.2, true]));
   });
 });

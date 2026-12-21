@@ -77,6 +77,10 @@ export function layOut(d: ElectronicsDesign, opts: AutorouteOptions = {}): Layou
     if (got.failed.length < best!.failed.length) best = got;
   }
   let out = best!;
+  // Tracks that carry a motor's or a supply's current are widened to what it needs, where they have the room (#945),
+  // before the stitching vias take that room.
+  const wide = widenForAmps(out.design, nl);
+  if (wide.widened) out = { ...out, design: wide.design };
   // Vias every few millimetres join the two pours, so a piece a track has cut off on one side is joined on the other.
   let stitched = 0;
   const top = out.design.board!.pours.find((p) => p.net === ground && p.layer === "top");
@@ -85,9 +89,11 @@ export function layOut(d: ElectronicsDesign, opts: AutorouteOptions = {}): Layou
     stitched = done.added;
     if (done.added) out = { ...out, design: done.design };
   }
-  // Tracks that carry a motor's or a supply's current are widened to what it needs, where they have the room (#945).
-  const wide = widenForAmps(out.design, nl);
-  if (wide.widened) out = { ...out, design: wide.design };
+  // A widened track can cut the thread of pour that joined a ground pad. Whatever that leaves gets a track of its own.
+  if (wide.widened && !out.failed.length) {
+    const mop = autoroute(out.design, { ...opts, ripUp: false, onProgress: () => {} });
+    if (mop.total) out = { ...out, design: mop.design, routes: [...out.routes, ...mop.routes], routed: out.routed + mop.routed, failed: mop.failed };
+  }
   return { ...out, total: out.routed + out.failed.length, ground, poured, stitched };
 }
 

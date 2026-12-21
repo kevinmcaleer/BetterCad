@@ -1190,6 +1190,7 @@ export default function ElectronicsView({
                 eui.set({ card: null });
                 go("pcb");
               }}
+              {...(onSample && !design.parts.length ? { onSample } : {})}
             />
           )}
           {ui.card === "export" && <ExportSchematic design={design} sheet={sheet} name={name || "Schematic"} onClose={() => eui.set({ card: null })} />}

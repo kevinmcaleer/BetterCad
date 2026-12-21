@@ -32,9 +32,10 @@ Each lesson ends with a short exercise and a `.bcad` file you can compare your m
 | 15 | Make a drawing | 10 | A drawing of the bracket: base and projected views, Auto dimension, Arrange dimensions, centre marks, the title block, following the model and PDF export. Written out in [lessons/make-a-drawing.md](lessons/make-a-drawing.md). | Draw the bracket and export a PDF. `bracket.bcad` |
 | 16 | Render your model | 10 | The Render view: lighting, backgrounds, depth of field, Paper, Save image, the film strip, Draw on and camera moves. Written out in [lessons/render-your-model.md](lessons/render-your-model.md). | Save a picture and a Draw on video of the phone stand. `phone-stand.bcad` |
 | 17 | Build with Ask AI | 10 | Setting up your own AI key, describing a part, reading the plan, changing it by asking, Undo this answer, and finishing it by hand. Written out in [lessons/build-with-ask-ai.md](lessons/build-with-ask-ai.md). | Build a motor mount plate, then fillet its corners. No answer file: every AI builds it a little differently. |
+| 18 | Make a motor shield for an Uno | 15 | A board built to a standard: Start a shield or HAT, the locked outline and headers, Join it for me on the Uno's pins, Lay it out, the Uno under the board in 3D and the PCBWay files. Written out in [lessons/make-a-motor-shield.md](lessons/make-a-motor-shield.md). | Build the shield, then compare. `motor-shield.bcad` |
 
 ## Questions for Kev
 
-- Is seventeen lessons the right length, or should lessons 5 and 6 merge into one?
+- Is eighteen lessons the right length, or should lessons 5 and 6 merge into one?
 - Should the course embed the launch video (#111) in lesson 1 once the video exists?
 - The new `lesson-NN.bcad` answer files go in `web/public/samples/`. Should they also appear on the welcome card's starting points?

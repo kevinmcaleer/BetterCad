@@ -34,6 +34,7 @@ The [course outline](course-outline.md) lists every lesson. The ones written out
 - [Build with Ask AI](lessons/build-with-ask-ai.md)
 - [Your first board](lessons/your-first-board.md)
 - [Build a robot board from blocks](lessons/robot-board-from-blocks.md)
+- [Make a motor shield for an Uno](lessons/make-a-motor-shield.md)
 
 ## Working on BetterCad
 

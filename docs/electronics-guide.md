@@ -117,9 +117,17 @@ lets you change them on purpose, and Put it back to the standard undoes that.
   protection block between your 5 V supply and the Pi's 5 V pins.
 - Push to PCB keeps parts off the Uno's USB socket and power jack.
 - The board check has a line for anything that no longer fits: a moved connector (with Put it back), a signal on a
-  pin that cannot do it, 5 V on a Pi pin, more current than a supply pin gives, a HAT with no ID memory.
+  pin that cannot do it (Move to a pin that can), a 3.3 V block on a 5 V Uno's I2C pins (Add a level shifter), a
+  supply joined straight to the Pi's 5 V pins (Add the protection), 5 V on a Pi signal pin, more current than a
+  supply pin gives, a HAT with no ID memory (Add the ID memory).
+- Export to KiCad keeps the connector and the holes locked, and they are still locked when the project is opened
+  again. KiCad has no word for the standard itself, so pick it again in Board setup after opening a KiCad project.
 - In 3D the Uno or Pi sits under your board, 11 mm down, so you can model a case round both. Hide it with its eye
   in the browser.
+
+Two finished boards show the whole path: on an empty schematic choose Start a shield or HAT, then Open a motor shield
+for an Uno or Open a robot HAT for a Pi. The lesson [Make a motor shield for an Uno](lessons/make-a-motor-shield.md)
+builds the first one step by step.
 
 Where the numbers come from is in `packages/electronics/src/standards`: each standard names its sources and the day
 they were read.
