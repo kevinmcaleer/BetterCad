@@ -618,13 +618,13 @@ test.describe("on a wide screen", () => {
 
     // A mounting hole and a line of silkscreen text.
     await page.keyboard.press("h");
-    await press(page, 45, 35);
+    await press(page, 8, 20);
     await page.keyboard.press("t");
     await press(page, 20, 34);
     await page.getByLabel("Text for the silkscreen").fill("Blinky v1");
     await page.getByLabel("Text for the silkscreen").press("Enter");
     await page.keyboard.press("Escape");
-    await press(page, 45, 35);
+    await press(page, 8, 20);
     await expect(page.getByLabel("Screw")).toHaveValue("M3");
 
     // Board setup: the size, and a board house's rules with where they came from.
@@ -638,12 +638,12 @@ test.describe("on a wide screen", () => {
     await expect(setup.getByRole("link", { name: "jlcpcb.com" })).toBeVisible();
     await axe(page);
 
-    // The hole now hangs over the narrower board's edge, and the check says so.
+    // The corner holes the first push put in (#983) now hang over the narrower board's edge, and the check says so.
     await tools(page)
       .getByRole("button", { name: /^Board check/ })
       .click();
     await expect(check.getByRole("status")).toHaveText("1 error to look at.");
-    await expect(check.getByRole("button", { name: /A mounting hole is off the board/ })).toBeVisible();
+    await expect(check.getByRole("button", { name: /2 things are off the board/ })).toBeVisible();
     const undo = page.getByRole("banner").getByRole("button", { name: /^Undo/ });
     await undo.click();
     await undo.click();
@@ -1098,10 +1098,10 @@ test.describe("on a wide screen", () => {
     // The LED and the resistor are everyday parts, so the library suggests a number for each (#937).
     await expect(checks).toContainText("Every part has a part number.");
 
-    // The preview reads the files back: nine Gerber layers, and no drill file for a board with no holes.
+    // The preview reads the files back: nine Gerber layers, and the drill file for the corner holes the first push put in (#983).
     await dialog.getByRole("button", { name: "Preview the files" }).click();
     const preview = dialog.getByRole("region", { name: "Preview of the files" });
-    await expect(preview.getByRole("img", { name: "The files to send, seen from the top: 9 of 9 layers shown" })).toBeVisible();
+    await expect(preview.getByRole("img", { name: "The files to send, seen from the top: 10 of 10 layers shown" })).toBeVisible();
     // The same files as the made board looks, and where the pick and place list puts each part's pin 1.
     await preview.getByRole("button", { name: "As made" }).click();
     await expect(preview.getByRole("img", { name: /as the made board looks from the top, green mask/ })).toBeVisible();
@@ -1111,7 +1111,7 @@ test.describe("on a wide screen", () => {
     await expect(preview.getByRole("status")).toContainText("the ring is its pad 1");
     await preview.getByRole("button", { name: "Pin 1" }).click();
     await preview.getByRole("checkbox", { name: "Top silkscreen" }).click();
-    await expect(preview.getByRole("img", { name: /8 of 9 layers shown/ })).toBeVisible();
+    await expect(preview.getByRole("img", { name: /9 of 10 layers shown/ })).toBeVisible();
     await preview.getByRole("button", { name: "From the bottom" }).click();
     await expect(preview.getByRole("img", { name: /seen from the bottom/ })).toBeVisible();
 
