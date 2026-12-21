@@ -49,12 +49,26 @@ or Enter. **Add picture** takes a photo or sketch.
 
 ## What it can do
 
-Ask AI works with the same actions the tools use: add shapes (box, cylinder, sphere, cone, torus, wedge), move, turn
-and resize them, make holes with a printed fit (press, sliding or loose), group, join, cut and intersect, pattern,
-copy, colour, rename and delete bodies, and set parameters. The list is `TOOLS` in `web/src/ai/tools.ts`.
+Ask AI works with the same actions the tools use. It builds the Fusion way: each part starts as a dimensioned sketch
+(rectangles, circles, slots, polygons, outlines), then an extrude or revolve, with holes and cut-outs drawn in the
+same sketch. Open the sketch afterwards and every size is there to change. Bosses, posts and pockets are sketches
+too, extruded to join or cut. It only adds ready-made shapes (box, cylinder, sphere and the rest) for spheres and
+tori, or when you ask for shapes by name.
 
-It can't make fillets, chamfers, sketches or extrudes yet. When you need one, it builds what it can and tells you
-which tool to use for the rest.
+It also moves, turns and resizes bodies, makes holes with a printed fit (press, sliding or loose), groups, joins,
+cuts and intersects, patterns, copies, colours, renames and deletes bodies, and sets parameters. The list is `TOOLS`
+in `web/src/ai/tools.ts`.
+
+## Components
+
+Anything with more than one part comes in components, like Fusion's browser: a top-level component for the whole
+thing ("Rover"), sub-assemblies inside it ("Chassis", "Left drive") and a component for each printed part inside
+those ("Left wheel", "Motor mount"). Each part's sketches and bodies sit in its own component, so you can find, hide
+and move it. A single part stays in the model itself. Ask it to "put the wheels in their own component" and it moves
+things between components too.
+
+It can't make fillets or chamfers yet. When you need one, it builds what it can and tells you which tool to use for
+the rest.
 
 ## In the Electronics workspace
 

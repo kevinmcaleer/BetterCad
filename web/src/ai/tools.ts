@@ -29,6 +29,9 @@ import {
   setExpr,
   setLook,
   updateParam,
+  makeComponent,
+  moveInto,
+  stampComponent,
   type Feature,
   type ModelDoc,
   type Part,
@@ -69,7 +72,7 @@ const vec = (what: string) => ({
 });
 const ids = (what: string) => ({ type: "array", items: { type: "string" }, description: `${what}: body ids or names from get_model.` });
 
-export const TOOLS: AiTool[] = [
+const BASE_TOOLS: AiTool[] = [
   {
     name: "plan",
     description:
@@ -86,7 +89,7 @@ export const TOOLS: AiTool[] = [
   {
     name: "get_model",
     description:
-      "Read the open model: its bodies (id, name, shape, size, position, rotation, hole or solid, colour), its parameters and its timeline steps, with any step that failed. Call it first if you need ids.",
+      "Read the open model: its bodies (id, name, shape, size, position, rotation, hole or solid, colour), its components as a tree with the bodies and sketches in each, its parameters and its timeline steps, with any step that failed. Call it first if you need ids.",
     input_schema: { type: "object", properties: {}, additionalProperties: false },
   },
   // Sketches, extrudes and revolves come before add_shape, so the AI meets them first.
@@ -94,7 +97,7 @@ export const TOOLS: AiTool[] = [
   {
     name: "add_shape",
     description:
-      "Add one body: box, cylinder, sphere, cone, torus or wedge. Size is the bounding box (x across, y deep, z tall; a cylinder's diameter is x and y). Position is the centre of the shape's base: shapes sit on z = position.z, centred on x and y. Set hole: true to make a hole, which a group cuts away.",
+      "Add one body: box, cylinder, sphere, cone, torus or wedge. Use add_sketch and extrude instead unless it is a sphere or torus, or the person asked for shapes. Size is the bounding box (x across, y deep, z tall; a cylinder's diameter is x and y). Position is the centre of the shape's base: shapes sit on z = position.z, centred on x and y. Set hole: true to make a hole, which a group cuts away.",
     input_schema: {
       type: "object",
       properties: {
@@ -228,7 +231,48 @@ export const TOOLS: AiTool[] = [
       additionalProperties: false,
     },
   },
+  {
+    name: "add_component",
+    description:
+      "Make a component: one printed part, or a sub-assembly that holds other components, as Fusion's browser shows them. Give parent to nest it inside another component. " +
+      "Give bodies to move bodies you already made into it. Then pass its id as component to add_sketch, add_shape, extrude and revolve, so the part's sketches and bodies go in it.",
+    input_schema: {
+      type: "object",
+      properties: {
+        name: { type: "string", description: 'What it is, such as "Chassis", "Left wheel" or "Drive".' },
+        parent: { type: "string", description: "The component it sits inside: an id or name. Leave out for the top of the model." },
+        bodies: ids("Bodies to move into it"),
+      },
+      required: ["name"],
+      additionalProperties: false,
+    },
+  },
+  {
+    name: "move_to_component",
+    description:
+      'Move bodies, sketches or components into a component, or back to the model itself with component "model". A component never goes inside itself.',
+    input_schema: {
+      type: "object",
+      properties: {
+        items: { type: "array", items: { type: "string" }, description: "Body, sketch or component ids or names from get_model." },
+        component: { type: "string", description: 'The component to move them into: an id or name, or "model".' },
+      },
+      required: ["items", "component"],
+      additionalProperties: false,
+    },
+  },
 ];
+
+/** Tools that make new steps, which can put them in a component. Copies (pattern, duplicate) stay with their originals. */
+const PLACED = new Set(["add_sketch", "extrude", "revolve", "add_shape"]);
+const componentInput = {
+  type: "string",
+  description: "The component the new sketch or body goes in: an id or name from add_component or get_model. Leave out for the model itself.",
+};
+
+export const TOOLS: AiTool[] = BASE_TOOLS.map((t) =>
+  PLACED.has(t.name) ? { ...t, input_schema: { ...t.input_schema, properties: { ...t.input_schema.properties, component: componentInput } } } : t,
+);
 
 const TOOL_NAMES = new Set(TOOLS.map((t) => t.name));
 export const isToolName = (name: string) => TOOL_NAMES.has(name);
@@ -285,6 +329,15 @@ function resolve(parts: Part[], refs: unknown): Part[] {
 
 const one = (parts: Part[], ref: unknown) => resolve(parts, [ref])[0]!;
 
+/** A component by id or name (names without case). */
+function findComponent(doc: ModelDoc, ref: unknown): { id: string; name: string } {
+  const key = String(ref ?? "").trim();
+  const all = build(doc).components;
+  const c = all.find((x) => x.id === key) ?? all.find((x) => x.name.toLowerCase() === key.toLowerCase());
+  if (!c) throw new ToolError(`There is no component called ${key}. Make it with add_component, or call get_model for the ids.`);
+  return c;
+}
+
 /** The steps added since `before`, by name, so the AI and the person see what changed. */
 function newSteps(before: ModelDoc, after: ModelDoc): string {
   const had = new Set(before.features.map((f) => f.id));
@@ -324,7 +377,16 @@ export function runTool(doc: ModelDoc, name: string, input: unknown, solver?: Sk
   }
 }
 
+/** Runs a call, then puts the steps it made in the component it names, so their sketches and bodies go there. */
 function run(doc: ModelDoc, name: string, a: Record<string, unknown>, solver?: SketchSolver): ToolOutcome {
+  const into = PLACED.has(name) && a.component != null && a.component !== "" ? findComponent(doc, a.component) : null;
+  const out = act(doc, name, a, solver);
+  if (!into || out.error || out.doc === doc) return out;
+  const inC = ` In ${into.name}.`;
+  return { ...out, doc: stampComponent(doc, out.doc, into.id), result: out.result + inC, note: (out.note ?? "") + inC };
+}
+
+function act(doc: ModelDoc, name: string, a: Record<string, unknown>, solver?: SketchSolver): ToolOutcome {
   const scope = paramScope(doc);
   const finish = (next: ModelDoc, said: string, made?: string[], forAi = ""): ToolOutcome => {
     const failed = failures(doc, next);
@@ -568,6 +630,50 @@ function run(doc: ModelDoc, name: string, a: Record<string, unknown>, solver?: S
       }
       return finish(addParam(doc, { name: pname, expression, unit, ...(comment ? { comment } : {}) }), `Added parameter ${pname} = ${expression}.`);
     }
+
+    case "add_component": {
+      const label = String(a.name ?? "").trim();
+      if (!label) throw new ToolError("Give the component a name");
+      const parent = a.parent != null && a.parent !== "" ? findComponent(doc, a.parent) : null;
+      const bodies = Array.isArray(a.bodies) && a.bodies.length ? resolve(partsNow(doc), a.bodies) : [];
+      const id = newId("f");
+      const next = makeComponent(
+        doc,
+        bodies.map((p) => p.id),
+        id,
+        undefined,
+        parent?.id,
+        label,
+      );
+      const made = next.features.find((f) => f.id === id)!;
+      const holds = bodies.length ? ` holding ${bodies.map((p) => p.name).join(", ")}` : "";
+      return finish(next, `Made component ${made.name}${parent ? ` in ${parent.name}` : ""}${holds}.`, undefined, ` Its id is ${id}.`);
+    }
+
+    case "move_to_component": {
+      const to = String(a.component ?? "").trim();
+      const target = !to || to.toLowerCase() === "model" ? null : findComponent(doc, to);
+      if (!Array.isArray(a.items) || !a.items.length) throw new ToolError("Name at least one body, sketch or component");
+      const b = build(doc);
+      const things = [
+        ...b.parts.map((p) => ({ id: p.id, name: p.name })),
+        ...b.sketches.map((s) => ({ id: s.id, name: s.name })),
+        ...b.components.map((c) => ({ id: c.id, name: c.name })),
+      ];
+      const picked = a.items.map((r) => {
+        const key = String(r);
+        const t = things.find((x) => x.id === key) ?? things.find((x) => x.name.toLowerCase() === key.toLowerCase());
+        if (!t) throw new ToolError(`There is nothing called ${key}. Call get_model for the ids.`);
+        return t;
+      });
+      if (target && picked.some((t) => t.id === target.id)) throw new ToolError(`${target.name} can't go inside itself`);
+      const next = moveInto(
+        doc,
+        picked.map((t) => t.id),
+        target?.id ?? null,
+      );
+      return finish(next, `Moved ${picked.map((t) => t.name).join(", ")} into ${target ? target.name : "the model"}.`);
+    }
   }
   throw new ToolError(`There is no tool called ${name}`);
 }
@@ -593,6 +699,8 @@ export function describeModel(doc: ModelDoc): string {
     }
     if (parts.length > 80) lines.push(`…and ${parts.length - 80} more.`);
   }
+  const tree = describeComponents(b);
+  if (tree) lines.push(tree);
   const params = doc.params ?? [];
   if (params.length) {
     const scope = paramScope(doc);
@@ -612,6 +720,26 @@ export function describeModel(doc: ModelDoc): string {
   return lines.join("\n");
 }
 
+/** The components as an indented tree, each with the bodies and sketches it holds. */
+function describeComponents(b: ReturnType<typeof build>): string | null {
+  if (!b.components.length) return null;
+  const names = new Map(b.parts.map((p) => [p.id, p.name]));
+  const lines: string[] = [];
+  const known = new Set(b.components.map((c) => c.id));
+  const walk = (parent: string | undefined, depth: number) => {
+    for (const c of b.components.filter((x) => (x.parent && known.has(x.parent) ? x.parent : undefined) === parent)) {
+      if (lines.length >= 60) return;
+      const bodies = c.parts.map((id) => names.get(id) ?? id);
+      const sketches = b.sketches.filter((s) => s.component === c.id).map((s) => s.name);
+      const holds = [bodies.length ? `bodies ${bodies.join(", ")}` : "", sketches.length ? `sketches ${sketches.join(", ")}` : ""].filter(Boolean).join("; ");
+      lines.push(`${"  ".repeat(depth)}- ${c.name} (id ${c.id})${holds ? `: ${holds}` : ": empty"}`);
+      walk(c.id, depth + 1);
+    }
+  };
+  walk(undefined, 0);
+  return `Components (${b.components.length}):\n${lines.join("\n")}`;
+}
+
 /** The fixed instructions every provider gets, kept the same between requests so they can be cached. */
 export const SYSTEM_PROMPT = `You are Ask AI inside BetterCad, a free browser CAD tool for 3D printing robot parts. You build and change the open model by calling tools; each call becomes ordinary timeline steps the person can edit and undo.
 
@@ -619,14 +747,24 @@ How BetterCad works:
 - Millimetres everywhere. Z is up. The floor is z = 0.
 - Use set_parameter for the main sizes first, then use their names in sketch sizes and distances, so the person can change the model later from Parameters.
 
-Build the Fusion way, from sketches:
-- For the main shape of a part, draw its outline with add_sketch, then extrude it (or revolve it for round parts). Holes, slots and cut-outs go in the same sketch as shapes inside the outline, so one extrude makes the plate with its holes. The person can open the sketch and see and change every size; a pile of boxes and cylinders hides how the part was made.
-- Sketch on the XY plane for parts that lie flat. To add a boss or a cut on top of a body, sketch on XY with offset at its top and extrude with join or cut. For a profile seen from the front, use XZ.
+Build the Fusion way, from sketches, always where you can:
+- Every part starts as a sketch. Draw its outline with add_sketch, then extrude it (or revolve it for round parts). Holes, slots and cut-outs go in the same sketch as shapes inside the outline, so one extrude makes the plate with its holes. The person can open the sketch and see and change every size; a pile of boxes and cylinders hides how the part was made.
+- Bosses, standoffs, ribs and pockets are sketches too: sketch on XY with offset at the top of the body (or XZ, YZ for the sides) and extrude with join or cut. A round post is a circle extruded, not a cylinder shape.
+- Sketch on the XY plane for parts that lie flat. For a profile seen from the front, use XZ.
 - Centre parts on the origin where you can, so the sketch is tied to it.
 - Use one sketch per feature, named after what it makes ("Base outline", "Mounting holes"), and name each new body ("Base plate").
 - For holes through a body you already made, draw circles on its top face's plane and extrude with operation cut and through_all.
-- add_shape (boxes, cylinders and the rest, with Tinkercad-style holes and group) is for quick blocks, spheres and tori, or when the person asks for shapes. A shape's position is the centre of its base.
+- Only use add_shape for spheres and tori, which a sketch can't make simply, or when the person asks for shapes by name (Tinkercad style). A shape's position is the centre of its base.
 - Common printed clearances: M3 screw hole 3.4 mm, M3 nut 6.4 mm across flats (a 6-sided polygon 7.4 mm across the corners).
+
+Structure the model with components, like a Fusion browser:
+- A component is one separately printed (or bought) part, or a sub-assembly that holds other components. The browser shows them as a tree, so the person can find, hide and move each part.
+- For anything with two or more separate parts, make a top-level component for the whole thing ("Rover"), then nest sub-assemblies in it ("Chassis", "Left drive"), and the parts inside those ("Left wheel", "Left tyre", "Motor mount"). Group parts by what they do together; don't leave every part side by side at one level.
+- Call add_component before drawing a part, then pass its id as component to every add_sketch, extrude, revolve and add_shape for that part, so its sketches and bodies sit inside it.
+- Features of one part (holes, bosses, cut-outs) stay in that part's component: don't make a component per feature or per body that gets joined.
+- Copies made by pattern and duplicate stay in their original's component; use move_to_component or add_component with bodies to put them in their own.
+- A model of a single part needs no components: build it in the model itself.
+- Name components after the part, never "Component 1". Check the existing tree with get_model before adding to a model that already has components.
 
 How to answer:
 - If the request is clear enough to build, build it straight away; don't ask first. Pick sensible sizes for a 3D printed part and say which you picked.
