@@ -58,6 +58,21 @@ describe("a block in the inspector (#768, #770)", () => {
     expect(screen.getByRole("status")).toHaveTextContent("4 of 4 points joined.");
   });
 
+  it("Join it for me shows what it will join, then joins it all in one step (#943)", async () => {
+    const s = setup();
+    await screen.findByText("QW1 · Qwiic / STEMMA QT connector");
+    await userEvent.click(screen.getByRole("button", { name: "Join it for me" }));
+    const plan = screen.getByRole("group", { name: "Join it for me" });
+    expect(within(plan).getByRole("list", { name: "To join" })).toHaveTextContent(/SDA to .* GPIO0.*SCL to .* GPIO1.*3V3 to .* 3V3/);
+    // Nothing is changed until you say so.
+    expect(s.labels).toEqual([]);
+    await userEvent.click(within(plan).getByRole("button", { name: "Join them" }));
+    expect(s.labels).toEqual(["Join it for me"]);
+    expect(screen.getByRole("status")).toHaveTextContent("4 of 4 points joined.");
+    expect(screen.getByText("Joined 3 points.")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Join it for me" })).toBeNull();
+  });
+
   it("saves the block as your own, and the group becomes a copy of it (#772)", async () => {
     localStorage.clear();
     const s = setup();

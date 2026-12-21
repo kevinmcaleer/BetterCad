@@ -6,7 +6,7 @@ import { addWires } from "./edit";
 import { key, onSegment, q } from "./geom";
 import type { BlockPoint, ElectronicsDesign, Id, P2, PinType } from "./model";
 import { netAt, netlist, placedPins, type Netlist } from "./nets";
-import { isJoined, pointsJoined, voltsOf } from "./points";
+import { isJoined, pointsJoined, voltRange, voltsOf } from "./points";
 
 export type Target =
   | { kind: "pin"; part: Id; pin: string; ref: string; name: string; at: P2; text: string; note: string; score: number }
@@ -183,6 +183,125 @@ export function joinI2c(d: ElectronicsDesign, sheetId: Id, groupId: Id): { desig
     joined.push(`${scl.point.name} to ${tScl[0].text}`);
   }
   return { design: next, joined };
+}
+
+/** A microcontroller module's logic level, by its name: the Pico family's pins take 3.3 V and no more. */
+const logicVolts = (defName: string): number | null => (isPico(defName) ? 3.3 : null);
+// The Pico family's analogue inputs (RP2040 and RP2350A datasheets: ADC0 to ADC2 on GPIO 26 to 28).
+const PICO_ADC = new Set([26, 27, 28]);
+// The Pico family's UART pins (same tables): UART0 and UART1 transmit on these, and receive on the pin after each.
+const PICO_UART_TX = new Set([0, 4, 8, 12, 16]);
+const PICO_UART_RX = new Set([1, 5, 9, 13, 17]);
+
+/**
+ * Join it for me (#943): joins every open point of a block that has one clear place to go. I2C goes to a bus as a
+ * pair; power in goes to a supply of a voltage the point allows; a signal goes to a free microcontroller pin that can
+ * do the job. Nothing is joined on a guess: a point with no safe place is left, with the reason. A 5 V output is never
+ * joined to a pin that takes 3.3 V.
+ */
+export function joinAll(
+  d: ElectronicsDesign,
+  sheetId: Id,
+  groupId: Id,
+): { design: ElectronicsDesign; joined: string[]; left: { name: string; why: string }[] } {
+  const first = joinI2c(d, sheetId, groupId);
+  let next = first.design;
+  const joined = [...first.joined];
+  const left: { name: string; why: string }[] = [];
+  const points = () => {
+    const sheet = next.sheets.find((s) => s.id === sheetId);
+    const g = sheet?.groups?.find((x) => x.id === groupId);
+    return sheet && g ? pointsJoined(sheet, g).filter((p) => !p.joined) : [];
+  };
+  const done = new Set<Id>();
+  for (;;) {
+    const open = points().find((p) => !done.has(p.point.label));
+    if (!open) break;
+    done.add(open.point.label);
+    const { point } = open;
+    const leave = (why: string) => left.push({ name: point.name, why });
+    if (point.kind === "i2c-sda" || point.kind === "i2c-scl") {
+      leave("There is no I2C bus to join it to yet. Place a microcontroller first.");
+      continue;
+    }
+    if (point.kind === "load") {
+      leave("It goes to the thing the block drives, such as a motor's connector, so that one is yours to choose.");
+      continue;
+    }
+    if (point.kind === "power-out" || point.kind === "plain" || point.kind === "ground") {
+      if (point.kind === "power-out") leave("It is a supply: join what it powers to it.");
+      else if (point.kind === "plain") leave("I could not tell what it is for.");
+      continue;
+    }
+    const nl = netlist(next);
+    const targets = suggestTargets(next, sheetId, groupId, point.label, 40, nl);
+    const defOf = (t: Target) => (t.kind === "pin" ? next.defs[next.parts.find((p) => p.id === t.part)?.def ?? ""] : undefined);
+    if (point.kind === "power-in") {
+      const range = voltRange(point.volts) ?? voltRange(point.name);
+      if (!range) {
+        leave("I could not tell what voltage it needs.");
+        continue;
+      }
+      // A point that takes a range (a battery, a motor supply) has more than one right answer, so it is yours.
+      if (range[0] !== range[1]) {
+        leave(`It takes ${point.volts}, so choose which supply powers it.`);
+        continue;
+      }
+      const fits = targets.find((t) => {
+        const v = voltsOf(t.kind === "point" ? t.note || t.name : t.name);
+        return v !== null && v >= range[0] - 1e-6 && v <= range[1] + 1e-6;
+      });
+      if (!fits) {
+        leave(`Nothing on the sheet supplies ${point.volts ?? "the voltage it needs"} yet.`);
+        continue;
+      }
+      next = joinPoint(next, sheetId, open.at, fits.at);
+      joined.push(`${point.name} to ${fits.text}`);
+      continue;
+    }
+    // A signal: a free pin of a microcontroller that can do the job.
+    const out = point.kind === "signal-out";
+    const high = voltsOf(point.volts);
+    const words = `${point.name} ${point.note ?? ""}`;
+    if (/USB/i.test(words)) {
+      leave("USB data goes to a microcontroller's own USB pins, and a Pico module has its own socket.");
+      continue;
+    }
+    // Only a signal the block needs, or one its note says is the microcontroller's, has one clear place to go.
+    if (!point.required && !/microcontroller|GPIO|PWM|ADC/i.test(words)) {
+      leave("It is optional, so I left it. Use Connect to… if you want it.");
+      continue;
+    }
+    const analogue = /ADC|analog/i.test(words);
+    const uart = /^TX\b/i.test(point.name) ? PICO_UART_TX : /^RX\b/i.test(point.name) ? PICO_UART_RX : null;
+    let tooHigh = false;
+    const pin = targets.find((t) => {
+      if (t.kind !== "pin" || nl.of.get(`${t.part}:${t.pin}`)) return false;
+      const def = defOf(t);
+      const n = gpio(t.name);
+      if (!def || n === null) return false;
+      const logic = logicVolts(def.name);
+      if (out && high !== null && logic !== null && high > logic + 0.3) {
+        tooHigh = true;
+        return false;
+      }
+      if (uart) return isPico(def.name) && uart.has(n);
+      return !analogue || (isPico(def.name) && PICO_ADC.has(n));
+    });
+    if (!pin) {
+      leave(
+        tooHigh
+          ? `It puts out ${point.volts}, and the microcontroller's pins take 3.3 V. Put a level shifter between them.`
+          : analogue
+            ? "No analogue pin is free. On a Pico those are GP26, GP27 and GP28."
+            : "No microcontroller pin is free for it. Place a microcontroller first.",
+      );
+      continue;
+    }
+    next = joinPoint(next, sheetId, open.at, pin.at);
+    joined.push(`${point.name} to ${pin.text}`);
+  }
+  return { design: next, joined, left };
 }
 
 export { isJoined, netAt, pointsJoined };

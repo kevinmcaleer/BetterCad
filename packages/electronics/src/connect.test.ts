@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { buildBlock, placeBlock } from "./blocks";
 import { lookup } from "./blocks.test";
-import { joinI2c, joinPoint, pointsJoined, suggestTargets } from "./connect";
+import { joinAll, joinI2c, joinPoint, pointsJoined, suggestTargets } from "./connect";
 import { placePart } from "./edit";
 import { STARTER_BLOCKS } from "./library/blocks";
 import { emptyDesign } from "./model";
@@ -52,5 +52,65 @@ describe("hooking a block up (#770)", () => {
     const joined = joinPoint(both.design, "sh1", [sheet.labels.find((l) => l.id === v.label)!.x, sheet.labels.find((l) => l.id === v.label)!.y], best!.at);
     const nl = netlist(joined);
     expect(nl.nets.find((n) => n.names.includes("QW1.3V3"))!.names).toContain("REG1.3V3");
+  });
+  it("Join it for me: I2C as a pair, a single-voltage supply and the signals a block needs, each to a free pin (#943)", () => {
+    const { d, g, pico } = picoAnd("qwiic");
+    const ref = d.parts.find((p) => p.id === pico)!.ref;
+    const q = joinAll(d, "sh1", g.id);
+    expect(q.joined).toEqual([`SDA to ${ref} GPIO0`, `SCL to ${ref} GPIO1`, `3V3 to ${ref} 3V3`]);
+    expect(q.left).toEqual([]);
+    // A motor driver after it takes the next free pins, not the ones I2C is on.
+    const motors = placeBlock(q.design, "sh1", buildBlock(spec("drv8833"), lookup), [60, -80]);
+    const m = joinAll(motors.design, "sh1", motors.group!);
+    expect(m.joined).toEqual(["SLEEP", "AIN1", "AIN2", "BIN1", "BIN2"].map((name, i) => `${name} to ${ref} GPIO${i + 2}`));
+    const nl = netlist(m.design);
+    expect(new Set(["1", "2", "4", "5", "6", "7", "9"].map((pin) => nl.of.get(`${pico}:${pin}`))).size).toBe(7);
+  });
+
+  it("Join it for me leaves what has no one clear place, and says why", () => {
+    const { d, g } = picoAnd("drv8833");
+    const left = Object.fromEntries(joinAll(d, "sh1", g.id).left.map((l) => [l.name, l.why]));
+    // A motor supply takes a range, so it is not put on the Pico's 3.3 V.
+    expect(left.VM).toMatch(/^It takes .* V, so choose which supply powers it\.$/);
+    expect(left["A+"]).toMatch(/the thing the block drives/);
+    expect(left.FAULT).toMatch(/optional/);
+    const usb = picoAnd("usb-c-power");
+    const r = joinAll(usb.d, "sh1", usb.g.id);
+    expect(r.joined).toEqual([]);
+    expect(r.left.find((l) => l.name === "D+")!.why).toMatch(/USB data/);
+  });
+
+  it("Join it for me puts analogue and serial signals on pins that can do them", () => {
+    const adc = picoAnd("battery-monitor");
+    expect(joinAll(adc.d, "sh1", adc.g.id).joined[0]).toMatch(/^ADC to \w+ GPIO26_ADC0$/);
+    const uart = picoAnd("uart-header");
+    expect(
+      joinAll(uart.d, "sh1", uart.g.id)
+        .joined.slice(0, 2)
+        .map((t) => t.replace(/ to \w+ /, " to ")),
+    ).toEqual(["TX to GPIO0", "RX to GPIO1"]);
+  });
+
+  it("Join it for me never joins a 5 V output to a pin that takes 3.3 V", () => {
+    const { d, g } = picoAnd("qwiic");
+    const sheet = d.sheets[0]!;
+    const groups = sheet.groups!.map((x) =>
+      x.id === g.id
+        ? {
+            ...x,
+            block: {
+              ...x.block!,
+              points: [
+                ...x.block!.points.filter((p) => p.kind === "ground"),
+                { ...x.block!.points[0]!, name: "OUT", kind: "signal-out" as const, volts: "5 V", required: true },
+              ],
+            },
+          }
+        : x,
+    );
+    const five = { ...d, sheets: [{ ...sheet, groups }] };
+    const r = joinAll(five, "sh1", g.id);
+    expect(r.joined).toEqual([]);
+    expect(r.left[0]!.why).toMatch(/level shifter/);
   });
 });

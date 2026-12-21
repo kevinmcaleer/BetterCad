@@ -1,6 +1,6 @@
 import { useId, useMemo, useState } from "react";
 import { netlist, type ElectronicsDesign, type SchGroup } from "@bettercad/electronics";
-import { joinI2c, joinPoint, pointsJoined, suggestTargets } from "@bettercad/electronics/connect";
+import { joinAll, joinI2c, joinPoint, pointsJoined, suggestTargets } from "@bettercad/electronics/connect";
 import { renameGroup, setFolded, ungroupOnSheet } from "@bettercad/electronics/groups";
 import { Button, PropsPanel, cx } from "@bettercad/ui";
 import type { EEdit } from "./actions";
@@ -29,6 +29,8 @@ export default function GroupProps({
   const ids = useId();
   const [open, setOpen] = useState<string | null>(null);
   const [said, setSaid] = useState("");
+  /** Join it for me (#943), shown before it is made: what it would join, and what it would leave and why. */
+  const [plan, setPlan] = useState<ReturnType<typeof joinAll> | null>(null);
   const s = design.sheets.find((x) => x.id === sheet)!;
   const block = group.block;
   const state = useMemo(() => pointsJoined(s, group), [s, group]);
@@ -96,6 +98,62 @@ export default function GroupProps({
                       {joined} of {state.length} points joined.
                       {state.some((p) => !p.joined && p.point.required) ? " The ones marked Needed must be joined for the block to work." : ""}
                     </p>
+                    {state.some((p) => !p.joined) && !readOnly && !plan && (
+                      <Button
+                        size="dense"
+                        variant="primary"
+                        label="Join it for me"
+                        title="Join every open point that has one clear place to go. You see the list first"
+                        onClick={() => {
+                          setSaid("");
+                          setPlan(joinAll(design, sheet, group.id));
+                        }}
+                      />
+                    )}
+                    {plan && (
+                      <div className="bc-ec-join-plan" role="group" aria-label="Join it for me">
+                        {plan.joined.length > 0 ? (
+                          <>
+                            <strong>I will join</strong>
+                            <ul aria-label="To join">
+                              {plan.joined.map((t) => (
+                                <li key={t}>{t}</li>
+                              ))}
+                            </ul>
+                          </>
+                        ) : (
+                          <p className="bc-note">Nothing here has one clear place to go yet.</p>
+                        )}
+                        {plan.left.length > 0 && (
+                          <>
+                            <strong>Left for you</strong>
+                            <ul aria-label="Left for you">
+                              {plan.left.map((l) => (
+                                <li key={l.name}>
+                                  {l.name}: {l.why}
+                                </li>
+                              ))}
+                            </ul>
+                          </>
+                        )}
+                        <div className="bc-ec-check-acts">
+                          {plan.joined.length > 0 && (
+                            <Button
+                              size="dense"
+                              variant="primary"
+                              label="Join them"
+                              onClick={() => {
+                                const n = plan.joined.length;
+                                edit((d) => joinAll(d, sheet, group.id).design, "Join it for me");
+                                setSaid(`Joined ${n} ${n === 1 ? "point" : "points"}.`);
+                                setPlan(null);
+                              }}
+                            />
+                          )}
+                          <Button size="dense" variant="secondary" label={plan.joined.length ? "Not now" : "Close"} onClick={() => setPlan(null)} />
+                        </div>
+                      </div>
+                    )}
                     {i2c && !readOnly && (
                       <Button
                         size="dense"

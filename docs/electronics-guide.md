@@ -69,6 +69,11 @@ level shifters, Qwiic and other connectors. More about each is in [electronics-b
 2. **Join it up.** Pick the block. The card lists its points: Joined, Open or Needed, with the voltage each one
    takes. Connect to… beside a point offers the pins and points it can safely join; Join I2C joins SDA and SCL to a
    free I2C pair on your microcontroller in one go. Ground joins by itself.
+   **Join it for me** does all the points that have one clear place to go: I2C to a bus, a 3.3 V or 5 V supply
+   to the same voltage, and each signal the block needs to a free microcontroller pin that can do the job (any
+   pin for PWM, GP26 to GP28 for analogue, the serial pins for TX and RX). It shows the list first, and says why it
+   left the rest: a motor supply that takes a range of voltages, a motor's own connector, or a 5 V output that a
+   3.3 V pin must not see.
 3. **Check it.** The rules check (E) says when a Needed point is open, when two outputs drive one net, when a 5 V
    output feeds a 3.3 V input, and when an I2C bus has no pull-ups or too many.
 4. **Tidy up.** Drag the outline to move the whole block. Fold to a box hides its inside and leaves its points;

@@ -1468,3 +1468,16 @@ button.bc-ec-ready {
   background: var(--bc-color-warn-soft);
   color: var(--bc-color-warn-ink);
 }
+/* Join it for me (#943): what it will join and what it leaves, before it is made. */
+.bc-ec-join-plan {
+  display: grid;
+  gap: var(--bc-space-2);
+  padding: var(--bc-space-4);
+  border: 1px solid var(--bc-color-line);
+  border-radius: var(--bc-radius-sm);
+}
+.bc-ec-join-plan ul {
+  margin: 0;
+  padding-left: var(--bc-space-8);
+  font-size: var(--bc-type-small-size);
+}
