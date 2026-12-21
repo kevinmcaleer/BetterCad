@@ -30,6 +30,7 @@ export type ToolId =
   | "boundaryFill"
   | "deleteFace"
   | "replaceFace"
+  | "checkGeometry"
   | "hole"
   | "mount"
   | "gear"
@@ -196,6 +197,13 @@ export const TOOLS: Tool[] = [
     title: "End a body on a surface in place of the faces you pick",
     help: "Click the faces to replace, then the surface.",
   },
+  {
+    id: "checkGeometry",
+    label: "Check geometry",
+    icon: "checkGeometry",
+    title: "Find holes, faces pointing inwards and other faults in a body",
+    help: "Click a body to check it.",
+  },
   { id: "untrim", label: "Untrim", icon: "untrim", title: "Take a hole out of a surface's face", help: "Click an edge of a hole in a surface." },
   {
     id: "mergeFaces",
@@ -267,6 +275,7 @@ export const TOOL_GROUPS: { id: string; label: string; tools: Tool[] }[] = [
       "deleteFace",
       "replaceFace",
       "boundaryFill",
+      "checkGeometry",
     ]),
   },
 ];

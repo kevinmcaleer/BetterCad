@@ -29,6 +29,25 @@ All are timeline steps. Double-click Offset surface, Thicken, Patch or Extend to
 
 A surface shows from both sides. Until it is thickened it has no volume and can't be combined, shelled, drilled or pushed and pulled: each of those says so and points at Thicken. Fillet and Chamfer do work on a surface, on any edge two of its faces share; an open edge is turned away with the reason.
 
+## Check geometry
+
+Check geometry, on the Surface tab under Check and on the Inspect tab, says what is wrong with a body's skin and changes nothing. Click a body. Three quick answers come first: is it closed, do its faces agree which way is out, and does it hold a volume. Then each kind of problem found, in plain words with a count; every one is drawn on the model, and clicking a row takes the view to it, then to the next place each time.
+
+| It finds | Which is |
+| --- | --- |
+| Holes | Runs of open edges, each a hole with the length of its rim |
+| Faces pointing inwards | Triangles wound the other way from their neighbours (flipped normals) |
+| Inside out | A closed skin with every face pointing inwards; a hollow inside another skin is left alone |
+| Edges shared by too many faces | Edges where three or more triangles meet |
+| Pinched corners | Corners where two fans of triangles touch at a point |
+| Flat triangles | Triangles with no area |
+| Repeated triangles | The same three corners more than once |
+| Loose bits | Separate skins under 2% of the part's size |
+
+Every body is read from the mesh it is drawn with, so the list is what is wrong with the body now. Importing an STL or 3MF sews its triangles, which turns flipped triangles and an inside-out skin the right way; for an import no step has changed the file is read too, and the card says what importing already put right. A triangle in the file twice, or one with no area, does the opposite: the import has no gaps yet does not sew into one solid. The card says so and names the cause (`unsewn` on the report); the repair is #865. The checks are plain TypeScript in `packages/kernel/src/check/mesh.ts` (`checkMesh`), run in the kernel worker through the `check` call (`ModelBuilder.checkGeometry`), and the card is `web/src/check/`, loaded when it is first opened.
+
+Not built yet: triangles that cross each other (overlaps), normals stored in the file that disagree with the winding, the checks that only exact bodies need (#860), progress and cancel on a very large mesh, and every repair (#863 onwards). The problems are drawn in the danger and warn colours for now; their own tokens and patterns are #862.
+
 ## How it's built
 
 - A surface body is a part with `sheet` (`SheetSpec` in `packages/kernel/src/document.ts`): the body and faces it was taken from, by number and by name (#47), the offset, and where the source stood when it was made. The `surface` feature makes one; `thicken` is a body op like Shell.

@@ -56,6 +56,7 @@ import {
   withoutFaces,
 } from "./surfaces";
 import { fromPartLocal } from "../extrude";
+import type { checkMesh, MeshProblemKind, MeshReport } from "../check/mesh";
 import type { Recognition, RecogniseOptions, V3 } from "../recognise";
 import { build, poseNesting, printed, type BodyOp, type ModelDoc, type Part } from "../document";
 import { opMoves, undoMove } from "../pattern";
@@ -93,6 +94,20 @@ export interface BuiltBody {
    * too big to follow (large imports).
    */
   names?: { faces: string[]; edges: string[] };
+}
+
+/** What Check geometry found (#859) on a body as it stands. */
+export interface GeometryReport extends MeshReport {
+  /**
+   * For an imported mesh: faults that were in the file and that importing put right, so the body no longer has them.
+   * Triangles facing the wrong way, and whole skins inside out.
+   */
+  tidied?: { flipped: number; insideOut: number };
+  /**
+   * For an imported mesh with no gaps that still did not sew into one solid: a triangle with no area or one in the
+   * file twice does that. How many of each the file has.
+   */
+  unsewn?: { flat: number; repeated: number };
 }
 
 /** What a mesh body was made from (#437), in the world, and whether its mesh has gaps. */
@@ -393,6 +408,33 @@ export class ModelBuilder {
       ),
       open: b.open,
     };
+  }
+
+  /**
+   * Check geometry (#859): what is wrong with a body's skin as it stands in the model, in the world, read from the
+   * mesh it is drawn with. Importing a mesh sews its triangles, which turns flipped ones and an inside-out skin
+   * round, so for an import no step has changed the file is checked too: `tidied` says what was put right on the way
+   * in, and `unsewn` why a mesh with no gaps still isn't a solid. `check` is loaded by the caller.
+   */
+  checkGeometry(doc: ModelDoc, upTo: number | undefined, body: string, check: typeof checkMesh): GeometryReport {
+    const p = build(doc, upTo).parts.find((x) => x.id === body);
+    this.useBlobs(doc);
+    if (!p) throw new KernelError("failed", "That body is gone.");
+    const made = this.solid(p);
+    const m = made.body.mesh;
+    const report: GeometryReport = check(m.positions, m.indices, { drawn: true });
+    if (p.imported?.mesh && !p.ops?.length && !p.copy) {
+      const data = this.blobs[p.imported.blob];
+      const t = data ? importTriangles(p.imported.format, fromBase64(data), p.imported.index) : null;
+      if (t) {
+        const count = (kind: MeshProblemKind) => file.problems.find((x) => x.kind === kind)?.count ?? 0;
+        const file = check(t);
+        const tidied = { flipped: count("flipped"), insideOut: count("insideOut") };
+        if (tidied.flipped || tidied.insideOut) report.tidied = tidied;
+        if (!m.open && !elements(this.oc, made.shape, "solid").length) report.unsewn = { flat: count("sliver"), repeated: count("duplicate") };
+      }
+    }
+    return report;
   }
 
   /** An imported body. */
