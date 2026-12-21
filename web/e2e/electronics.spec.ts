@@ -1518,8 +1518,9 @@ test.describe("on a phone", () => {
       .getByRole("button", { name: /^Board check/ })
       .click();
     const board = page.getByRole("group", { name: "Board check options" });
-    await expect(board.getByRole("button", { name: /D1 is off the board/ })).toBeVisible();
-    await expect(board.getByRole("button", { name: /The pour on Net-\(D1-1\)/ })).toBeVisible();
+    // The pour joins the two pads, on the board since the push, so nothing is left to route.
+    await expect(board).toBeVisible();
+    await expect(page.getByRole("status", { name: "Electronics status" })).toContainText("Every connection is routed");
     expect((await board.boundingBox())!.x + (await board.boundingBox())!.width).toBeLessThanOrEqual(390);
     await board.getByRole("button", { name: "Close" }).tap();
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
