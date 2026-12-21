@@ -26,7 +26,7 @@ describe("Ask AI providers", () => {
       .mockResolvedValueOnce(json({ content: [{ type: "tool_use", id: "t1", name: "add_shape", input: { shape: "box" } }], stop_reason: "tool_use" }))
       .mockResolvedValueOnce(json({ content: [{ type: "text", text: "You have a box." }], stop_reason: "end_turn" }));
     vi.stubGlobal("fetch", fetch);
-    const a = args({ model: "claude-opus-5-5", pictures: [{ mediaType: "image/png", data: "AAA", name: "p.png" }] });
+    const a = args({ model: "claude-opus-5-6", pictures: [{ mediaType: "image/png", data: "AAA", name: "p.png" }] });
     await ask("anthropic", a);
     expect(a.onTool).toHaveBeenCalledWith("add_shape", { shape: "box" });
     expect(a.onText).toHaveBeenCalledWith("You have a box.");
@@ -38,10 +38,17 @@ describe("Ask AI providers", () => {
       "anthropic-beta": "server-side-fallback-2026-07-01",
     });
     const first = JSON.parse(init.body);
-    expect(first).toMatchObject({ model: "claude-opus-5-5", fallbacks: "default", output_config: { effort: "medium" } });
+    expect(first).toMatchObject({ model: "claude-opus-5-6", fallbacks: "default", output_config: { effort: "medium" } });
     expect(first.messages[0]).toMatchObject({ role: "user", content: [{ type: "image" }, { type: "text", text: "a box" }] });
     const second = JSON.parse(fetch.mock.calls[1]![1].body);
     expect(second.messages[2].content[0]).toMatchObject({ type: "tool_result", tool_use_id: "t1", content: "Added Box 1" });
+  });
+
+  it("asks Fable to think harder than Opus and keeps the fallback", async () => {
+    const fetch = vi.fn().mockResolvedValue(json({ content: [{ type: "text", text: "Done." }], stop_reason: "end_turn" }));
+    vi.stubGlobal("fetch", fetch);
+    await ask("anthropic", args({ model: "claude-fable-5-2" }));
+    expect(JSON.parse(fetch.mock.calls[0]![1].body)).toMatchObject({ model: "claude-fable-5-2", fallbacks: "default", output_config: { effort: "high" } });
   });
 
   it("says when Claude declines", async () => {

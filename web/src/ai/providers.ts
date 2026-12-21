@@ -16,6 +16,8 @@ export type ProviderId = "anthropic" | "openai" | "gemini";
 export interface ModelChoice {
   id: string;
   label: string;
+  /** A few words after the name in the setup's list, such as what it costs. */
+  note?: string;
 }
 
 export interface ProviderInfo {
@@ -28,6 +30,8 @@ export interface ProviderInfo {
   keyUrl: string;
   /** How this AI's keys start, to catch a pasted password or a key for another AI. */
   keyStart: string;
+  /** Models this provider no longer lists, and what a saved choice of one moves to. */
+  replaced?: Record<string, string>;
 }
 
 export const PROVIDERS: ProviderInfo[] = [
@@ -35,11 +39,13 @@ export const PROVIDERS: ProviderInfo[] = [
     id: "anthropic",
     label: "Claude",
     models: [
-      { id: "claude-opus-5-5", label: "Claude Opus 5.5" },
-      { id: "claude-sonnet-5-5", label: "Claude Sonnet 5.5" },
+      { id: "claude-opus-5-6", label: "Claude Opus 5.6" },
+      { id: "claude-sonnet-5-6", label: "Claude Sonnet 5.6" },
+      { id: "claude-fable-5-2", label: "Claude Fable 5.2", note: "most capable, twice the price" },
       { id: "claude-haiku-5-5", label: "Claude Haiku 5.5" },
     ],
-    defaultModel: "claude-opus-5-5",
+    defaultModel: "claude-opus-5-6",
+    replaced: { "claude-opus-5-5": "claude-opus-5-6", "claude-sonnet-5-5": "claude-sonnet-5-6" },
     keyHint: "Anthropic API key (sk-ant-…)",
     keyStart: "sk-ant-",
     keyUrl: "https://platform.claude.com/settings/keys",
@@ -174,7 +180,10 @@ export async function ask(provider: ProviderId, args: AskArgs): Promise<void> {
 // ── Claude ──────────────────────────────────────────────────────────────────
 
 /** Models that take Anthropic's server-side fallback when they decline a request. */
-const FALLBACK_MODELS = new Set(["claude-opus-5-5", "claude-sonnet-5-5"]);
+const FALLBACK_MODELS = new Set(["claude-opus-5-6", "claude-sonnet-5-6", "claude-fable-5-2", "claude-opus-5-5", "claude-sonnet-5-5"]);
+
+/** How hard Claude thinks. Opus and Sonnet do well at medium; Fable is tuned to start at high. */
+const claudeEffort = (model: string): string => (model.startsWith("claude-fable") ? "high" : "medium");
 
 interface ClaudeBlock {
   type: string;
@@ -225,7 +234,7 @@ async function askClaude(args: AskArgs): Promise<void> {
         system: [{ type: "text", text: args.system ?? SYSTEM_PROMPT, cache_control: { type: "ephemeral" } }],
         tools,
         messages: history,
-        output_config: { effort: "medium" },
+        output_config: { effort: claudeEffort(args.model) },
         ...(fallback ? { fallbacks: "default" } : {}),
       }),
       signal: args.signal,
