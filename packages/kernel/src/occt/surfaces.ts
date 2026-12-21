@@ -998,3 +998,69 @@ export function splitBy(oc: OC, shape: TopoDS_Shape, tool: TopoDS_Shape, side: S
           );
   });
 }
+
+/**
+ * Boundary fill (#875): the closed spaces that `walls` (surfaces and solids) enclose between them, each a solid. A box
+ * round everything is cut along every wall; the pieces that reach the box's own sides are the outside, and the rest
+ * are the cells. BOPAlgo_MakerVolume would do this in one step but is not in the build.
+ */
+export function cellsBetween(oc: OC, walls: TopoDS_Shape[]): TopoDS_Shape[] {
+  if (!walls.length) return [];
+  return guard(oc, "failed", "The spaces between these could not be worked out. Try moving one slightly.", () => {
+    const min = [Infinity, Infinity, Infinity];
+    const max = [-Infinity, -Infinity, -Infinity];
+    for (const w of walls) {
+      const b = boundingBox(oc, w);
+      for (let i = 0; i < 3; i++) {
+        min[i] = Math.min(min[i]!, b.min[i]!);
+        max[i] = Math.max(max[i]!, b.max[i]!);
+      }
+    }
+    const pad = 10;
+    const mkb = new oc.BRepPrimAPI_MakeBox(
+      new oc.gp_Pnt(min[0]! - pad, min[1]! - pad, min[2]! - pad),
+      new oc.gp_Pnt(max[0]! + pad, max[1]! + pad, max[2]! + pad),
+    );
+    const mk = new oc.BRepAlgoAPI_Splitter();
+    const args = new oc.NCollection_List_TopoDS_Shape();
+    const tools = new oc.NCollection_List_TopoDS_Shape();
+    try {
+      args.Append(mkb.Shape());
+      for (const w of walls) tools.Append(w);
+      mk.SetArguments(args);
+      mk.SetTools(tools);
+      mk.SetNonDestructive(true);
+      mk.Build(range(oc));
+      if (!mk.IsDone()) throw new KernelError("failed", "The spaces between these could not be worked out. Try moving one slightly.");
+      return elements(oc, mk.Shape(), "solid").filter((piece) => {
+        const b = boundingBox(oc, piece);
+        return [0, 1, 2].every((i) => b.min[i]! > min[i]! - pad / 2 && b.max[i]! < max[i]! + pad / 2);
+      });
+    } finally {
+      for (const x of [mkb, mk, args, tools]) x.delete();
+    }
+  });
+}
+
+/**
+ * Boundary fill as a body: every cell `walls` enclose, less the ones at the `drop` points (each the cell a point is in
+ * or nearest to). The walls stay as they are.
+ */
+export function boundaryFill(oc: OC, walls: TopoDS_Shape[], drop: V3[] = []): TopoDS_Shape {
+  if (walls.length < 2) throw new KernelError("failed", "Pick at least two surfaces or bodies that close off a space between them.");
+  const cells = cellsBetween(oc, walls);
+  if (!cells.length) throw new KernelError("failed", "These don't close off a space. Extend or move them until they meet all the way round.");
+  const gone = new Set<number>();
+  for (const at of drop) {
+    let best = -1;
+    let off = Infinity;
+    cells.forEach((c, i) => {
+      const d = distanceTo(oc, at, c);
+      if (d < off) [best, off] = [i, d];
+    });
+    if (best >= 0) gone.add(best);
+  }
+  const kept = cells.filter((_c, i) => !gone.has(i));
+  if (!kept.length) throw new KernelError("failed", "That would leave no cell filled. Keep at least one.");
+  return kept.length === 1 ? kept[0]! : together(oc, kept);
+}

@@ -27,6 +27,7 @@ export type ToolId =
   | "untrim"
   | "mergeFaces"
   | "ruled"
+  | "boundaryFill"
   | "hole"
   | "mount"
   | "gear"
@@ -172,6 +173,13 @@ export const TOOLS: Tool[] = [
   { id: "trim", label: "Trim", icon: "trimSurface", title: "Cut a surface with another body and remove pieces", help: "Click the surface to trim." },
   { id: "extend", label: "Extend", icon: "extendSurface", title: "Grow a surface out from its open edges", help: "Click an open edge of a surface to extend." },
   { id: "ruled", label: "Ruled surface", icon: "ruled", title: "A straight strip out from edges", help: "Click the edges to rule a surface from." },
+  {
+    id: "boundaryFill",
+    label: "Boundary fill",
+    icon: "boundaryFill",
+    title: "Make a solid from the space surfaces and bodies close off",
+    help: "Click the surfaces and bodies round the space to fill.",
+  },
   { id: "untrim", label: "Untrim", icon: "untrim", title: "Take a hole out of a surface's face", help: "Click an edge of a hole in a surface." },
   {
     id: "mergeFaces",
@@ -229,7 +237,7 @@ export const TOOL_GROUPS: { id: string; label: string; tools: Tool[] }[] = [
   {
     id: "surface",
     label: "Surface",
-    tools: byId(["offsetSurface", "ruled", "patch", "thicken", "trim", "untrim", "extend", "stitch", "unstitch", "mergeFaces"]),
+    tools: byId(["offsetSurface", "ruled", "patch", "thicken", "trim", "untrim", "extend", "stitch", "unstitch", "mergeFaces", "boundaryFill"]),
   },
 ];
 
