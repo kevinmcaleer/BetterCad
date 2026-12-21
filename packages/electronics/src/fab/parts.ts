@@ -2,6 +2,7 @@ import { realParts } from "../edit";
 import { placeOnBoard, turn } from "../geom";
 import { packageOf, type ElectronicsDesign, type Id, type Part, type Side, type Supplier } from "../model";
 import { byRef } from "../nets";
+import { commonFor } from "./commonParts";
 
 /**
  * The parts lists a board house assembles from (#658, #659, #661): the bill of materials, with like parts on one row,
@@ -18,9 +19,29 @@ export function mountingOf(d: ElectronicsDesign, part: Part): Mounting {
   return smd && thru ? "hybrid" : smd ? "smd" : thru ? "thru" : "none";
 }
 
-/** A part's supplier numbers: its own win over its component's, field by field. */
+/** The numbers somebody or the library gave this very part: its own win over its package's (#937), then its component's. */
+export function ownSupplier(d: ElectronicsDesign, part: Part): Supplier {
+  return { ...d.defs[part.def]?.supplier, ...packageOf(d, part)?.supplier, ...part.supplier };
+}
+
+/**
+ * A part's supplier numbers, as the parts list and an order use them. Where the part, its package and its component
+ * give no number at all, an everyday resistor, capacitor or LED takes the common part of the same kind, value and
+ * package (#937): a suggestion, so an order needs no typing.
+ */
 export function supplierOf(d: ElectronicsDesign, part: Part): Supplier {
-  return { ...d.defs[part.def]?.supplier, ...part.supplier };
+  const own = ownSupplier(d, part);
+  // Only where nothing at all is given: a maker's number somebody typed must never be paired with another part's LCSC number.
+  const common = own.lcsc || own.mpn || own.manufacturer ? undefined : commonFor(d, part);
+  return common ? { manufacturer: common.manufacturer, mpn: common.mpn, lcsc: common.lcsc, ...own } : own;
+}
+
+/**
+ * Whether a part's number is the library's suggestion and not one somebody chose for this part (#937). A suggestion
+ * is a part that fits; whether it suits the circuit is still for whoever orders to check.
+ */
+export function suggested(d: ElectronicsDesign, part: Part, field: keyof Supplier): boolean {
+  return !part.supplier?.[field] && !!supplierOf(d, part)[field];
 }
 
 export interface BomRow {

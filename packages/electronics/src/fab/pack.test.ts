@@ -91,7 +91,9 @@ describe("the parts list", () => {
       [2, "R1", 1, "smd"],
     ]);
     expect(list.rows[1]).toMatchObject({ value: "10 kΩ", footprint: "0805 (2012 metric)" });
-    expect(list.noLcsc).toEqual(["J1", "R1"]);
+    // R1 is an everyday 10 kΩ 0805: with no number of its own it takes the common part's (#937).
+    expect(list.rows[1]).toMatchObject({ lcsc: "C17414", mpn: "0805W8F1002T5E", manufacturer: "UNI-ROYAL" });
+    expect(list.noLcsc).toEqual(["J1"]);
     const off = bom(setFitted(d, [id(d, "J1")], false));
     expect(off.rows.map((r) => r.refs)).toEqual([["R1"]]);
     expect(off.unfitted).toEqual(["J1"]);
@@ -103,14 +105,18 @@ describe("the parts list", () => {
     const r1 = d.parts.find((p) => p.ref === "R1")!;
     let two: ElectronicsDesign = { ...d, parts: [...d.parts, { ...r1, id: "r2", ref: "R2" }, { ...r1, id: "r10", ref: "R10" }] };
     expect(bom(two).rows.find((r) => r.refs[0] === "R1")).toMatchObject({ refs: ["R1", "R2", "R10"], qty: 3 });
-    two = setSupplier(two, [r1.id, "r2"], { lcsc: " C17414 ", mpn: "0805W8F1002T5E" });
+    two = setSupplier(two, [r1.id, "r2"], { lcsc: " C99999 ", mpn: "MY-10K" });
     const rows = bom(two).rows;
+    // R10 has no number of its own, so it keeps the common part's suggestion (#937) on a row of its own.
     expect(rows.map((r) => [r.refs.join(" "), r.lcsc])).toEqual([
       ["J1", ""],
-      ["R1 R2", "C17414"],
-      ["R10", ""],
+      ["R1 R2", "C99999"],
+      ["R10", "C17414"],
     ]);
-    expect(bom(two).noLcsc).toEqual(["J1", "R10"]);
+    expect(bom(two).noLcsc).toEqual(["J1"]);
+    // A maker's number typed alone is never paired with a common part's LCSC number.
+    const typed = setSupplier(two, ["r10"], { mpn: "OTHER-10K" });
+    expect(bom(typed).rows.find((r) => r.refs[0] === "R10")).toMatchObject({ mpn: "OTHER-10K", lcsc: "", manufacturer: "" });
     // The component's own number fills in where the part has none.
     const withDef: ElectronicsDesign = {
       ...two,
@@ -118,12 +124,12 @@ describe("the parts list", () => {
     };
     expect(bom(withDef).rows.map((r) => [r.refs.join(" "), r.lcsc, r.manufacturer])).toEqual([
       ["J1", "", ""],
-      ["R1 R2", "C17414", "Uniroyal"],
+      ["R1 R2", "C99999", "Uniroyal"],
       ["R10", "C1", "Uniroyal"],
     ]);
     expect(setSupplier(two, [r1.id], { lcsc: "", mpn: "" }).parts.find((p) => p.id === r1.id)!.supplier).toBeUndefined();
     expect(["R10", "C1", "R2", "R1"].sort(byRef)).toEqual(["C1", "R1", "R2", "R10"]);
-    expect(changePart(two, r1.id, { value: "1 kΩ" }).parts.find((p) => p.id === r1.id)!.supplier).toEqual({ lcsc: "C17414", mpn: "0805W8F1002T5E" });
+    expect(changePart(two, r1.id, { value: "1 kΩ" }).parts.find((p) => p.id === r1.id)!.supplier).toEqual({ lcsc: "C99999", mpn: "MY-10K" });
   });
 
   it("lists where each part goes, with a component's own corrections", () => {
@@ -304,11 +310,11 @@ describe("the order pack", () => {
     expect(by(pack)["part-numbers"]).toMatchObject({
       ok: false,
       blocks: false,
-      text: "No part number for assembly: J1, R1. Add them in the parts list, or order the bare board.",
+      text: "No part number for assembly: J1. Add them in the parts list, or order the bare board.",
     });
     expect(by(pack).parts!.text).toBe("2 parts on 2 rows of the parts list.");
     expect(by(orderPack(d, "generic", "x")!)["part-numbers"]).toBeUndefined();
-    const done = orderPack(setSupplier(d, [id(d, "R1"), id(d, "J1")], { lcsc: "C1" }), "jlcpcb", "x")!;
+    const done = orderPack(setSupplier(d, [id(d, "J1")], { lcsc: "C1" }), "jlcpcb", "x")!;
     expect(by(done)["part-numbers"]).toMatchObject({ ok: true });
     // Two pours that cut into each other no longer stop the export (#750).
     const p = pad("J1", "2");

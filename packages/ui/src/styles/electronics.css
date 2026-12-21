@@ -832,6 +832,11 @@ button.bc-ec-pill {
   width: 100%;
   min-width: 96px;
 }
+.bc-ec-suggested {
+  display: block;
+  color: var(--bc-color-muted);
+  font-size: var(--bc-type-micro-size);
+}
 .bc-ec-table .bc-select {
   max-width: 200px;
 }

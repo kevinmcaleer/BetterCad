@@ -27,7 +27,7 @@ export interface PackPart {
   prefix: string;
   value?: string;
   symbol: string;
-  packages: { footprint: string; label?: string; pinMap?: Record<string, string[]>; model?: Model3D }[];
+  packages: { footprint: string; label?: string; pinMap?: Record<string, string[]>; model?: Model3D; supplier?: ComponentDef["supplier"] }[];
   keywords?: string[];
   datasheet?: string;
   supplier?: ComponentDef["supplier"];
@@ -46,7 +46,9 @@ export function inflate(pack: LibraryPack, part: PackPart): ComponentDef {
     symbol: pack.symbols[part.symbol]!,
     packages: part.packages.flatMap((p) => {
       const footprint = pack.footprints[p.footprint];
-      return footprint ? [{ footprint, ...(p.pinMap ? { pinMap: p.pinMap } : {}), ...(p.model ? { model: p.model } : {}) }] : [];
+      return footprint
+        ? [{ footprint, ...(p.pinMap ? { pinMap: p.pinMap } : {}), ...(p.model ? { model: p.model } : {}), ...(p.supplier ? { supplier: p.supplier } : {}) }]
+        : [];
     }),
     ...(part.keywords?.length ? { keywords: part.keywords } : {}),
     ...(part.datasheet ? { datasheet: part.datasheet } : {}),
@@ -82,6 +84,7 @@ export function packOf(
         ...(labels?.[i] ? { label: labels[i] } : {}),
         ...(p.pinMap ? { pinMap: p.pinMap } : {}),
         ...(p.model ? { model: p.model } : {}),
+        ...(p.supplier ? { supplier: p.supplier } : {}),
       })),
     });
   return pack;

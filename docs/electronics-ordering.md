@@ -98,13 +98,33 @@ Their site leads you through the order too. This is which file goes where:
 3. For assembly, `<name>-bom` is the BOM and `<name>-centroid` is the centroid (pick and place) file. PCBWay asks
    for Gerbers with at least silkscreen, copper and solder paste layers for assembly; the zip has them.
 4. The parts list needs a part number for each row, and for an order where PCBWay buys the parts, the manufacturer
-   and the manufacturer's part number as well. Fill them in in the parts table before you save the files.
+   and the manufacturer's part number as well. Many are filled in for you (see Suggested part numbers, below); fill
+   in the rest in the parts table before you save the files.
 
 The parts list has line number, quantity, reference designator, part number, description, package, type and the
 manufacturer's and distributor's numbers. The centroid file is laid out as PCBWay's own sample: Designator, Footprint,
 Mid X, Mid Y, Ref X, Ref Y, Pad X, Pad Y, TB, Rotation and Comment. Places are in thousandths of an inch with "mil"
 after each number, as the sample has them. Mid is the part's middle, Ref is the footprint's own origin, Pad is pad 1,
 and TB is T for the top or B for the bottom. It lists surface mount parts only.
+
+## Suggested part numbers
+
+Many parts come with a part to buy already: the maker, the maker's part number and the LCSC number. They show in the
+parts table marked Suggested, and go into the parts list as they are.
+
+- Chips, connectors and other named parts from the library carry the number for their package, where we have read
+  one: the regulators, chargers, drivers and transistors the circuit blocks use, among others.
+- Everyday resistors, capacitors and 0603 LEDs take a common part of the same value and package: a 10 kΩ 0603
+  resistor, a 100 nF 0603 capacitor.
+
+Each number was read from the part's own page on jlcpcb.com, and the page and the day are kept beside it in
+`packages/electronics/library/starter.manifest.json` and `packages/electronics/src/fab/common.json`. A suggestion is a
+part that fits the footprint and the value. Whether it suits your circuit (its voltage, its power, its tolerance) is
+still yours to check: the parts table says what each common part is rated for. Type over a number to use another
+part; your number is never mixed with the suggested one.
+
+Not every part has a suggestion yet. Pin headers, modules such as the Pico, coils and large capacitors still show in
+the checklist as having no part number.
 
 ## Before you order
 

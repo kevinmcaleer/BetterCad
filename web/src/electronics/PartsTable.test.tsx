@@ -1,4 +1,4 @@
-import { fireEvent, render, screen } from "@testing-library/react";
+import { fireEvent, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it } from "vitest";
 import { BASICS, changePart, emptyDesign, placePart, type ElectronicsDesign } from "@bettercad/electronics";
@@ -66,7 +66,7 @@ describe("the parts table", () => {
     expect(tableRows(next).map((p) => p.supplier?.mpn)).toEqual([undefined, "RC0603", undefined]);
   });
 
-  it("offers LCSC numbers for common resistors and capacitors, and fills them in when you ask (#661)", async () => {
+  it("suggests numbers for common resistors and capacitors, and marks them Suggested until you type your own (#661, #937)", async () => {
     // 0603 parts at their starting values: 10 kΩ and 100 nF are both common.
     const start = three();
     const small = start.parts.reduce((d, p) => {
@@ -74,13 +74,24 @@ describe("the parts table", () => {
       return pkg >= 0 ? changePart(d, p.id, { pkg }) : d;
     }, start);
     const { labels, design } = setup(small);
-    expect(screen.getByRole("status")).toHaveTextContent(/^C1, R1 and R2 match common parts with an LCSC number, read from JLCPCB on \d{4}-\d{2}-\d{2}\./);
-    await userEvent.click(screen.getByRole("button", { name: "Fill in their numbers" }));
-    expect(labels).toEqual(["Fill in 3 part numbers"]);
-    expect(design().parts.find((p) => p.ref === "R1")!.supplier).toMatchObject({ lcsc: "C25804", mpn: "0603WAF1002T5E" });
-    expect(screen.getByLabelText("LCSC number of C1")).toHaveValue("C14663");
-    expect(screen.getByRole("status")).toHaveTextContent("Filled in the numbers for C1, R1 and R2. Check each part suits your circuit: C1 is ±10%, 50 V, X7R");
-    expect(screen.queryByRole("button", { name: /^Fill in/ })).toBeNull();
+    expect(screen.getByRole("status")).toHaveTextContent(
+      /^C1, R1 and R2 have suggested common parts, read from JLCPCB on \d{4}-\d{2}-\d{2} or since\. Check each suits your circuit: C1 is ±10%, 50 V, X7R/,
+    );
+    // The suggestion shows in the cell, marked, and nothing is written to the part until somebody types.
+    const lcsc = screen.getByLabelText("LCSC number of R1");
+    expect(lcsc).toHaveValue("C25804");
+    expect(screen.getByLabelText("Maker's part number of R1")).toHaveValue("0603WAF1002T5E");
+    const row = () => within(screen.getByRole("row", { name: /^R1 / }));
+    expect(row().getAllByText("Suggested")).toHaveLength(2);
+    expect(design().parts.find((p) => p.ref === "R1")!.supplier).toBeUndefined();
+    await userEvent.clear(lcsc);
+    await userEvent.type(lcsc, "C99999{Enter}");
+    expect(labels).toEqual(["Change R1"]);
+    expect(design().parts.find((p) => p.ref === "R1")!.supplier).toEqual({ lcsc: "C99999" });
+    // Your number is never paired with the common part's maker's number.
+    expect(row().queryByText("Suggested")).toBeNull();
+    expect(screen.getByLabelText("Maker's part number of R1")).toHaveValue("");
+    expect(screen.getByRole("status")).toHaveTextContent(/^C1 and R2 have suggested common parts/);
   });
 
   it("makes a variant and changes only that build's fitted parts and values (#758)", async () => {

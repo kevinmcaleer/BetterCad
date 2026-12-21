@@ -190,7 +190,16 @@
     {
       "id": "ss34",
       "category": "Diodes and LEDs",
-      "symbol": "Diode:SS34"
+      "symbol": "Diode:SS34",
+      "buy": {
+        "D_SMA": {
+          "manufacturer": "MDD",
+          "mpn": "SS34",
+          "lcsc": "C8678",
+          "source": "https://jlcpcb.com/partdetail/mdd_microdiode_electronics-SS34/C8678",
+          "read": "2026-10-26"
+        }
+      }
     },
     {
       "id": "bat54s",
@@ -201,7 +210,17 @@
       "id": "ws2812b",
       "category": "Diodes and LEDs",
       "symbol": "LED:WS2812B",
-      "keywords": ["neopixel", "addressable", "rgb"]
+      "keywords": ["neopixel", "addressable", "rgb"],
+      "buy": {
+        "LED_WS2812B_PLCC4_5.0x5.0mm_P3.2mm": {
+          "manufacturer": "Worldsemi",
+          "mpn": "WS2812B-B/T",
+          "lcsc": "C2761795",
+          "type": "Extended",
+          "source": "https://jlcpcb.com/partdetail/Worldsemi-WS2812B_BW/C2761795",
+          "read": "2026-10-25"
+        }
+      }
     },
     {
       "id": "sk6812",
@@ -367,7 +386,17 @@
       "name": "JST SH, 4 pins (Qwiic, STEMMA QT)",
       "value": "Qwiic",
       "footprints": ["Connector_JST:JST_SH_SM04B-SRSS-TB_1x04-1MP_P1.00mm_Horizontal", "Connector_JST:JST_SH_BM04B-SRSS-TB_1x04-1MP_P1.00mm_Vertical"],
-      "keywords": ["qwiic", "stemma", "i2c", "jst", "1 mm"]
+      "keywords": ["qwiic", "stemma", "i2c", "jst", "1 mm"],
+      "buy": {
+        "JST_SH_SM04B-SRSS-TB_1x04-1MP_P1.00mm_Horizontal": {
+          "manufacturer": "JST",
+          "mpn": "SM04B-SRSS-TB(LF)(SN)",
+          "lcsc": "C160404",
+          "type": "Extended",
+          "source": "https://jlcpcb.com/partdetail/Jst-SM04B_SRSS_TB_LF_SN/C160404",
+          "read": "2026-12-21"
+        }
+      }
     },
     {
       "id": "jst-sh-3",
@@ -401,7 +430,17 @@
       "name": "USB-C socket, USB 2.0",
       "value": "USB-C",
       "footprints": ["Connector_USB:USB_C_Receptacle_HRO_TYPE-C-31-M-12", "Connector_USB:USB_C_Receptacle_GCT_USB4105-xx-A_16P_TopMnt_Horizontal"],
-      "keywords": ["usb", "type-c", "power"]
+      "keywords": ["usb", "type-c", "power"],
+      "buy": {
+        "USB_C_Receptacle_HRO_TYPE-C-31-M-12": {
+          "manufacturer": "Korean Hroparts Elec",
+          "mpn": "TYPE-C-31-M-12",
+          "lcsc": "C165948",
+          "type": "Extended",
+          "source": "https://jlcpcb.com/partdetail/Korean_HropartsElec-TYPE_C_31_M12/C165948",
+          "read": "2026-10-27"
+        }
+      }
     },
     {
       "id": "usb-micro-b",
@@ -599,7 +638,17 @@
       "id": "ams1117-3.3",
       "category": "Power",
       "symbol": "Regulator_Linear:AMS1117-3.3",
-      "keywords": ["regulator", "ldo", "3v3", "5v"]
+      "keywords": ["regulator", "ldo", "3v3", "5v"],
+      "buy": {
+        "SOT-223-3_TabPin2": {
+          "manufacturer": "Advanced Monolithic Systems",
+          "mpn": "AMS1117-3.3",
+          "lcsc": "C6186",
+          "type": "Basic",
+          "source": "https://jlcpcb.com/partdetail/Advanced_MonolithicSystems-AMS1117_33/C6186",
+          "read": "2026-12-21"
+        }
+      }
     },
     {
       "id": "ams1117-5.0",
@@ -635,7 +684,17 @@
       "id": "mt3608",
       "category": "Power",
       "symbol": "Regulator_Switching:MT3608",
-      "keywords": ["regulator", "buck", "boost", "converter"]
+      "keywords": ["regulator", "buck", "boost", "converter"],
+      "buy": {
+        "SOT-23-6": {
+          "manufacturer": "XI'AN Aerosemi Tech",
+          "mpn": "MT3608",
+          "lcsc": "C84817",
+          "type": "Extended",
+          "source": "https://jlcpcb.com/partdetail/xi_an_AerosemiTech-MT3608/C84817",
+          "read": "2026-12-21"
+        }
+      }
     },
     {
       "id": "lm2596s-5",
@@ -647,7 +706,17 @@
       "id": "ap63203wu",
       "category": "Power",
       "symbol": "Regulator_Switching:AP63203WU",
-      "keywords": ["regulator", "buck", "boost", "converter"]
+      "keywords": ["regulator", "buck", "boost", "converter"],
+      "buy": {
+        "TSOT-23-6": {
+          "manufacturer": "Diodes Incorporated",
+          "mpn": "AP63203WU-7",
+          "lcsc": "C780769",
+          "type": "Extended",
+          "source": "https://jlcpcb.com/partdetail/DiodesIncorporated-AP63203WU7/C780769",
+          "read": "2026-10-27"
+        }
+      }
     },
     {
       "id": "tps563200",
@@ -659,7 +728,17 @@
       "id": "tp4056-42-esop8",
       "category": "Power",
       "symbol": "Battery_Management:TP4056-42-ESOP8",
-      "keywords": ["battery", "charger", "lipo", "protection"]
+      "keywords": ["battery", "charger", "lipo", "protection"],
+      "buy": {
+        "SOIC-8-1EP_3.9x4.9mm_P1.27mm_EP2.41x3.3mm_ThermalVias": {
+          "manufacturer": "TOPPOWER",
+          "mpn": "TP4056-42-ESOP8",
+          "lcsc": "C16581",
+          "type": "Extended",
+          "source": "https://jlcpcb.com/partdetail/17264-TP4056_42ESOP8/C16581",
+          "read": "2026-12-21"
+        }
+      }
     },
     {
       "id": "mcp73831-2-ot",
@@ -671,13 +750,33 @@
       "id": "dw01a",
       "category": "Power",
       "symbol": "Battery_Management:DW01A",
-      "keywords": ["battery", "charger", "lipo", "protection"]
+      "keywords": ["battery", "charger", "lipo", "protection"],
+      "buy": {
+        "SOT-23-6": {
+          "manufacturer": "Shenzhen Fuman Elec",
+          "mpn": "DW01A",
+          "lcsc": "C85680",
+          "type": "Extended",
+          "source": "https://jlcpcb.com/partdetail/Shenzhen_FumanElec-DW01A/C85680",
+          "read": "2026-12-21"
+        }
+      }
     },
     {
       "id": "bss138",
       "category": "Transistors",
       "symbol": "Transistor_FET:BSS138",
-      "keywords": ["mosfet", "fet", "switch"]
+      "keywords": ["mosfet", "fet", "switch"],
+      "buy": {
+        "SOT-23": {
+          "manufacturer": "onsemi",
+          "mpn": "BSS138",
+          "lcsc": "C52895",
+          "type": "Extended",
+          "source": "https://jlcpcb.com/partdetail/Onsemi-BSS138/C52895",
+          "read": "2026-12-21"
+        }
+      }
     },
     {
       "id": "2n7002",
@@ -689,13 +788,33 @@
       "id": "ao3400a",
       "category": "Transistors",
       "symbol": "Transistor_FET:AO3400A",
-      "keywords": ["mosfet", "fet", "switch"]
+      "keywords": ["mosfet", "fet", "switch"],
+      "buy": {
+        "SOT-23": {
+          "manufacturer": "Alpha & Omega Semicon",
+          "mpn": "AO3400A",
+          "lcsc": "C20917",
+          "type": "Basic",
+          "source": "https://jlcpcb.com/partdetail/Alpha_OmegaSemicon-AO3400A/C20917",
+          "read": "2026-12-21"
+        }
+      }
     },
     {
       "id": "ao3401a",
       "category": "Transistors",
       "symbol": "Transistor_FET:AO3401A",
-      "keywords": ["mosfet", "fet", "switch"]
+      "keywords": ["mosfet", "fet", "switch"],
+      "buy": {
+        "SOT-23": {
+          "manufacturer": "Alpha & Omega Semicon",
+          "mpn": "AO3401A",
+          "lcsc": "C15127",
+          "type": "Basic",
+          "source": "https://jlcpcb.com/partdetail/Alpha_OmegaSemicon-AO3401A/C15127",
+          "read": "2026-12-21"
+        }
+      }
     },
     {
       "id": "irlml6402",
@@ -811,14 +930,34 @@
       "category": "Motor drivers",
       "symbol": "Driver_Motor:DRV8833PWP",
       "name": "DRV8833 motor driver (HTSSOP)",
-      "keywords": ["motor", "driver", "h-bridge", "robot", "stepper"]
+      "keywords": ["motor", "driver", "h-bridge", "robot", "stepper"],
+      "buy": {
+        "HTSSOP-16-1EP_4.4x5mm_P0.65mm_EP3.4x5mm_Mask2.46x2.31mm_ThermalVias": {
+          "manufacturer": "Texas Instruments",
+          "mpn": "DRV8833PWPR",
+          "lcsc": "C50506",
+          "type": "Extended",
+          "source": "https://jlcpcb.com/partdetail/TexasInstruments-DRV8833PWPR/C50506",
+          "read": "2026-10-12"
+        }
+      }
     },
     {
       "id": "tb6612fng",
       "category": "Motor drivers",
       "symbol": "Driver_Motor:TB6612FNG",
       "name": "TB6612FNG motor driver",
-      "keywords": ["motor", "driver", "h-bridge", "robot", "stepper"]
+      "keywords": ["motor", "driver", "h-bridge", "robot", "stepper"],
+      "buy": {
+        "SSOP-24_5.3x8.2mm_P0.65mm": {
+          "manufacturer": "TOSHIBA",
+          "mpn": "TB6612FNG(O,C,8,EL",
+          "lcsc": "C88224",
+          "type": "Extended",
+          "source": "https://jlcpcb.com/partdetail/TOSHIBA-TB6612FNG_O_C_8EL/C88224",
+          "read": "2026-10-26"
+        }
+      }
     },
     {
       "id": "l293d",
@@ -858,7 +997,10 @@
     },
     {
       "id": "pico",
-      "body": { "catalogue": "pico", "rotate": [0, 0, -90] },
+      "body": {
+        "catalogue": "pico",
+        "rotate": [0, 0, -90]
+      },
       "category": "Microcontrollers and modules",
       "symbol": "MCU_Module:RaspberryPi_Pico",
       "name": "Raspberry Pi Pico",
@@ -873,7 +1015,10 @@
     },
     {
       "id": "pico-w",
-      "body": { "catalogue": "pico-w", "rotate": [0, 0, -90] },
+      "body": {
+        "catalogue": "pico-w",
+        "rotate": [0, 0, -90]
+      },
       "category": "Microcontrollers and modules",
       "symbol": "MCU_Module:RaspberryPi_Pico",
       "name": "Raspberry Pi Pico W",
@@ -889,7 +1034,10 @@
     },
     {
       "id": "pico-2",
-      "body": { "catalogue": "pico", "rotate": [0, 0, -90] },
+      "body": {
+        "catalogue": "pico",
+        "rotate": [0, 0, -90]
+      },
       "category": "Microcontrollers and modules",
       "symbol": "MCU_Module:RaspberryPi_Pico",
       "name": "Raspberry Pi Pico 2",
@@ -905,7 +1053,10 @@
     },
     {
       "id": "pico-2-w",
-      "body": { "catalogue": "pico-w", "rotate": [0, 0, -90] },
+      "body": {
+        "catalogue": "pico-w",
+        "rotate": [0, 0, -90]
+      },
       "category": "Microcontrollers and modules",
       "symbol": "MCU_Module:RaspberryPi_Pico",
       "name": "Raspberry Pi Pico 2 W",
@@ -1128,7 +1279,17 @@
       "category": "Chips",
       "symbol": "74xx:74AHCT125",
       "footprints": ["Package_SO:SOIC-14_3.9x8.7mm_P1.27mm", "Package_DIP:DIP-14_W7.62mm"],
-      "keywords": ["logic", "shift register", "buffer", "level"]
+      "keywords": ["logic", "shift register", "buffer", "level"],
+      "buy": {
+        "SOIC-14_3.9x8.7mm_P1.27mm": {
+          "manufacturer": "Texas Instruments",
+          "mpn": "SN74AHCT125D",
+          "lcsc": "C1548240",
+          "type": "Extended",
+          "source": "https://jlcpcb.com/partdetail/TexasInstruments-SN74AHCT125D/C1548240",
+          "read": "2026-09-28"
+        }
+      }
     },
     {
       "id": "74hc245",
@@ -1141,7 +1302,17 @@
       "id": "txs0108epw",
       "category": "Chips",
       "symbol": "Logic_LevelTranslator:TXS0108EPW",
-      "keywords": ["level shifter", "translator"]
+      "keywords": ["level shifter", "translator"],
+      "buy": {
+        "TSSOP-20_4.4x6.5mm_P0.65mm": {
+          "manufacturer": "Texas Instruments",
+          "mpn": "TXS0108EPWR",
+          "lcsc": "C17206",
+          "type": "Extended",
+          "source": "https://jlcpcb.com/partdetail/TexasInstruments-TXS0108EPWR/C17206",
+          "read": "2026-12-21"
+        }
+      }
     },
     {
       "id": "txb0104pw",
@@ -1261,7 +1432,10 @@
     },
     {
       "id": "hc-sr04",
-      "body": { "catalogue": "hc-sr04", "rotate": [180, 0, 0] },
+      "body": {
+        "catalogue": "hc-sr04",
+        "rotate": [180, 0, 0]
+      },
       "category": "Sensors and displays",
       "symbol": "module:hc-sr04"
     },

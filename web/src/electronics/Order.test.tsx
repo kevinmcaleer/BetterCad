@@ -38,7 +38,7 @@ describe("the order files", () => {
     expect(text(inside.get("Blinky.ipc")!)).toMatch(/^P {2}UNITS CUST 0$/m);
     expect(text(inside.get("Blinky.GTL")!)).toContain("%TF.FileFunction,Copper,L1,Top*%");
     expect(text(inside.get("Blinky-PTH.DRL")!)).toContain("T1C0.300");
-    expect(text(new Uint8Array(await files[1]!.data))).toBe('Comment,Designator,Footprint,LCSC Part #\r\n10 kΩ,"R1,R2",0805 (2012 metric),\r\n');
+    expect(text(new Uint8Array(await files[1]!.data))).toBe('Comment,Designator,Footprint,LCSC Part #\r\n10 kΩ,"R1,R2",0805 (2012 metric),C17414\r\n');
     expect(orderFiles(pack, "xlsx").map((f) => f.name)).toEqual(["Blinky-gerbers.zip", "Blinky-bom.xlsx", "Blinky-cpl.xlsx"]);
   });
 
@@ -227,7 +227,10 @@ describe("the Order the board card", () => {
 
   it("shows what the order form asks, the checklist and the files, for the house you pick", async () => {
     const onParts = vi.fn();
-    render(<OrderBoard design={board()} name="Blinky" onClose={() => {}} onParts={onParts} />);
+    // 12 kΩ is not an everyday value, so nothing suggests a number for these two (#937).
+    let odd = board();
+    for (const p of odd.parts) odd = changePart(odd, p.id, { value: "12 kΩ" });
+    render(<OrderBoard design={odd} name="Blinky" onClose={() => {}} onParts={onParts} />);
     await userEvent.click(screen.getByRole("button", { name: "JLCPCB" }));
     const facts = screen.getByLabelText("What the order form asks");
     expect(facts).toHaveTextContent("50 × 40 mm, 1.6 mm thick");

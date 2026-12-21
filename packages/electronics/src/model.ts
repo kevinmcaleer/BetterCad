@@ -207,6 +207,11 @@ export interface PackageChoice {
   /** Pin number to pad numbers, where they differ. None: a pin joins the pads with its own number. */
   pinMap?: Record<string, string[]>;
   model?: Model3D;
+  /**
+   * A part to buy in this package (#937): a suggestion from the library, so an order needs no typing. A component
+   * that comes in several packages is a different part to buy in each. A part's own numbers win over it.
+   */
+  supplier?: Supplier;
 }
 
 /**
