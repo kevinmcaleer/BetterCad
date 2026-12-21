@@ -236,6 +236,11 @@ export interface SheetSpec {
   tangent?: boolean;
   /** Ruled surface (#872): `refs` are edges, and the surface is a strip `offset` mm wide out from them. */
   ruled?: { how: "normal" | "tangent"; angle: number };
+  /**
+   * Boundary fill (#875): the body is the solid cells that `body` and these other walls, as they stood, close off
+   * between them, less the cells at the `drop` points (in the world, as the walls stood).
+   */
+  fill?: { walls: Part[]; drop: [number, number, number][] };
   /** Where the surface's own origin stood when it was made, so moving the surface later carries it. */
   at: { position: Vec3; rotation?: Vec3 };
 }
@@ -659,7 +664,13 @@ export interface SurfaceFeature extends FeatureBase {
    * Left out, an offset copy of faces. `patch` (#871): `refs` are edges round a gap, filled with a new surface.
    * `unstitch` (#880): the faces leave the body, which is left open where they were.
    */
-  how?: "patch" | "unstitch" | "ruled";
+  how?: "patch" | "unstitch" | "ruled" | "fill";
+  /**
+   * Boundary fill (#875): `part` and these other bodies, surfaces or solids, are walls, and the new body is a solid
+   * for each closed space between them. `drop` holds a point in each space left empty. The walls stay.
+   */
+  walls?: string[];
+  drop?: [number, number, number][];
   /** Patch: leave each open edge in line with the face beside it. */
   tangent?: boolean;
   /**
@@ -2134,6 +2145,33 @@ export function build(doc: ModelDoc, upTo = doc.features.length): Build {
           failed.set(f.id, "The body its faces are on is gone");
           break;
         }
+        if (f.how === "fill") {
+          const walls = (f.walls ?? []).map((id) => parts[find(id)]);
+          if (walls.some((w) => !w)) {
+            failed.set(f.id, "A body it fills between is gone");
+            break;
+          }
+          if (find(f.body.id) >= 0) break;
+          const copy = (p: Part): Part => ({ ...p, ops: [...(p.ops ?? [])] });
+          parts.push({
+            id: f.body.id,
+            name: f.body.name,
+            kind: "solid",
+            hidden: false,
+            position: { ...src.position },
+            ...(src.rotation ? { rotation: { ...src.rotation } } : {}),
+            size: { ...src.size },
+            sheet: {
+              body: copy(src),
+              refs: [],
+              offset: 0,
+              fill: { walls: walls.map((w) => copy(w!)), drop: (f.drop ?? []).map((d) => [...d] as [number, number, number]) },
+              at: { position: { ...src.position }, ...(src.rotation ? { rotation: { ...src.rotation } } : {}) },
+            },
+            ...(src.link ? { link: src.link } : {}),
+          });
+          break;
+        }
         if (!f.refs.length) {
           failed.set(
             f.id,
@@ -3020,6 +3058,10 @@ export function featureSummary(doc: ModelDoc, f: Feature): string {
     }
     case "surface": {
       const n = f.refs.length;
+      if (f.how === "fill") {
+        const left = f.drop?.length ?? 0;
+        return `Between ${who([f.part, ...(f.walls ?? [])])}${left ? `, ${left === 1 ? "1 space" : `${left} spaces`} left empty` : ""}`;
+      }
       if (f.how === "patch") return `${n === 1 ? "A loop" : `${n} edges`} of ${who([f.part])}${f.tangent ? ", tangent" : ""}`;
       if (f.how === "unstitch") return `${n === 1 ? "1 face" : `${n} faces`} off ${who([f.part])}`;
       if (f.how === "ruled")
@@ -3209,7 +3251,7 @@ export function addSplit(doc: ModelDoc, params: SplitParams, id = newId("f"), bo
   return insert(doc, at, { id, type: "split", name: nextFeatureName(doc, "split"), ...params, body: { id: bodyId, name: `${base} (${k})` } });
 }
 
-export type SurfaceParams = Pick<SurfaceFeature, "part" | "refs" | "names" | "distance" | "how" | "tangent" | "rule" | "angle">;
+export type SurfaceParams = Pick<SurfaceFeature, "part" | "refs" | "names" | "distance" | "how" | "tangent" | "rule" | "angle" | "walls" | "drop">;
 
 /** Adds an Offset surface step (#873): the picked faces as a new surface body, part id `bodyId`, named "Surface 1"… */
 export function addSurface(doc: ModelDoc, params: SurfaceParams, id = newId("f"), bodyId = newId(), at?: number): ModelDoc {
@@ -3221,12 +3263,19 @@ export function addSurface(doc: ModelDoc, params: SurfaceParams, id = newId("f")
     id,
     type: "surface",
     name: params.how
-      ? stepName(doc, params.how === "patch" ? "Patch" : params.how === "ruled" ? "Ruled surface" : "Unstitch")
+      ? stepName(doc, params.how === "patch" ? "Patch" : params.how === "ruled" ? "Ruled surface" : params.how === "fill" ? "Boundary fill" : "Unstitch")
       : nextFeatureName(doc, "surface"),
     ...rest,
     ...(names?.length ? { names } : {}),
-    body: { id: bodyId, name: `Surface ${k}` },
+    body: { id: bodyId, name: params.how === "fill" ? fillName(taken) : `Surface ${k}` },
   });
+}
+
+/** "Fill 1", "Fill 2": the next free name for a Boundary fill's solid body. */
+function fillName(taken: Set<string>): string {
+  let k = 1;
+  while (taken.has(`Fill ${k}`)) k++;
+  return `Fill ${k}`;
 }
 
 /** "Patch 1", "Stitch 2": the next free name for a step that shares its type with others. */
@@ -4020,6 +4069,8 @@ function partsRead(f: Feature): string[] {
       return targetsOf(f);
     case "combine":
       return [f.target, ...f.tools.map((t) => t.id)];
+    case "surface":
+      return [f.part, ...(f.walls ?? [])];
     case "split":
       return f.tool ? [f.part, f.tool] : f.face && f.face.body !== f.part ? [f.part, f.face.body] : [f.part];
     case "construct":

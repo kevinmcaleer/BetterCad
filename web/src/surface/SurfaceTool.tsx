@@ -81,6 +81,25 @@ export function SurfacePanel({ x, preview, onCancel }: { x: SurfaceSession; prev
   const error = preview?.error ? <PanelNote tone="error">{preview.error}</PanelNote> : null;
   const cancel = { title: "Put the tool down", onClick: onCancel };
   const n = x.refs.length;
+  if (x.tool === "boundaryFill") {
+    const count = x.part ? 1 + x.others.length : 0;
+    return (
+      <FeaturePanel title="Boundary fill" icon="boundaryFill" cancel={cancel} ok={{ title: "Fill the space", disabled: count < 2, onClick: () => x.done() }}>
+        <FeaturePicker
+          label="Walls"
+          count={count}
+          empty="Click bodies"
+          picking
+          title="Click surfaces and bodies in the view to add them"
+          onPick={() => {}}
+          onClear={x.clear}
+          clearTitle="Take every wall out"
+        />
+        <PanelNote>Makes a solid of each space the walls close off between them. The walls stay as they are.</PanelNote>
+        {error}
+      </FeaturePanel>
+    );
+  }
   if (x.tool === "patch" || x.tool === "unstitch" || x.tool === "stitch") {
     const patching = x.tool === "patch";
     const stitching = x.tool === "stitch";

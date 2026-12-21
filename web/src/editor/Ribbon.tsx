@@ -205,6 +205,7 @@ export const RIBBON: Record<Exclude<RibbonTab, "sketch">, Group[]> = {
             { id: "tool.offsetSurface", short: "Offset" },
             { id: "tool.ruled", short: "Ruled" },
             "tool.patch",
+            { id: "tool.boundaryFill", short: "Fill" },
           ],
         ],
       ],

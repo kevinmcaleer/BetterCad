@@ -226,3 +226,36 @@ test("split a box along a surface that has to be extended", async ({ page }) => 
   await page.getByRole("treeitem", { name: /Box 1 \(2\)/ }).click();
   await expect(page.getByText("5,690.6 mm³")).toBeVisible({ timeout: 20_000 });
 });
+
+// Boundary fill (#875): a box's top taken off leaves an open box and a lid; the space the two close off is filled
+// with a new 8,000 mm³ solid, and both walls stay.
+test("fill the space an open box and its lid close off", async ({ page }) => {
+  await page.setViewportSize({ width: 1400, height: 900 });
+  await page.addInitScript(() => localStorage.removeItem("bettercad.toolbar"));
+  await page.goto("/");
+  await page.getByRole("button", { name: "Library" }).click();
+  await page.getByRole("button", { name: "Box", exact: true }).click();
+  await expect(page.locator(".bc-view-engine")).toHaveCount(0, { timeout: 60_000 });
+  await page.waitForTimeout(800);
+
+  await page.getByRole("tab", { name: "Surface" }).click();
+  await page.getByRole("button", { name: /^Unstitch/ }).click();
+  await expect(page.getByText("Click the faces to take off their body.").first()).toBeVisible({ timeout: 20_000 });
+  await click(page, 0, 0, 20);
+  await page.keyboard.press("Enter");
+  await expect(page.getByText("Took 1 face off Box 1 as a surface")).toBeVisible();
+
+  await page.getByRole("button", { name: "Create", exact: true }).click();
+  await page.getByRole("menuitem", { name: /^Boundary fill/ }).click();
+  await expect(page.getByText("Click the surfaces and bodies round the space to fill.").first()).toBeVisible({ timeout: 20_000 });
+  const panel = page.getByRole("group", { name: "Boundary fill options" });
+  await click(page, 10, 0, 10);
+  await expect(panel.getByText("1 selected", { exact: true })).toBeVisible();
+  await click(page, 0, 0, 20);
+  await expect(panel.getByText("2 selected", { exact: true })).toBeVisible();
+  await page.keyboard.press("Enter");
+  await expect(page.getByText("Filled the space between 2 bodies")).toBeVisible();
+  await expect(page.getByRole("button", { name: /^Boundary fill 1, Between 2 parts/ })).toBeVisible();
+  await page.getByRole("treeitem", { name: /Fill 1/ }).click();
+  await expect(page.getByText("8,000 mm³")).toBeVisible({ timeout: 20_000 });
+});

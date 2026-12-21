@@ -37,7 +37,22 @@ import { bodyRef } from "./construct";
 import { triangles } from "./occt/export";
 import { meshSolid } from "./occt/imports";
 import { plug } from "./occt/plug";
-import { extend, mergeFaces, openEdges, patch, ruledFrom, sheetOf, splitBy, stitch, thicken, trim, uncapped, untrim, withoutFaces } from "./occt/surfaces";
+import {
+  boundaryFill,
+  extend,
+  mergeFaces,
+  openEdges,
+  patch,
+  ruledFrom,
+  sheetOf,
+  splitBy,
+  stitch,
+  thicken,
+  trim,
+  uncapped,
+  untrim,
+  withoutFaces,
+} from "./occt/surfaces";
 import { recognise } from "./recognise";
 import { extent, pickProfiles, startDistance, upToDistance, splineSeg, type PrismSpec, type ProfileSeg } from "./extrude";
 import { createRequire } from "node:module";
@@ -708,6 +723,13 @@ const cases: Record<string, (oc: OC) => TopoDS_Shape> = {
     const side = box(oc, { x: 10, y: 6, z: 6 });
     const wall = place(oc, sheetOf(oc, side, [faceToward(oc, side, [1, 0, 0])], 0), { position: { x: 0, y: 0, z: 17 } });
     return splitBy(oc, top, wall, "back", true);
+  },
+  // Boundary fill (#875): a 20 mm tube's wall and flat surfaces at 0, 10 and 30 mm close off two spaces; the lower
+  // one is left empty, so the body is the 20 mm tall cylinder above it.
+  "boundary-fill-tube": (oc) => {
+    const flat = (z: number) => place(oc, sheetOf(oc, box(oc, { x: 40, y: 40, z: 1 }), [5], 0), { position: { x: 0, y: 0, z: z - 1 } });
+    const wall = place(oc, uncapped(oc, cylinder(oc, { x: 20, y: 20, z: 40 }), { across: [0, 0, 1] }), { position: { x: 0, y: 0, z: -5 } });
+    return boundaryFill(oc, [wall, flat(0), flat(10), flat(30)], [[0, 0, 5]]);
   },
   "fillet-open-box": (oc) => {
     const b = box(oc, { x: 30, y: 30, z: 10 });
