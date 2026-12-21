@@ -63,6 +63,8 @@ export interface AutorouteResult {
 }
 
 const BIG = 1e9;
+/** How much more a step costs inside a fan-out area (#998). */
+const FAN_COST = 3;
 /** The eight ways on, and the way back for each. */
 const DIRS: [number, number][] = [
   [1, 0],
@@ -589,7 +591,8 @@ class Router {
         const next = l * n + jj * nx + ii;
         if (shut[next] === run || free(next) < this.half(s, jj * nx + ii)) continue;
         const over = this.pour[next]!;
-        const step = (k & 1 ? 1.41421356 : 1) * pitch * (over && over !== netId ? 2 : 1);
+        // Round a fine-pitch chip a track runs straight out: one that goes along the pins walls in those it passes (#998).
+        const step = (k & 1 ? 1.41421356 : 1) * pitch * (over && over !== netId ? 2 : 1) * (this.fine?.[jj * nx + ii] ? FAN_COST : 1);
         reach(next, c + step + (dir[node] === k || dir[node] === -1 ? 0 : 0.3 * pitch), node, k);
       }
       // Through to another side: a via goes right through, so it needs room on every layer.
