@@ -31,7 +31,7 @@ import {
 } from "../model";
 import { Tally, joinRuns, loopArea, loopsOf, matchNets, type Edge } from "../boardIn";
 import { netlist } from "../nets";
-import { readDru } from "../pcb/customRules";
+import { courtyardArea, readDru } from "../pcb/customRules";
 import { nextMarkRef } from "../pcb/marks";
 import { NOTE_PEN } from "../pcb/notes";
 import { layersOf } from "../pcb/stack";
@@ -1095,7 +1095,14 @@ export function importKicadProject(files: ImportFile[], o: ProjectOptions = {}):
     board.classes = classes.map((c) => ({ ...c, id: eid("nc"), nets: [...new Set(c.nets.map(ours))] }));
     // Custom rules (#760): the simplest of KiCad's, by pair of classes or by area.
     if (dru) {
-      const got = readDru(dru, brd.areas);
+      // A rule round a part (#990) takes that part's courtyard.
+      const yards = new Map(
+        design.parts.flatMap((p) => {
+          const area = courtyardArea(design, p.id);
+          return area && board.placements.some((at) => at.part === p.id) ? [[p.ref, { part: p.id, area }] as const] : [];
+        }),
+      );
+      const got = readDru(dru, brd.areas, yards);
       if (got.rules.length) board.customRules = got.rules;
       for (const k of got.skipped) notes.push({ name: `Rule ${k.name}`, why: `${k.why}, so it was left out` });
     }

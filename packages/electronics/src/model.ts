@@ -594,6 +594,11 @@ export interface BoardRule {
   b?: string;
   clearance?: number;
   trackWidth?: number;
+  /**
+   * The part an area rule follows (#990), as KiCad's `A.intersectsCourtyard('U1')` does: its `area` is then in the
+   * part's own coordinates, and moves and turns with it. `ruleArea` in pcb/copper gives it on the board.
+   */
+  part?: Id;
 }
 
 /**

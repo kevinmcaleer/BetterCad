@@ -20,7 +20,9 @@ const pointAt = (d: ElectronicsDesign, block: number, name: string): [number, nu
 describe("the rules check on circuit blocks (#771)", () => {
   it.each(STARTER_BLOCKS.map((b) => b.id))("passes %s on its own, saying only which points it needs", (id) => {
     const results = check(place(emptyDesign(), id, [0, 0]));
-    expect(results.filter((r) => r.rule !== "block-point-open").map((r) => r.text)).toEqual([]);
+    // A microcontroller block's GPIO pins wait for what joins them, or Mark unused pins, as a Pico module's do (#981).
+    const free = (r: (typeof results)[number]) => spec(id).shelf === "Microcontrollers" && r.rule === "pin-open" && /\(GPIO\d+/.test(r.text);
+    expect(results.filter((r) => r.rule !== "block-point-open" && !free(r)).map((r) => r.text)).toEqual([]);
   });
 
   it("says in plain words that a motor driver needs its motor supply", () => {

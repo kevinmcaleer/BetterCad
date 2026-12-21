@@ -97,6 +97,28 @@ describe("hooking a block up (#770)", () => {
     expect(r.left.find((l) => l.name === "D+")!.why).toMatch(/USB data/);
   });
 
+  it("Join it for me joins a point to the one point another block names the same way (#982)", () => {
+    // A driver's A+ goes to the terminal's A+, never its A-.
+    let d = placeBlock(emptyDesign(), "sh1", buildBlock(spec("drv8833"), lookup), [0, 0]).design;
+    d = placeBlock(d, "sh1", buildBlock(spec("motor-terminals"), lookup), [120, 0]).design;
+    const mt = d.sheets[0]!.groups![1];
+    const r = joinAll(d, "sh1", mt!.id);
+    expect(r.joined.sort()).toEqual([
+      "A+ to Two DC motors (DRV8833): A+",
+      "A- to Two DC motors (DRV8833): A-",
+      "B+ to Two DC motors (DRV8833): B+",
+      "B- to Two DC motors (DRV8833): B-",
+    ]);
+    const nl = netlist(r.design);
+    expect(nl.nets.find((n) => n.names.includes("MT1.A1"))?.names).toContain("MD1.AOUT1");
+    expect(nl.nets.find((n) => n.names.includes("MT1.A2"))?.names).toContain("MD1.AOUT2");
+    // A USB-C socket's D+ and D- go to a microcontroller block's.
+    let u = placeBlock(emptyDesign(), "sh1", buildBlock(spec("rp2350a-core"), lookup), [0, 0]).design;
+    u = placeBlock(u, "sh1", buildBlock(spec("usb-c-power"), lookup), [200, 0]).design;
+    const usb = u.sheets[0]!.groups!.find((g) => g.block!.tag === "USB1")!;
+    expect(joinAll(u, "sh1", usb.id).joined).toEqual(["D+ to RP2350A microcontroller: D+", "D- to RP2350A microcontroller: D-"]);
+  });
+
   it("Join it for me puts analogue and serial signals on pins that can do them", () => {
     const adc = picoAnd("battery-monitor");
     expect(joinAll(adc.d, "sh1", adc.g.id).joined[0]).toMatch(/^ADC to \w+ GPIO26_ADC0$/);

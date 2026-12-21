@@ -3,8 +3,9 @@ import { kicadProject } from "../kicad/export";
 import { importKicadProject } from "../kicad/project";
 import type { BoardRule, ElectronicsDesign, Track } from "../model";
 import { sampleBoard } from "../sample";
-import { clearanceBetween, copperOf, edgeLoops, netRules } from "./copper";
-import { addRule, areaRect, changeRule, readDru, removeRule } from "./customRules";
+import { clearanceBetween, copperOf, edgeLoops, netRules, ruleArea } from "./copper";
+import { addPartRule, addRule, areaRect, changeRule, readDru, removeRule } from "./customRules";
+import { pointInPolygon } from "../board";
 import { checkBoard } from "./drc";
 import { blockers, roundedOutline } from "./route";
 
@@ -117,5 +118,32 @@ describe("custom board rules (#760)", () => {
       ["Fine", "area", 0.3, 0.15],
     ]);
     expect(back.keepouts).toEqual([]);
+  });
+
+  it("follows a part as KiCad's intersectsCourtyard does, and goes out to KiCad and back (#990)", () => {
+    const d = sampleBoard();
+    const part = d.board!.placements[0]!;
+    const ref = d.parts.find((p) => p.id === part.part)!.ref;
+    const ruled = addPartRule(d, part.part, "Fan-out", { trackWidth: 0.15, clearance: 0.12 }, 0.5);
+    const rule = ruled.board!.customRules![0]!;
+    expect(rule).toMatchObject({ kind: "area", part: part.part, trackWidth: 0.15, clearance: 0.12 });
+    // On the board the area sits round the part, and moves with it.
+    const at = ruleArea(ruled.board!, rule)!;
+    expect(pointInPolygon([part.x, part.y], at)).toBe(true);
+    const moved = { ...ruled.board!, placements: ruled.board!.placements.map((p) => (p === part ? { ...p, x: p.x + 7 } : p)) };
+    expect(ruleArea(moved, rule)!.map((p) => p[0] - 7)).toEqual(at.map((p) => p[0]));
+    expect(netRules(moved, "X", [part.x + 7, part.y]).trackWidth).toBe(0.15);
+    // Adding it again replaces it.
+    expect(addPartRule(ruled, part.part, "Fan-out", { trackWidth: 0.1 }).board!.customRules).toHaveLength(1);
+
+    const out = kicadProject(ruled, "rules");
+    const dru = out.files.find((f) => f.name === "rules.kicad_dru")!.text;
+    expect(dru).toContain(`(condition "A.intersectsCourtyard('${ref}')")`);
+    const back = importKicadProject(out.files.map((f) => ({ name: f.name, text: f.text }))).design;
+    const again = back.board!.customRules!;
+    expect(again.map((r) => [r.name, r.clearance, r.trackWidth, back.parts.find((p) => p.id === r.part)?.ref])).toEqual([["Fan-out", 0.12, 0.15, ref]]);
+    expect(readDru(`(rule "X" (constraint clearance (min 0.1mm)) (condition "A.insideCourtyard('U99')"))`, new Map()).skipped).toEqual([
+      { name: "X", why: "It names the part U99, which is not on the board" },
+    ]);
   });
 });

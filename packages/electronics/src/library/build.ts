@@ -11,6 +11,8 @@ const r2 = (v: number) => Math.round(v * 100) / 100;
 export interface Manifest {
   /** The KiCad library release the parts are read from. */
   kicad: string;
+  /** Symbol libraries read from a later release, by release: { "9.0.7": ["MCU_RaspberryPi"] }. */
+  newer?: Record<string, string[]>;
   parts: ManifestPart[];
 }
 
@@ -215,7 +217,9 @@ export function buildPack(manifest: Manifest, src: Sources): { pack: LibraryPack
         licence: "CC-BY-SA 4.0 with exception",
         url: "https://www.kicad.org/libraries/license/",
         version: manifest.kicad,
-        note: "Symbols and footprints by the KiCad librarians and contributors, converted to BetterCad's format. The 3D bodies are simple shapes made by BetterCad, or parts from its robot parts catalogue (MIT).",
+        note: `Symbols and footprints by the KiCad librarians and contributors, converted to BetterCad's format.${Object.entries(manifest.newer ?? {})
+          .map(([v, libs]) => ` The ${libs.join(" and ")} symbols are from ${v}.`)
+          .join("")} The 3D bodies are simple shapes made by BetterCad, or parts from its robot parts catalogue (MIT).`,
       },
       { name: "BetterCad", licence: "CC-BY-SA 4.0", url: "https://bettercad.kevsrobots.com", note: "Modules drawn for BetterCad. Their outlines are guides." },
     ],

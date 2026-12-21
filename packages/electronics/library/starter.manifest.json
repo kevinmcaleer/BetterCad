@@ -1,5 +1,8 @@
 {
   "kicad": "9.0.0",
+  "newer": {
+    "9.0.7": ["MCU_RaspberryPi", "Memory_RAM"]
+  },
   "parts": [
     {
       "id": "resistor",
@@ -352,6 +355,19 @@
       },
       "footprints": ["Connector_PinHeader_2.54mm:PinHeader_2x{nn}_P2.54mm_Vertical", "Connector_PinSocket_2.54mm:PinSocket_2x{nn}_P2.54mm_Vertical"],
       "keywords": ["header", "socket", "pins", "2.54", "0.1 in"]
+    },
+    {
+      "id": "jst-zh-{n}",
+      "category": "Connectors",
+      "symbol": "Connector_Generic:Conn_01x{nn}",
+      "name": "JST ZH, {n} pins",
+      "value": "JST ZH {n}",
+      "repeat": {
+        "from": 2,
+        "to": 6
+      },
+      "footprints": ["Connector_JST:JST_ZH_B{n}B-ZR_1x{nn}_P1.50mm_Vertical"],
+      "keywords": ["jst", "battery", "1.5 mm", "lipo"]
     },
     {
       "id": "jst-ph-{n}",
@@ -730,7 +746,7 @@
       "symbol": "Battery_Management:TP4056-42-ESOP8",
       "keywords": ["battery", "charger", "lipo", "protection"],
       "buy": {
-        "SOIC-8-1EP_3.9x4.9mm_P1.27mm_EP2.41x3.3mm_ThermalVias": {
+        "SOIC-8-1EP_3.9x4.9mm_P1.27mm_EP2.41x3.3mm": {
           "manufacturer": "TOPPOWER",
           "mpn": "TP4056-42-ESOP8",
           "lcsc": "C16581",
@@ -738,7 +754,8 @@
           "source": "https://jlcpcb.com/partdetail/17264-TP4056_42ESOP8/C16581",
           "read": "2026-12-21"
         }
-      }
+      },
+      "footprints": ["Package_SO:SOIC-8-1EP_3.9x4.9mm_P1.27mm_EP2.41x3.3mm", "Package_SO:SOIC-8-1EP_3.9x4.9mm_P1.27mm_EP2.41x3.3mm_ThermalVias"]
     },
     {
       "id": "mcp73831-2-ot",
@@ -1085,6 +1102,41 @@
       "category": "Microcontrollers and modules",
       "symbol": "MCU_RaspberryPi:RP2040",
       "keywords": ["rp2040", "raspberry", "pi", "mcu"]
+    },
+    {
+      "id": "rp2350a",
+      "category": "Microcontrollers and modules",
+      "symbol": "MCU_RaspberryPi:RP2350A",
+      "name": "RP2350A",
+      "value": "RP2350A",
+      "description": "Raspberry Pi RP2350 in the 7 × 7 mm QFN-60: two Arm Cortex-M33 or RISC-V cores at 150 MHz, 520 KB RAM, 30 GPIO, 4 analogue inputs. Needs flash, a 12 MHz crystal and its own core supply: use the RP2350A core block.",
+      "keywords": ["rp2350", "rp2350a", "raspberry", "pi", "mcu", "pico 2", "micropython"]
+    },
+    {
+      "id": "rp2350b",
+      "category": "Microcontrollers and modules",
+      "symbol": "MCU_RaspberryPi:RP2350B",
+      "name": "RP2350B",
+      "value": "RP2350B",
+      "description": "Raspberry Pi RP2350 in the 10 × 10 mm QFN-80: the RP2350A with 48 GPIO and 8 analogue inputs. Use the RP2350B core block.",
+      "keywords": ["rp2350", "rp2350b", "raspberry", "pi", "mcu", "micropython"]
+    },
+    {
+      "id": "w25q128jvs",
+      "category": "Microcontrollers and modules",
+      "symbol": "Memory_Flash:W25Q128JVS",
+      "name": "W25Q128JVS flash, 16 MB",
+      "value": "W25Q128JVS",
+      "keywords": ["flash", "qspi", "memory", "program"]
+    },
+    {
+      "id": "aps6404l",
+      "category": "Microcontrollers and modules",
+      "symbol": "Memory_RAM:APS6404L-3SQRx-SN",
+      "name": "APS6404L PSRAM, 8 MB",
+      "value": "APS6404L",
+      "footprints": ["Package_SO:SOIC-8_3.9x4.9mm_P1.27mm"],
+      "keywords": ["psram", "ram", "memory", "qspi", "rp2350"]
     },
     {
       "id": "arduino-nano-v3-x",

@@ -1,7 +1,7 @@
-import { outlinePoints, ratsnest, type BoardPad } from "../board";
+import { outlinePoints, pointInPolygon, ratsnest, type BoardPad } from "../board";
 import { key, q, segmentDistance } from "../geom";
 import type { Board, ElectronicsDesign, Id, P2 } from "../model";
-import { classOf, clearanceBetween, edgeLoops, netRules, padLayers, padSolid, type Copper, type Layer } from "./copper";
+import { classOf, clearanceBetween, edgeLoops, netRules, padLayers, padSolid, ruleArea, type Copper, type Layer } from "./copper";
 import { applyRoutes, blockers, corner45, tidyRun, type Route } from "./route";
 
 export { applyRoutes, type Route };
@@ -177,6 +177,9 @@ class Router {
   private n: number;
   private loops: P2[][];
   private inside: Uint8Array;
+  /** Area rules with a track width, and each cell's narrowest such width (none where no area asks). */
+  private areas: { area: P2[]; width: number }[] = [];
+  private fine: Float32Array | null = null;
   /** The net of the pour over each cell, a side at a time; 0 for none. */
   private pour: Uint16Array;
   private netIds = new Map<string, number>([["", 0]]);
@@ -234,6 +237,16 @@ class Router {
 
     this.inside = new Uint8Array(n);
     this.fill(this.loops, (i) => (this.inside[i] = 1));
+    // Areas with a track width of their own (#760, #989): round a fine-pitch chip tracks neck down to fit between its
+    // pins, and widen again once clear of it. Each cell keeps the narrowest width an area there asks for.
+    this.areas = (board.customRules ?? []).flatMap((r) => {
+      const area = r.kind === "area" && r.trackWidth ? ruleArea(board, r) : undefined;
+      return area && area.length > 2 ? [{ area, width: r.trackWidth! }] : [];
+    });
+    if (this.areas.length) {
+      this.fine = new Float32Array(n);
+      for (const r of this.areas) this.fill([r.area], (i) => (this.fine![i] = this.fine![i] ? Math.min(this.fine![i]!, r.width) : r.width));
+    }
     this.pour = new Uint16Array(size);
     for (const p of [...board.pours].sort((a, b) => (a.priority ?? 0) - (b.priority ?? 0))) {
       const l = layers.indexOf(p.layer);
@@ -255,6 +268,34 @@ class Router {
 
   private px = (i: number) => q(this.x0 + (i % this.nx) * this.pitch);
   private py = (i: number) => q(this.y0 + Math.floor(i / this.nx) * this.pitch);
+
+  /** Half the width a track may be at a cell: an area's own width there, else its net's. */
+  private half(s: Space, cell: number): number {
+    const f = this.fine?.[cell];
+    return (f ? Math.min(f, s.width) : s.width) / 2;
+  }
+
+  /** The width a track may be at a point. */
+  private widthAt(s: Space, p: P2): number {
+    let w = s.width;
+    for (const r of this.areas) if (pointInPolygon(p, r.area)) w = Math.min(w, r.width);
+    return w;
+  }
+
+  /** A run cut where it crosses into or out of an area: each piece with the width it may be (#989). */
+  private byWidth(s: Space, t: { layer: Layer; pts: P2[] }): { layer: Layer; pts: P2[]; width: number }[] {
+    if (!this.areas.length) return [{ ...t, width: s.width }];
+    const out: { layer: Layer; pts: P2[]; width: number }[] = [];
+    for (let k = 0; k + 1 < t.pts.length; k += 1) {
+      const [a, b] = [t.pts[k]!, t.pts[k + 1]!];
+      // A piece that reaches into an area is as narrow as the area asks: it is the neck.
+      const w = Math.min(this.widthAt(s, a), this.widthAt(s, b));
+      const last = out[out.length - 1];
+      if (last && Math.abs(last.width - w) < 1e-9) last.pts.push(b);
+      else out.push({ layer: t.layer, pts: [a, b], width: w });
+    }
+    return out;
+  }
 
   /** Calls `set` for every cell inside closed outlines; an outline inside another is a hole in it. */
   private fill(loops: P2[][], set: (cell: number) => void) {
@@ -409,12 +450,12 @@ class Router {
         for (let i = Math.max(0, ci - span); i <= Math.min(this.nx - 1, ci + span); i += 1) {
           const cell = j * this.nx + i;
           const node = l * this.n + cell;
-          if ((s.own[node] === netId ? s.v2[node]! : s.v1[node]!) < s.width / 2) continue;
+          if ((s.own[node] === netId ? s.v2[node]! : s.v1[node]!) < this.half(s, cell)) continue;
           const to: P2 = [this.px(cell), this.py(cell)];
           if (Math.hypot(to[0] - pad.at[0], to[1] - pad.at[1]) > reach) continue;
           for (const first of [false, true]) {
             const pts = corner45(pad.at, to, first);
-            if (pts.length > 1 && blockers(this.board, local, this.loops, { net, layers: [layer], pts, width: s.width }).length) continue;
+            if (pts.length > 1 && blockers(this.board, local, this.loops, { net, layers: [layer], pts, width: this.widthAt(s, pad.at) }).length) continue;
             const cost = pts.slice(1).reduce((sum, p, k) => sum + Math.hypot(p[0] - pts[k]![0], p[1] - pts[k]![1]), 0) * 1.2;
             if (!out.has(node) || out.get(node)!.cost > cost) out.set(node, { pts, cost });
             break;
@@ -467,8 +508,9 @@ class Router {
       for (let len = step; len <= 2 + 1e-9; len += step) {
         const e: P2 = [q(pad.at[0] + (dx / unit) * len), q(pad.at[1] + (dy / unit) * len)];
         const piece = [pad.at, e];
-        if (layers.every((layer) => blockers(this.board, local, this.loops, { net, layers: [layer], pts: piece, width: s.width }).length)) break;
-        const on = layers.filter((layer) => !blockers(this.board, local, this.loops, { net, layers: [layer], pts: piece, width: s.width }).length);
+        const width = this.widthAt(s, pad.at);
+        if (layers.every((layer) => blockers(this.board, local, this.loops, { net, layers: [layer], pts: piece, width }).length)) break;
+        const on = layers.filter((layer) => !blockers(this.board, local, this.loops, { net, layers: [layer], pts: piece, width }).length);
         const found = this.ways(s, net, netId, { at: e }, on, local);
         if (!found.size) continue;
         for (const [node, w] of found) {
@@ -545,14 +587,16 @@ class Router {
         const jj = j + DIRS[k]![1];
         if (ii < 0 || jj < 0 || ii >= nx || jj >= ny) continue;
         const next = l * n + jj * nx + ii;
-        if (shut[next] === run || free(next) < s.width / 2) continue;
+        if (shut[next] === run || free(next) < this.half(s, jj * nx + ii)) continue;
         const over = this.pour[next]!;
         const step = (k & 1 ? 1.41421356 : 1) * pitch * (over && over !== netId ? 2 : 1);
         reach(next, c + step + (dir[node] === k || dir[node] === -1 ? 0 : 0.3 * pitch), node, k);
       }
       // Through to another side: a via goes right through, so it needs room on every layer.
-      let room = count > 1 && this.viaClear(s, this.px(cell), this.py(cell));
+      // The room on every layer is a look-up; the holes nearby are measured only where there is that room.
+      let room = count > 1;
       for (let m = 0; room && m < count; m += 1) room = free(m * n + cell) >= s.viaR;
+      room = room && this.viaClear(s, this.px(cell), this.py(cell));
       if (room)
         for (let m = 0; m < count; m += 1) if (m !== l && this.allowed[m] && shut[m * n + cell] !== run) reach(m * n + cell, c + this.viaCost, node, -1);
     }
@@ -579,17 +623,21 @@ class Router {
     const lastLayer = this.layers[Math.floor(nodes[nodes.length - 1]! / n)]!;
     pts.push(...[...ends.get(nodes[nodes.length - 1]!)!.pts].reverse());
     route.tracks.push({ layer: lastLayer, pts });
-    route.tracks = route.tracks.map((t) => ({ layer: t.layer, pts: tidyRun(t.pts) })).filter((t) => t.pts.length > 1);
+    route.tracks = route.tracks
+      .map((t) => ({ layer: t.layer, pts: tidyRun(t.pts) }))
+      .filter((t) => t.pts.length > 1)
+      .flatMap((t) => this.byWidth(s, t))
+      .map((t) => (t.width === s.width ? { layer: t.layer, pts: t.pts } : t));
 
     // Measured the way a track drawn by hand is, before it is kept.
     const rules = netRules(this.board, net);
-    const clear = (t: { layer: Layer; pts: P2[]; arcs?: number[] }) =>
-      !blockers(this.board, this.copper, this.loops, { net, layers: [t.layer], pts: trackPath(t), width: s.width }).length;
+    const clear = (t: { layer: Layer; pts: P2[]; arcs?: number[]; width?: number }) =>
+      !blockers(this.board, this.copper, this.loops, { net, layers: [t.layer], pts: trackPath(t), width: t.width ?? s.width }).length;
     for (const t of route.tracks) if (!clear(t)) return null;
     // Rounded corners (#755): each run's corners become arcs, unless that brings it too close to something.
     if (this.round > 0)
       route.tracks = route.tracks.map((t) => {
-        const rounded = { layer: t.layer, ...roundCorners(t, this.round) };
+        const rounded = { layer: t.layer, ...(t.width ? { width: t.width } : {}), ...roundCorners(t, this.round) };
         return curved(rounded) && clear(rounded) ? rounded : t;
       });
     for (const v of route.vias)
@@ -599,7 +647,7 @@ class Router {
       for (const { a, b } of trackBits(t))
         this.copper.push({
           pts: [a, b],
-          r: s.width / 2,
+          r: (t.width ?? s.width) / 2,
           kind: "track",
           net,
           layers: [t.layer],

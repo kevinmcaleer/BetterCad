@@ -15,6 +15,8 @@ const withRules = (b: Board, rules: BoardRule[]): Board => {
   return out;
 };
 
+export { addFanOutRules, addPartRule, courtyardArea } from "./partRules";
+
 /** A rectangle, for an area drawn by its corners. */
 export const areaRect = (x1: number, y1: number, x2: number, y2: number): P2[] => [
   [Math.min(x1, x2), Math.min(y1, y2)],
@@ -84,7 +86,7 @@ export interface DruRead {
  * (`A.insideArea('BGA')`, or `intersectsArea`, `enclosedByArea`). `areas` gives each named rule area's outline,
  * from the board.
  */
-export function readDru(src: string, areas: Map<string, P2[]>): DruRead {
+export function readDru(src: string, areas: Map<string, P2[]>, courtyards: Map<string, { part: Id; area: P2[] }> = new Map()): DruRead {
   const out: DruRead = { rules: [], skipped: [] };
   let tree: Node[];
   try {
@@ -110,8 +112,13 @@ export function readDru(src: string, areas: Map<string, P2[]>): DruRead {
     }
     const pair = /^A\.NetClass\s*==\s*'([^']*)'\s*&&\s*B\.NetClass\s*==\s*'([^']*)'$/.exec(cond);
     const area = /^A\.(?:insideArea|intersectsArea|enclosedByArea)\(\s*'([^']*)'\s*\)$/.exec(cond);
+    // A rule round one part (#990): its area is the part's courtyard, in the part's own coordinates, so it moves with it.
+    const yard = /^A\.(?:insideCourtyard|intersectsCourtyard)\(\s*'([^']*)'\s*\)$/.exec(cond);
+    const on = yard && courtyards.get(yard[1]!);
     if (pair && values.clearance !== undefined)
       out.rules.push({ id: eid("rule"), name, kind: "classes", a: pair[1]!, b: pair[2]!, clearance: values.clearance });
+    else if (on) out.rules.push({ id: eid("rule"), name, kind: "area", area: on.area, part: on.part, ...values });
+    else if (yard) out.skipped.push({ name, why: `It names the part ${yard[1]}, which is not on the board` });
     else if (area && areas.has(area[1]!)) out.rules.push({ id: eid("rule"), name, kind: "area", area: areas.get(area[1]!)!, ...values });
     else
       out.skipped.push({

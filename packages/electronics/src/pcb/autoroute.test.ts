@@ -1,7 +1,14 @@
 import { describe, expect, it } from "vitest";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import { ratsnest } from "../board";
+import { pointInPolygon, ratsnest } from "../board";
+import { lookup } from "../blocks.test";
+import { addLabel, placePart } from "../edit";
+import { emptyDesign } from "../model";
+import { placedPins } from "../nets";
+import { pushToBoard } from "../sync";
+import { netRules, ruleArea } from "./copper";
+import { addFanOutRules } from "./partRules";
 import type { ElectronicsDesign } from "../model";
 import { sampleBoard } from "../sample";
 import { applyRoutes, autoroute, type RouteProgress } from "./autoroute";
@@ -147,5 +154,41 @@ describe("the autorouter takes its own tracks up, and reaches pads off its grid 
       expect(onPad(first) && onPad(last)).toBe(true);
     }
     expect(errors(r.design).filter((e) => e.level === "error")).toEqual([]);
+  }, 30000);
+});
+
+describe("the autorouter keeps to area rules (#989)", () => {
+  /** An RP2350A with eight GPIO pins in a row each joined to a header pin, pushed to a board. */
+  function fine(): ElectronicsDesign {
+    let d = placePart(emptyDesign(), "sh1", lookup("rp2350a")!, { x: 0, y: 0 }).design;
+    const header = placePart(d, "sh1", lookup("header-1x08")!, { x: 60, y: 0 });
+    d = header.design;
+    const pins = placedPins(d);
+    for (let k = 0; k < 8; k += 1) {
+      const a = pins.find((p) => p.ref === "U1" && p.name === `GPIO${k}`)!;
+      const b = pins.find((p) => p.ref === header.part.ref && p.pin === String(k + 1))!;
+      d = addLabel(addLabel(d, "sh1", `G${k}`, a.at[0], a.at[1]), "sh1", `G${k}`, b.at[0], b.at[1]);
+    }
+    return pushToBoard(d).design;
+  }
+  it("necks tracks down round a 0.4 mm pitch chip, widens them once clear, and the board check passes", () => {
+    // Push to PCB's fan-out rule round the chip (#991): KiCad's intersectsCourtyard, with the rules' narrowest track.
+    const d = addFanOutRules(fine());
+    expect(d.board!.customRules!.map((r) => [r.name, r.trackWidth, r.clearance])).toEqual([["U1 fan-out", 0.15, 0.15]]);
+    const r = autoroute(d);
+    expect(r.failed).toEqual([]);
+    expect(r.routed).toBe(r.total);
+    // Without the rule the net's own tracks and gaps are too wide to leave the pins.
+    expect(autoroute(fine()).failed.length).toBeGreaterThan(0);
+    expect(errors(r.design)).toEqual([]);
+    const widths = new Set(r.design.board!.tracks.map((t) => t.width));
+    expect([...widths].sort()).toEqual([0.15, netRules(d.board!, "G0").trackWidth].sort());
+    // Every narrow piece reaches into the area; every wide one stays out of it.
+    const area = ruleArea(d.board!, d.board!.customRules![0]!)!;
+    for (const t of r.design.board!.tracks)
+      expect(
+        t.pts.some((p) => pointInPolygon(p, area)),
+        `${t.net} ${t.width}`,
+      ).toBe(t.width === 0.15);
   }, 30000);
 });

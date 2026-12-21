@@ -1,7 +1,7 @@
 import { boardPads, outlinePoints, pointInPolygon, type BoardPad } from "../board";
 import { boardTextLook, penFor, textStrokes } from "../fab/font";
-import { distToSegment, rad, segmentDistance } from "../geom";
-import type { Board, CopperLayer, ElectronicsDesign, Id, NetClass, P2, Rules } from "../model";
+import { distToSegment, placeOnBoard, rad, segmentDistance } from "../geom";
+import type { Board, BoardRule, CopperLayer, ElectronicsDesign, Id, NetClass, P2, Rules } from "../model";
 import { layersOf, viaLayers } from "./stack";
 import { trackBits } from "../trackArcs";
 
@@ -204,24 +204,59 @@ export const classOf = (board: Pick<Board, "classes">, net: string): string => b
 /** Whether a run of points (or one point) is inside an area or crosses its edge. */
 export function touchesArea(pts: readonly P2[], area: readonly P2[]): boolean {
   if (area.length < 3 || !pts.length) return false;
+  // Most copper is nowhere near the area: a look at the two boxes settles it before any closer measure (#989).
+  let box = areaBoxes.get(area);
+  if (!box) {
+    box = [Infinity, Infinity, -Infinity, -Infinity];
+    for (const p of area) box = [Math.min(box[0], p[0]), Math.min(box[1], p[1]), Math.max(box[2], p[0]), Math.max(box[3], p[1])];
+    areaBoxes.set(area, box);
+  }
+  if (pts.every((p) => p[0] < box[0] - 1e-9) || pts.every((p) => p[0] > box[2] + 1e-9)) return false;
+  if (pts.every((p) => p[1] < box[1] - 1e-9) || pts.every((p) => p[1] > box[3] + 1e-9)) return false;
   if (pts.some((p) => pointInPolygon(p, area as P2[]))) return true;
   for (let i = 0; i + 1 < pts.length; i += 1)
     for (let k = 0; k < area.length; k += 1) if (segmentDistance(pts[i]!, pts[i + 1]!, area[k]!, area[(k + 1) % area.length]!) < 1e-9) return true;
   return false;
 }
 
+const areaBoxes = new WeakMap<readonly P2[], [number, number, number, number]>();
+
 /**
  * The width, clearance and via a net is routed with: its class's, else the board's own. At a point inside an area
  * rule (#760) with a width, that width.
  */
+/**
+ * Where an area rule's area is on the board: as drawn, or round the part it follows, wherever that part now sits
+ * (#990). None when the part is not on the board. Kept per board, as rules are read for every piece of copper.
+ */
+export function ruleArea(board: Partial<Pick<Board, "placements">>, r: BoardRule): P2[] | undefined {
+  if (!r.area?.length) return undefined;
+  if (!r.part) return r.area;
+  const placements = board.placements ?? NONE;
+  let seen = placedAreas.get(placements);
+  if (!seen) placedAreas.set(placements, (seen = new Map()));
+  if (seen.has(r)) return seen.get(r);
+  const at = placements.find((p) => p.part === r.part);
+  const out = at ? r.area.map((p) => placeOnBoard(p, at)) : undefined;
+  seen.set(r, out);
+  return out;
+}
+const placedAreas = new WeakMap<object, Map<BoardRule, P2[] | undefined>>();
+const NONE: Board["placements"] = [];
+
 export function netRules(
-  board: Pick<Board, "rules" | "classes" | "customRules">,
+  board: Pick<Board, "rules" | "classes" | "customRules"> & Partial<Pick<Board, "placements">>,
   net: string,
   at?: P2,
 ): Pick<NetClass, "trackWidth" | "clearance"> & { viaDiameter: number; viaDrill: number } {
   const k = board.classes.find((c) => c.nets.includes(net));
   const r: Rules = board.rules;
-  const area = at && board.customRules?.find((x) => x.kind === "area" && x.trackWidth && x.area && pointInPolygon(at, x.area));
+  const area =
+    at &&
+    board.customRules?.find((x) => {
+      const a = x.kind === "area" && x.trackWidth ? ruleArea(board, x) : undefined;
+      return a && pointInPolygon(at, a);
+    });
   return {
     trackWidth: area ? area.trackWidth! : (k?.trackWidth ?? r.trackWidth),
     clearance: k?.clearance ?? r.clearance,
@@ -234,7 +269,12 @@ export function netRules(
  * The clearance two nets must keep from each other: the larger of their classes'. A rule for that pair of classes
  * (#760) stands in for it; and where `near` (the two pieces' points) touches an area rule, the area's number does.
  */
-export function clearanceBetween(board: Pick<Board, "rules" | "classes" | "customRules">, a: string, b: string, ...near: (readonly P2[])[]): number {
+export function clearanceBetween(
+  board: Pick<Board, "rules" | "classes" | "customRules"> & Partial<Pick<Board, "placements">>,
+  a: string,
+  b: string,
+  ...near: (readonly P2[])[]
+): number {
   const base = Math.max(netRules(board, a).clearance, netRules(board, b).clearance);
   const rules = board.customRules;
   if (!rules?.length) return base;
@@ -242,7 +282,10 @@ export function clearanceBetween(board: Pick<Board, "rules" | "classes" | "custo
   const kb = classOf(board, b);
   const pair = rules.filter((x) => x.kind === "classes" && x.clearance !== undefined && ((x.a === ka && x.b === kb) || (x.a === kb && x.b === ka)));
   const areas = near.length
-    ? rules.filter((x) => x.kind === "area" && x.clearance !== undefined && x.area && near.some((pts) => touchesArea(pts, x.area!)))
+    ? rules.filter((x) => {
+        const area = x.kind === "area" && x.clearance !== undefined ? ruleArea(board, x) : undefined;
+        return area && near.some((pts) => touchesArea(pts, area));
+      })
     : [];
   if (areas.length) return Math.max(...areas.map((x) => x.clearance!));
   if (pair.length) return Math.max(...pair.map((x) => x.clearance!));

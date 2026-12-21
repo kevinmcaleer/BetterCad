@@ -10,7 +10,7 @@ import { textOf } from "./fileText";
 import { loadStarter } from "./starter";
 import { eui } from "./ui";
 
-const SHELVES: BlockSpec["shelf"][] = ["Power", "Motors", "Connectors", "Sensors and signals", "Your blocks"];
+const SHELVES: BlockSpec["shelf"][] = ["Microcontrollers", "Power", "Motors", "Connectors", "Sensors and signals", "Your blocks"];
 
 export { KIND_TEXT } from "./pointKinds";
 

@@ -82,7 +82,7 @@ The electronics starter library is taken from the KiCad libraries, converted to 
 
 | Pack | Parts | From | Version | Licence | Source |
 | --- | --- | --- | --- | --- | --- |
-| BetterCad starter library | 224 | KiCad libraries | 9.0.0 | CC-BY-SA 4.0 with exception | https://www.kicad.org/libraries/license/ |
+| BetterCad starter library | 233 | KiCad libraries | 9.0.0 | CC-BY-SA 4.0 with exception | https://www.kicad.org/libraries/license/ |
 | BetterCad starter library | 4 | BetterCad |  | CC-BY-SA 4.0 | https://bettercad.kevsrobots.com |
 
 <!-- end generated -->
