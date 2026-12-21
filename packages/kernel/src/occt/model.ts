@@ -43,6 +43,7 @@ import {
   mergeFaces,
   openEdges,
   patch,
+  replaceFaces,
   ruledFrom,
   sheetOf,
   splitAlong,
@@ -634,6 +635,7 @@ export class ModelBuilder {
                 s = stitch(oc, s, tool, o.size);
                 open = isSurface(oc, s);
               } else if (o.op === "trim") s = trim(oc, s, tool, o.drop ?? []);
+              else if (o.op === "replaceFace") s = replaceFaces(oc, s, refs, tool, !!o.extend);
               else if (o.along) s = splitBy(oc, s, tool, o.op === "intersect" ? "front" : "back", !!o.extend);
               else if (o.half && open) s = splitAlong(oc, s, o.half, o.op === "intersect" ? "front" : "back");
               else s = boolean(oc, o.op, s, [o.op === "cut" && o.gap ? grow(oc, tool, o.gap) : tool], namer);

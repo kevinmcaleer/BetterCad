@@ -160,6 +160,8 @@ export const mergeFaces = "M3 12l9-5 9 5-9 5zM7.5 9.5l9 5M9 13h2M13 11h2";
 export const boundaryFill = "M3 8l9-4 9 4v10l-9 4-9-4zM3 8l9 4 9-4M12 12v10M8 12.5l4 1.8 4-1.8v3.4l-4 1.8-4-1.8z";
 /** A box with one face lifted away, crossed out. */
 export const deleteFace = "M3 9l9-4 9 4v9l-9 4-9-4zM3 9l9 4 9-4M12 13v9M9.5 1.5l5 3M14.5 1.5l-5 3";
+/** A box whose top has given way to a curved surface. */
+export const replaceFace = "M3 10v8l9 4 9-4v-8M12 14v8M3 10q4.5-7 9-2t9-2M3 10q4.5-3 9 4 4.5-7 9-4";
 export const ruled = "M3 18l9-4 9 4M3 18V8M12 14V4M21 18V8M3 8l9-4 9 4M7.5 16V6M16.5 16V6";
 export const thicken = "M3 9l9-4 9 4-9 4zM3 9v6l9 4 9-4V9M12 13v6";
 export const shell = "M3 7l9-4 9 4v10l-9 4-9-4zM6.5 8.5 12 6l5.5 2.5L12 11zM12 11v10";
@@ -376,6 +378,7 @@ export const ICONS = {
   mergeFaces,
   ruled,
   deleteFace,
+  replaceFace,
   boundaryFill,
   canvas,
   drawing,

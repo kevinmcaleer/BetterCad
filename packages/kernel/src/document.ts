@@ -274,6 +274,7 @@ export interface BodyOp {
     | "extend"
     | "untrim"
     | "deleteFace"
+    | "replaceFace"
     | "mergeFaces"
     | "hole"
     | "plug";
@@ -293,7 +294,7 @@ export interface BodyOp {
   drop?: [number, number, number][];
   /** Split body with a surface (#882): `body` is the surface split along, not a solid to cut with. */
   along?: true;
-  /** Split body with a surface: the surface is grown past its open edges first, so it reaches right through. */
+  /** Split body with a surface, and Replace face: the surface is grown past its open edges first, so it reaches right through. */
   extend?: boolean;
   /** An extrude's prism, in the part's own coordinates. */
   tool?: PrismSpec;
@@ -627,7 +628,7 @@ export interface FinishFeature extends FeatureBase {
    * Push/pull (#65) moves one flat face along its normal: out joins, in cuts. Offset face (#264) moves several faces,
    * flat or round, with their neighbours stretched to meet them. Both sizes are signed: out is positive.
    */
-  type: "fillet" | "chamfer" | "shell" | "pushpull" | "offsetFace" | "thicken" | "extend" | "untrim" | "mergeFaces" | "deleteFace";
+  type: "fillet" | "chamfer" | "shell" | "pushpull" | "offsetFace" | "thicken" | "extend" | "untrim" | "mergeFaces" | "deleteFace" | "replaceFace";
   part: string;
   /** Edges for fillet, chamfer, extend and untrim (#878, an edge of each hole); faces to leave open for shell or to delete (#884); none for Merge faces (#881). */
   refs: number[];
@@ -649,6 +650,12 @@ export interface FinishFeature extends FeatureBase {
    * round them grow to close the gap, as when a fillet, a chamfer, a boss or a hole is taken off.
    */
   open?: true;
+  /**
+   * Replace face (#884) only: the surface body the picked faces give way to. The faces beside them grow or are cut
+   * back to meet it; the surface stays as it is. With `extend` it is carried on past its own edges first.
+   */
+  tool?: string;
+  extend?: true;
 }
 /** Which way Thicken grows a surface's wall. */
 export type ThickenSide = "out" | "in" | "both";
@@ -1179,6 +1186,7 @@ export const FEATURE_LABEL: Record<FeatureType, string> = {
   extend: "Extend",
   untrim: "Untrim",
   deleteFace: "Delete face",
+  replaceFace: "Replace face",
   mergeFaces: "Merge faces",
   surface: "Offset surface",
   revolve: "Revolve",
@@ -1333,6 +1341,7 @@ const BUILT = new Set<string>([
   "untrim",
   "mergeFaces",
   "deleteFace",
+  "replaceFace",
   "surface",
   "hole",
   "decal",
@@ -2258,6 +2267,35 @@ export function build(doc: ModelDoc, upTo = doc.features.length): Build {
         t.ops = [...(t.ops ?? []), { op: f.open ? "unface" : "deleteFace", refs: [...f.refs], ...(f.names ? { names: [...f.names] } : {}), feature: f.id }];
         break;
       }
+      case "replaceFace": {
+        const t = parts[find(f.part)];
+        if (!t) {
+          failed.set(f.id, "The body its faces were on is gone");
+          break;
+        }
+        const b = f.tool && f.tool !== f.part ? parts[find(f.tool)] : undefined;
+        if (!b) {
+          failed.set(f.id, f.tool ? "The surface that replaces the faces is gone" : "Pick the surface to put in the faces' place");
+          break;
+        }
+        if (!f.refs.length) {
+          failed.set(f.id, "Pick the faces to replace");
+          break;
+        }
+        t.ops = [
+          ...(t.ops ?? []),
+          {
+            op: "replaceFace",
+            refs: [...f.refs],
+            ...(f.names ? { names: [...f.names] } : {}),
+            body: { ...b, hole: undefined, fit: undefined, gap: undefined },
+            at: { position: { ...t.position }, rotation: t.rotation && { ...t.rotation } },
+            ...(f.extend ? { extend: true } : {}),
+            feature: f.id,
+          },
+        ];
+        break;
+      }
       case "extend": {
         const t = parts[find(f.part)];
         if (!t) {
@@ -2895,6 +2933,7 @@ export function featureParts(f: Feature): string[] {
     case "deleteFace":
     case "hole":
     case "mount":
+    case "replaceFace":
       return [f.part];
     case "revolve":
     case "loft":
@@ -3077,6 +3116,10 @@ export function featureSummary(doc: ModelDoc, f: Feature): string {
       const n = f.refs.length;
       return `${n === 1 ? "1 face" : `${n} faces`} off ${who([f.part])}, ${f.open ? "left open" : "healed"}`;
     }
+    case "replaceFace": {
+      const n = f.refs.length;
+      return `${n === 1 ? "1 face" : `${n} faces`} of ${who([f.part])} with ${f.tool ? (names.get(f.tool) ?? "a gone body") : "a surface still to pick"}`;
+    }
     case "extend": {
       const n = f.refs.length;
       const how = f.how === "tangent" ? "at a tangent" : f.how === "perpendicular" ? "square to it" : "following its curve";
@@ -3195,7 +3238,9 @@ export function updateExtrude(doc: ModelDoc, id: string, change: Partial<Extrude
   return { ...doc, features: doc.features.map((f) => (f.id === id && f.type === "extrude" ? { ...f, ...change } : f)) };
 }
 
-export type FinishParams = Pick<FinishFeature, "type" | "part" | "refs" | "size" | "outside" | "side" | "how" | "open"> & { names?: string[] };
+export type FinishParams = Pick<FinishFeature, "type" | "part" | "refs" | "size" | "outside" | "side" | "how" | "open" | "tool" | "extend"> & {
+  names?: string[];
+};
 
 /** Adds a Fillet, Chamfer or Shell step at `at` (the marker), or at the end. */
 export function addFinish(doc: ModelDoc, params: FinishParams, id = newId("f"), at?: number): ModelDoc {
@@ -3219,7 +3264,8 @@ export function updateFinish(doc: ModelDoc, id: string, change: Partial<FinishPa
           f.type !== "extend" &&
           f.type !== "untrim" &&
           f.type !== "mergeFaces" &&
-          f.type !== "deleteFace")
+          f.type !== "deleteFace" &&
+          f.type !== "replaceFace")
       )
         return f;
       const next = { ...f, ...change } as FinishFeature;
@@ -4100,6 +4146,8 @@ function partsRead(f: Feature): string[] {
       return [f.part, ...(f.walls ?? [])];
     case "split":
       return f.tool ? [f.part, f.tool] : f.face && f.face.body !== f.part ? [f.part, f.face.body] : [f.part];
+    case "replaceFace":
+      return f.tool ? [f.part, f.tool] : [f.part];
     case "construct":
       return [...new Set(f.refs.flatMap((r) => ("body" in r ? [r.body] : [])))];
     case "import":
