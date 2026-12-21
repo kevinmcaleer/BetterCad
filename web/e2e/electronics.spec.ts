@@ -1085,6 +1085,11 @@ test.describe("on a wide screen", () => {
     const dialog = page.getByRole("dialog", { name: "Order the board" });
     // The order pack is its own chunk, and a busy runner can take a while to fetch it.
     await expect(dialog).toBeVisible({ timeout: 20_000 });
+    // PCBWay comes first, with its order form filled in (#938); the other houses show the plain facts.
+    const form = dialog.getByRole("table", { name: "PCBWay order form" });
+    await expect(form.getByRole("row", { name: /^Board type/ })).toContainText("Single pieces");
+    await expect(form.getByRole("row", { name: /^Layers/ })).toContainText("2 Layers");
+    await dialog.getByRole("button", { name: "JLCPCB" }).click();
     await expect(dialog.getByLabel("What the order form asks")).toContainText("mm thick");
     const checks = dialog.getByRole("list", { name: "Before you order" });
     await expect(checks).toContainText("The outline is closed.");

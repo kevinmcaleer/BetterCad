@@ -1,5 +1,5 @@
 import { realParts } from "../edit";
-import { turn } from "../geom";
+import { placeOnBoard, turn } from "../geom";
 import { packageOf, type ElectronicsDesign, type Id, type Part, type Side, type Supplier } from "../model";
 import { byRef } from "../nets";
 
@@ -103,9 +103,15 @@ export interface PlaceRow {
   /** Degrees anticlockwise, 0 to 360, seen from the top of the board. */
   rotation: number;
   mounting: Mounting;
+  /** The footprint's own origin on the board, before any correction: what a library calls the part's reference. */
+  origin: [number, number];
+  /** Where pad 1 is on the board, so whoever loads the line can check which way round the part goes (#935). */
+  pad: [number, number];
 }
 
 const round3 = (n: number) => Math.round(n * 1000) / 1000 + 0;
+/** The pad that is pin 1, by its number. */
+const PIN_ONE = new Set(["1", "A1", "A"]);
 
 /**
  * The pick and place list: every fitted part on the board with pads to solder. A component's own corrections (`pnp`)
@@ -125,6 +131,9 @@ export function placeList(d: ElectronicsDesign, opts: { thru?: boolean } = {}): 
     const fix = d.defs[part.def]?.pnp;
     // The correction is in the footprint's own frame: mirrored with the part on the bottom, then turned with it.
     const off = turn([(at.side === "bottom" ? -1 : 1) * (fix?.dx ?? 0), fix?.dy ?? 0], at.rot);
+    const pads = packageOf(d, part)?.footprint.pads;
+    const one = pads?.find((p) => PIN_ONE.has(p.number)) ?? pads?.[0];
+    const pad = one ? placeOnBoard([one.x, one.y], at) : [at.x, at.y];
     out.push({
       part: part.id,
       ref: part.ref,
@@ -135,6 +144,8 @@ export function placeList(d: ElectronicsDesign, opts: { thru?: boolean } = {}): 
       side: at.side,
       rotation: round3((((at.rot + (fix?.rotation ?? 0)) % 360) + 360) % 360),
       mounting,
+      origin: [round3(at.x), round3(at.y)],
+      pad: [round3(pad[0]!), round3(pad[1]!)],
     });
   }
   // Fiducials (#735) are in the pick and place list, so the line's camera knows where to look; they are on no parts
@@ -151,6 +162,8 @@ export function placeList(d: ElectronicsDesign, opts: { thru?: boolean } = {}): 
         side: m.side,
         rotation: 0,
         mounting: "smd",
+        origin: [round3(m.x), round3(m.y)],
+        pad: [round3(m.x), round3(m.y)],
       });
   return out.sort((a, b) => byRef(a.ref, b.ref));
 }
@@ -186,7 +199,7 @@ export function pinOnes(d: ElectronicsDesign, rows: readonly PlaceRow[]): PinOne
     const part = parts.get(row.part);
     const at = board.placements.find((p) => p.part === row.part);
     const pads = part && packageOf(d, part)?.footprint.pads;
-    const one = pads?.find((p) => p.number === "1" || p.number === "A1" || p.number === "A") ?? pads?.[0];
+    const one = pads?.find((p) => PIN_ONE.has(p.number)) ?? pads?.[0];
     if (!part || !at || !one) continue;
     const flip = at.side === "bottom" ? -1 : 1;
     const real = turn([flip * one.x, one.y], at.rot);

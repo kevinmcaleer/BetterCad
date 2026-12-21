@@ -1,6 +1,6 @@
 import { render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { describe, expect, it, vi } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import { BASICS, changePart, emptyDesign, placePart, pushToBoard, type ElectronicsDesign } from "@bettercad/electronics";
 import { orderPack, pinOnes } from "@bettercad/electronics/fab/pack";
 import { addHole, addTrack, addVia, setPlacement } from "@bettercad/electronics/pcb/route";
@@ -33,11 +33,22 @@ describe("the order files", () => {
     const files = orderFiles(pack, "csv");
     expect(files.map((f) => f.name)).toEqual(["Blinky-gerbers.zip", "Blinky-bom.csv", "Blinky-cpl.csv"]);
     const inside = unzip(new Uint8Array(await files[0]!.data));
-    expect([...inside.keys()]).toEqual(pack.gerbers.map((g) => g.name));
+    // The netlist for the bare-board test (#936) rides in the zip, after the layers and drill files.
+    expect([...inside.keys()]).toEqual([...pack.gerbers.map((g) => g.name), "Blinky.ipc"]);
+    expect(text(inside.get("Blinky.ipc")!)).toMatch(/^P {2}UNITS CUST 0$/m);
     expect(text(inside.get("Blinky.GTL")!)).toContain("%TF.FileFunction,Copper,L1,Top*%");
     expect(text(inside.get("Blinky-PTH.DRL")!)).toContain("T1C0.300");
     expect(text(new Uint8Array(await files[1]!.data))).toBe('Comment,Designator,Footprint,LCSC Part #\r\n10 kΩ,"R1,R2",0805 (2012 metric),\r\n');
     expect(orderFiles(pack, "xlsx").map((f) => f.name)).toEqual(["Blinky-gerbers.zip", "Blinky-bom.xlsx", "Blinky-cpl.xlsx"]);
+  });
+
+  it("saves PCBWay's order form, filled in, beside the files (#938)", async () => {
+    const files = orderFiles(orderPack(board(), "pcbway", "Blinky")!, "csv");
+    expect(files.map((f) => f.name)).toEqual(["Blinky-gerbers.zip", "Blinky-bom.csv", "Blinky-centroid.csv", "Blinky-pcbway-order-form.txt"]);
+    const form = text(new Uint8Array(await files[3]!.data));
+    expect(form).toContain("Size               50 × 40 mm");
+    expect(form).toContain("Min hole size      0.3 mm");
+    expect(text(new Uint8Array(await files[2]!.data)).split("\r\n")[0]).toBe("Designator,Footprint,Mid X,Mid Y,Ref X,Ref Y,Pad X,Pad Y,TB,Rotation,Comment");
   });
 
   it("writes a workbook a spreadsheet opens, with text kept as text", () => {
@@ -173,9 +184,51 @@ describe("the preview's pin 1 marks (#659)", () => {
 });
 
 describe("the Order the board card", () => {
+  beforeEach(() => localStorage.clear());
+
+  it("fills in PCBWay's order form first, and remembers the house you pick (#938)", async () => {
+    const write = vi.fn(() => Promise.resolve());
+    Object.defineProperty(navigator, "clipboard", { value: { writeText: write }, configurable: true });
+    const { unmount } = render(<OrderBoard design={board()} name="Blinky" onClose={() => {}} />);
+    expect(screen.getByRole("button", { name: "PCBWay" })).toHaveAttribute("aria-pressed", "true");
+    const form = within(screen.getByRole("table", { name: "PCBWay order form" }));
+    const pick = (label: string) => form.getByRole("row", { name: new RegExp(`^${label} `) });
+    expect(pick("Size")).toHaveTextContent("50 × 40 mm");
+    expect(pick("Layers")).toHaveTextContent("2 Layers");
+    expect(pick("Thickness")).toHaveTextContent("1.6 mm");
+    expect(pick("Min track/spacing")).toHaveTextContent("6/6 mil");
+    expect(pick("Min hole size")).toHaveTextContent("0.3 mm");
+    expect(pick("Solder mask")).toHaveTextContent("Green");
+    expect(pick("Via process")).toHaveTextContent("Tenting vias");
+    expect(screen.getByRole("link", { name: "Open PCBWay's order form" })).toHaveAttribute("href", "https://www.pcbway.com/orderonline.aspx");
+    await userEvent.click(screen.getByRole("button", { name: "Copy the order form" }));
+    expect(write).toHaveBeenCalledWith(expect.stringContaining("Min track/spacing  6/6 mil"));
+    expect(screen.getByRole("status")).toHaveTextContent("Copied the order form.");
+    expect(screen.getByText(/The zip also holds a netlist for the bare-board test/)).toBeInTheDocument();
+    await userEvent.click(screen.getByRole("button", { name: "JLCPCB" }));
+    unmount();
+    render(<OrderBoard design={board()} name="Blinky" onClose={() => {}} />);
+    expect(screen.getByRole("button", { name: "JLCPCB" })).toHaveAttribute("aria-pressed", "true");
+  });
+
+  it("says where the form cannot make what the board asks", () => {
+    const d = board();
+    render(
+      <OrderBoard
+        design={{ ...d, board: { ...d.board!, thickness: 1.5, vias: d.board!.vias.map((v) => ({ ...v, drill: 0.1 })) } }}
+        name="Blinky"
+        onClose={() => {}}
+      />,
+    );
+    const form = within(screen.getByRole("table", { name: "PCBWay order form" }));
+    expect(form.getByRole("row", { name: /^Thickness / })).toHaveTextContent("1.6 mm" + "The board is 1.5 mm; this is the nearest the form offers.");
+    expect(form.getByRole("row", { name: /^Min hole size / })).toHaveTextContent("smaller than the form's 0.15 mm. Make it bigger, or ask the board house.");
+  });
+
   it("shows what the order form asks, the checklist and the files, for the house you pick", async () => {
     const onParts = vi.fn();
     render(<OrderBoard design={board()} name="Blinky" onClose={() => {}} onParts={onParts} />);
+    await userEvent.click(screen.getByRole("button", { name: "JLCPCB" }));
     const facts = screen.getByLabelText("What the order form asks");
     expect(facts).toHaveTextContent("50 × 40 mm, 1.6 mm thick");
     expect(facts).toHaveTextContent("Smallest hole0.3 mm");
@@ -196,6 +249,7 @@ describe("the Order the board card", () => {
 
   it("makes a panel: rows, columns, how the boards join, and the size to order (#662)", async () => {
     render(<OrderBoard design={board()} name="Blinky" onClose={() => {}} />);
+    await userEvent.click(screen.getByRole("button", { name: "JLCPCB" }));
     await userEvent.click(screen.getByRole("checkbox", { name: "Order a panel of boards" }));
     const facts = screen.getByLabelText("What the order form asks");
     // Two by two, held by tabs off 5 mm rails, 2 mm apart: 102 × 96 mm.
@@ -211,6 +265,7 @@ describe("the Order the board card", () => {
   });
 
   it("is happy once every part has its number", () => {
+    localStorage.setItem("bettercad.electronics.house", "jlcpcb");
     let d = board();
     for (const p of d.parts) d = changePart(d, p.id, { supplier: { lcsc: "C17414" } });
     render(<OrderBoard design={d} name="Blinky" onClose={() => {}} />);

@@ -4,7 +4,8 @@ How to get from a finished layout to a board in the post. BetterCad saves the fi
 and laid out the way that house reads them. It does not upload anything or place an order: you do that on the
 house's own site, where you also see the price and their preview before you pay.
 
-What each house asks for was read from its own help pages on 24 November 2026 (the pages are listed at the end).
+What each house asks for was read from its own help pages on 24 November 2026, and PCBWay's sample centroid file
+and order form on 20 and 21 December 2026 (the pages are listed at the end).
 Board houses change their pages. If a file is refused, check the page and tell us with Help, Report a problem.
 
 ## 1. Check the board
@@ -18,9 +19,15 @@ Choose Order in the PCB view's tools.
 
 ![Order the board](images/electronics-order.png)
 
-- **Board house.** Pick JLCPCB or PCBWay. Any board house gives plain names and every column, for anyone else.
-- **The facts.** Size, layers, thickness, smallest track, smallest gap and smallest hole. These are the numbers an
-  order form asks for; type them in as you see them here.
+- **Board house.** Pick PCBWay or JLCPCB. Any board house gives plain names and every column, for anyone else. The
+  card opens on the house you picked last time.
+- **The order form (PCBWay).** Each field of PCBWay's order form by its own name, with the value to pick for this
+  board: board type, size, layers, thickness, min track/spacing, min hole size, solder mask, silkscreen, via process
+  and finished copper. Where the form cannot give exactly what the board has (a thickness it does not list, a hole
+  smaller than it offers), the line says so and gives the nearest. Copy the order form copies it as text; it is
+  also saved with the files. Quantity and surface finish are yours to choose.
+- **The facts (other houses).** Size, layers, thickness, smallest track, smallest gap and smallest hole. These are
+  the numbers an order form asks for; type them in as you see them here.
 - **The checklist.** The board check is clean, the outline is closed, the pours are filled, and every part has what
   that house needs to fit it. Only an open outline or pours that run into each other stop you saving. A missing part
   number matters only if the house is fitting the parts for you: for a bare board, carry on.
@@ -41,13 +48,19 @@ between two points if you want to check a size. Text on the silkscreen is drawn 
 
 ## 4. Save the files
 
-Choose Save the files. You get one zip named for the board and the house, with three things in it:
+Choose Save the files. You get one zip named for the board and the house, with these in it:
 
 | File | What it is | Who needs it |
 | --- | --- | --- |
 | `<name>-gerbers.zip` | The Gerber files, one a layer (copper, solder mask, paste and silkscreen for both sides, and the outline), and the drill files for plated and bare holes | Every order |
 | `<name>-bom` (.csv or .xlsx) | The parts list: one row for each kind of part | Assembly only |
 | `<name>-cpl` or `<name>-centroid` (.csv or .xlsx) | The pick and place list: where each part's middle is, which side it is on and how far it is turned | Assembly only |
+| `<name>-pcbway-order-form.txt` | PCBWay's order form, filled in for this board | You, while you fill in the form |
+
+Inside `<name>-gerbers.zip`, beside the layers and drill files, is `<name>.ipc`: an IPC-D-356 netlist. It lists every
+pad and via with the net it belongs to. A board house tests bare boards against it with probes, so a short or a
+break shows even if the copper files themselves were wrong. You do nothing with it; it is there for them. A panel
+has none, because the list is for one board.
 
 Unzip the outer zip once. Leave `<name>-gerbers.zip` zipped: that is the file you upload.
 
@@ -78,8 +91,9 @@ Designator, Mid X, Mid Y, Layer (Top or Bottom) and Rotation, in millimetres, tu
 
 Their site leads you through the order too. This is which file goes where:
 
-1. Go to [pcbway.com](https://www.pcbway.com/) and start an order. Type the size, layers and thickness from the facts
-   on the order card, and upload `<name>-gerbers.zip` as the Gerber file.
+1. Open [PCBWay's order form](https://www.pcbway.com/orderonline.aspx) (the order card has the link). Go down the
+   form with the order form sheet beside it, picking the value shown for each field, and upload
+   `<name>-gerbers.zip` as the Gerber file.
 2. For a bare board, that is every file they need.
 3. For assembly, `<name>-bom` is the BOM and `<name>-centroid` is the centroid (pick and place) file. PCBWay asks
    for Gerbers with at least silkscreen, copper and solder paste layers for assembly; the zip has them.
@@ -87,8 +101,10 @@ Their site leads you through the order too. This is which file goes where:
    and the manufacturer's part number as well. Fill them in in the parts table before you save the files.
 
 The parts list has line number, quantity, reference designator, part number, description, package, type and the
-manufacturer's and distributor's numbers. The centroid file has reference designator, X, Y, rotation and side, and
-lists surface mount parts only.
+manufacturer's and distributor's numbers. The centroid file is laid out as PCBWay's own sample: Designator, Footprint,
+Mid X, Mid Y, Ref X, Ref Y, Pad X, Pad Y, TB, Rotation and Comment. Places are in thousandths of an inch with "mil"
+after each number, as the sample has them. Mid is the part's middle, Ref is the footprint's own origin, Pad is pad 1,
+and TB is T for the top or B for the bottom. It lists surface mount parts only.
 
 ## Before you order
 
@@ -103,9 +119,11 @@ lists surface mount parts only.
 
 Nobody has yet uploaded these files to either house and gone through to the quote. The Gerber and drill files are
 tested by reading them back and by comparing them with what KiCad writes for the same board, and the parts lists
-follow the houses' pages, but the pages do not give exact headings for every column (PCBWay's gives field names
-only) or say how bottom parts are turned. The steps above say which file goes where and no more, because the click
-by click of each site was not on the pages we read. The picture in step 4 is our own drawing; screenshots of the
+follow the houses' pages, but the pages do not give exact headings for every column or say how bottom parts are
+turned. PCBWay's centroid file now follows their sample file; their parts list still follows the field names on
+their page, because we have not yet read their sample workbook. The netlist is tested by reading it back against
+the board, not yet by a board house's tester. The steps above say which file goes where and no more, because the
+click by click of each site was not on the pages we read. The picture in step 4 is our own drawing; screenshots of the
 houses' own upload pages will be added after a real order. Treat a first order as the test.
 
 ## Where the houses' needs were read
@@ -113,6 +131,8 @@ houses' own upload pages will be added after a real order. Treat a first order a
 - JLCPCB: [How to generate the BOM and centroid file from KiCad](https://jlcpcb.com/help/article/how-to-generate-the-bom-and-centroid-file-from-kicad)
   and [Pick and place file for PCB assembly](https://jlcpcb.com/help/article/pick-place-file-for-pcb-assembly), read
   24 November 2026.
-- PCBWay: [Assembly file requirements](https://www.pcbway.com/assembly-file-requirements.html), read 24 November 2026.
+- PCBWay: [Assembly file requirements](https://www.pcbway.com/assembly-file-requirements.html), read 24 November
+  2026; [their sample centroid file](https://www.pcbway.com/img/images/pcbway/a-sample-of-PCBWay-Centroid-File.txt),
+  read 21 December 2026; and [their order form](https://www.pcbway.com/orderonline.aspx), read 20 December 2026.
 
 The same list, with the date, is in `packages/electronics/src/fab/houses.json`, which is what the order card uses.

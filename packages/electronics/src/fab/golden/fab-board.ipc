@@ -1,0 +1,12 @@
+C  IPC-D-356 netlist from BetterCad, for the bare-board test
+C  Board: Fab board
+C  Units are 0.0001 inch and degrees. Places match the Gerber files.
+P  JOB   Fab_board
+P  CODE 00
+P  UNITS CUST 0
+317Net-(J1-1)       J1    -1    D0394PA00X+011811Y+007874X0669Y0669R000S0
+317Net-(J1-2)       J1    -2    D0394PA00X+011811Y+006874X0669Y0000R000S0
+327Net-(J1-1)       R1    -1          A01X+003613Y+007687X0394Y0571R030S2
+327Net-(J1-2)       R1    -2          A01X+004261Y+008061X0394Y0571R030S2
+317Net-(J1-1)       VIA         D0118PA00X+007874Y+011811X0276Y0000R000S3
+999

@@ -86,7 +86,19 @@ describe("fiducials and test points (#735)", () => {
     d = addMark(d, "testpoint", 8, 8).design;
     const marks = placeList(d).filter((r) => r.value === "Fiducial" || r.ref.startsWith("TP"));
     expect(marks).toEqual([
-      { part: d.board!.marks![0]!.id, ref: "FID1", value: "Fiducial", footprint: "Fiducial_1mm", x: 4, y: 6, side: "bottom", rotation: 0, mounting: "smd" },
+      {
+        part: d.board!.marks![0]!.id,
+        ref: "FID1",
+        value: "Fiducial",
+        footprint: "Fiducial_1mm",
+        x: 4,
+        y: 6,
+        side: "bottom",
+        rotation: 0,
+        mounting: "smd",
+        origin: [4, 6],
+        pad: [4, 6],
+      },
     ]);
   });
 

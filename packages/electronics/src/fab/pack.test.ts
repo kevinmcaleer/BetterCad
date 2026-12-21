@@ -127,7 +127,7 @@ describe("the parts list", () => {
   });
 
   it("lists where each part goes, with a component's own corrections", () => {
-    const { d } = fabBoard();
+    const { d, pad } = fabBoard();
     expect(placeList(d)).toEqual([
       {
         part: id(d, "J1"),
@@ -139,8 +139,23 @@ describe("the parts list", () => {
         side: "top",
         rotation: 0,
         mounting: "thru",
+        origin: [30, 20],
+        pad: [30, 20],
       },
-      { part: id(d, "R1"), ref: "R1", value: "10 kΩ", footprint: "0805 (2012 metric)", x: 10, y: 20, side: "top", rotation: 30, mounting: "smd" },
+      {
+        part: id(d, "R1"),
+        ref: "R1",
+        value: "10 kΩ",
+        footprint: "0805 (2012 metric)",
+        x: 10,
+        y: 20,
+        side: "top",
+        rotation: 30,
+        mounting: "smd",
+        origin: [10, 20],
+        // Pad 1 of an 0805 is to the left of its middle, turned with the part.
+        pad: [pad("R1", "1")[0], pad("R1", "1")[1]].map((v) => Math.round(v * 1000) / 1000),
+      },
     ]);
     expect(placeList(d, { thru: false }).map((r) => r.ref)).toEqual(["R1"]);
     expect(placeList(setFitted(d, [id(d, "R1")], false)).map((r) => r.ref)).toEqual(["J1"]);
@@ -187,7 +202,8 @@ describe("the parts list", () => {
 
 describe("the order pack", () => {
   it("keeps each board house's columns as data, with where they came from", () => {
-    expect(HOUSES.map((h) => h.id)).toEqual(["jlcpcb", "pcbway", "generic"]);
+    // PCBWay is offered first (#938).
+    expect(HOUSES.map((h) => h.id)).toEqual(["pcbway", "jlcpcb", "generic"]);
     for (const h of HOUSES) {
       expect(h.checked).toMatch(/^\d{4}-\d\d-\d\d$/);
       if (h.id !== "generic") expect(h.source.length).toBeGreaterThan(0);
@@ -229,8 +245,25 @@ describe("the order pack", () => {
       "",
       "C17414",
     ]);
-    expect(placeTable(way.house, way.place)[0]).toEqual(["Reference Designator", "X (mm)", "Y (mm)", "Rotation", "Side"]);
+    // The centroid file is laid out as PCBWay's own sample (#935): places in mils, pad 1, T or B, rotation to two places.
+    expect(placeTable(way.house, way.place)).toEqual([
+      ["Designator", "Footprint", "Mid X", "Mid Y", "Ref X", "Ref Y", "Pad X", "Pad Y", "TB", "Rotation", "Comment"],
+      [
+        "R1",
+        "0805 (2012 metric)",
+        "393.701mil",
+        "787.402mil",
+        "393.701mil",
+        "787.402mil",
+        expect.stringMatching(/^3\d\d\.\d{3}mil$/),
+        expect.stringMatching(/^7\d\d\.\d{3}mil$/),
+        "T",
+        "30.00",
+        "10 kΩ",
+      ],
+    ]);
     await expect(csv(way.bomTable)).toMatchFileSnapshot("./golden/fab-board.pcbway-bom.csv");
+    await expect(csv(way.placeTable)).toMatchFileSnapshot("./golden/fab-board.pcbway-centroid.csv");
   });
 
   it("quotes what a spreadsheet would misread", () => {
