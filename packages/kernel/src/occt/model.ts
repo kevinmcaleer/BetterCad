@@ -56,6 +56,7 @@ import {
   withoutFaces,
 } from "./surfaces";
 import { fromPartLocal } from "../extrude";
+import type { checkMesh, MeshReport } from "../check/mesh";
 import type { Recognition, RecogniseOptions, V3 } from "../recognise";
 import { build, poseNesting, printed, type BodyOp, type ModelDoc, type Part } from "../document";
 import { opMoves, undoMove } from "../pattern";
@@ -93,6 +94,11 @@ export interface BuiltBody {
    * too big to follow (large imports).
    */
   names?: { faces: string[]; edges: string[] };
+}
+
+/** What Check geometry found (#859), and whether it read the imported file's own triangles or the body as drawn. */
+export interface GeometryReport extends MeshReport {
+  from: "file" | "body";
 }
 
 /** What a mesh body was made from (#437), in the world, and whether its mesh has gaps. */
@@ -393,6 +399,36 @@ export class ModelBuilder {
       ),
       open: b.open,
     };
+  }
+
+  /**
+   * Check geometry (#859): what is wrong with a body's skin, in the world as the body stands. An imported mesh that
+   * no step has changed is read as its file has it, so flipped, repeated and flat triangles that sewing tidied away
+   * still show; any other body is read from the mesh it is drawn with. `check` is loaded by the caller.
+   */
+  checkGeometry(doc: ModelDoc, upTo: number | undefined, body: string, check: typeof checkMesh): GeometryReport {
+    const p = build(doc, upTo).parts.find((x) => x.id === body);
+    this.useBlobs(doc);
+    if (!p) throw new KernelError("failed", "That body is gone.");
+    if (p.imported?.mesh && !p.ops?.length && !p.copy) {
+      const b = this.importedShape(p);
+      const data = this.blobs[p.imported.blob];
+      const t = data ? importTriangles(p.imported.format, fromBase64(data), p.imported.index) : null;
+      if (t) {
+        const at = b.at ?? { x: 0, y: 0, z: 0 };
+        const place = { position: p.position, rotation: p.rotation };
+        const world = new Float32Array(t.length);
+        for (let i = 0; i < t.length; i += 3) {
+          const v = fromPartLocal([t[i]! + at.x, t[i + 1]! + at.y, t[i + 2]! + at.z], place);
+          world[i] = v[0];
+          world[i + 1] = v[1];
+          world[i + 2] = v[2];
+        }
+        return { ...check(world), from: "file" };
+      }
+    }
+    const m = this.solid(p).body.mesh;
+    return { ...check(m.positions, m.indices, { drawn: true }), from: "body" };
   }
 
   /** An imported body. */

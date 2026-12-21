@@ -1,0 +1,95 @@
+import { createRef } from "react";
+import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { describe, expect, it, vi } from "vitest";
+import type { GeometryReport } from "@bettercad/kernel";
+import { newDoc, type Part } from "../state/document";
+import type { View3DHandle } from "../viewport/View3D";
+import { CheckTool } from "./CheckTool";
+import { answers } from "./problems";
+
+const box = { id: "b", name: "Box 1" } as Part;
+const sound: GeometryReport = { from: "body", triangles: 12, shells: 1, closed: true, oriented: true, outward: true, volume: 8000, problems: [] };
+const broken: GeometryReport = {
+  from: "file",
+  triangles: 1200,
+  shells: 1,
+  closed: false,
+  oriented: false,
+  outward: false,
+  volume: 0,
+  problems: [
+    {
+      kind: "hole",
+      count: 2,
+      groups: [
+        { box: { min: [0, 0, 10], max: [10, 10, 10] }, count: 4, length: 40, segs: [] },
+        { box: { min: [0, 0, 0], max: [10, 10, 0] }, count: 4, length: 40, segs: [] },
+      ],
+    },
+    { kind: "flipped", count: 3, groups: [{ box: { min: [0, 0, 0], max: [10, 0, 10] }, count: 3, tris: [1, 2, 3], mesh: [] }] },
+  ],
+};
+
+/** The tool with a kernel that answers `report`, and a view that records where it was asked to look. */
+function open(report: GeometryReport | Error, first: string | null = "b") {
+  const fitBox = vi.fn();
+  const view = createRef<View3DHandle>() as { current: View3DHandle | null };
+  view.current = {
+    engine: () => ({ fitBox, setInput: vi.fn(), showHover: vi.fn(), addOverlay: vi.fn(), removeOverlay: vi.fn(), lineMat: vi.fn(), invalidate: vi.fn() }),
+  } as unknown as View3DHandle;
+  const call = vi.fn(() => Object.assign(report instanceof Error ? Promise.reject(report) : Promise.resolve(report), { cancel: vi.fn() }));
+  const onHelp = vi.fn();
+  const onClose = vi.fn();
+  render(<CheckTool doc={newDoc()} at={0} parts={[box]} first={first} call={call as never} view={view} onHelp={onHelp} onClose={onClose} />);
+  return { fitBox, call, onHelp, onClose };
+}
+
+describe("Check geometry card (#861)", () => {
+  it("asks for a body when none is picked", () => {
+    const x = open(sound, null);
+    expect(screen.getByText("Click a body")).toBeInTheDocument();
+    expect(x.call).not.toHaveBeenCalled();
+    expect(x.onHelp).toHaveBeenLastCalledWith("Click a body to check it.");
+  });
+  it("says a sound body is sound, and what it looked for", async () => {
+    const x = open(sound);
+    expect(screen.getByText(/Checking Box 1\./)).toBeInTheDocument();
+    expect(await screen.findByText(/Nothing wrong found\. Checked 12 triangles for holes,/)).toBeInTheDocument();
+    expect(x.call).toHaveBeenCalledWith("check", expect.objectContaining({ body: "b" }));
+    expect(screen.getByText("Yes, 8,000 mm³")).toBeInTheDocument();
+    expect(screen.queryByRole("list", { name: "Problems found" })).not.toBeInTheDocument();
+  });
+  it("lists each problem in plain words and steps the view through its places", async () => {
+    const x = open(broken);
+    const list = await screen.findByRole("list", { name: "Problems found" });
+    expect(list).toBeInTheDocument();
+    expect(screen.getByText("No, 2 holes")).toBeInTheDocument();
+    expect(screen.getByText("No, 3 faces pointing inwards")).toBeInTheDocument();
+    expect(screen.getByText("No, it is open")).toBeInTheDocument();
+    expect(screen.getByText(/2 kinds of problem found\./)).toBeInTheDocument();
+    expect(screen.getByText(/Read from the file as it was imported/)).toBeInTheDocument();
+    const holes = screen.getByRole("button", { name: /^2 holes/ });
+    expect(holes).toHaveAttribute("aria-pressed", "false");
+    fireEvent.click(holes);
+    expect(screen.getByRole("button", { name: /^2 holes, place 1 of 2/ })).toHaveAttribute("aria-pressed", "true");
+    expect(x.fitBox).toHaveBeenLastCalledWith([expect.any(Number), expect.any(Number), expect.closeTo(6.46, 1)], expect.anything());
+    fireEvent.click(screen.getByRole("button", { name: /^2 holes/ }));
+    expect(screen.getByRole("button", { name: /^2 holes, place 2 of 2/ })).toBeInTheDocument();
+    expect(x.fitBox).toHaveBeenCalledTimes(2);
+    fireEvent.click(screen.getByRole("button", { name: /^3 faces pointing inwards/ }));
+    expect(screen.getByRole("button", { name: /^2 holes/ })).toHaveAttribute("aria-pressed", "false");
+  });
+  it("shows why a body could not be checked, and closes", async () => {
+    const x = open(new Error("That body is gone."));
+    await waitFor(() => expect(screen.getByRole("alert")).toHaveTextContent("That body is gone."));
+    await act(async () => fireEvent.click(screen.getByRole("button", { name: "Close" })));
+    expect(x.onClose).toHaveBeenCalled();
+  });
+});
+
+describe("the three quick answers", () => {
+  it("reads a closed skin that is inside out", () => {
+    const r: GeometryReport = { ...sound, outward: false, volume: -8000, problems: [{ kind: "insideOut", count: 1, groups: [] }] };
+    expect(answers(r).map((a) => a.text)).toEqual(["Yes", "Yes", "No, it is inside out"]);
+  });
+});

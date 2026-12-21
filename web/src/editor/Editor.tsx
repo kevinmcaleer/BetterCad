@@ -261,6 +261,7 @@ const LoftTool = lazy(() => import("../loft/LoftTool").then((m) => ({ default: m
 const SweepTool = lazy(() => import("../sweep/SweepTool").then((m) => ({ default: m.SweepTool })));
 const SurfaceTool = lazy(() => import("../surface/SurfaceTool").then((m) => ({ default: m.SurfaceTool })));
 const SplitTool = lazy(() => import("../split/SplitTool").then((m) => ({ default: m.SplitTool })));
+const CheckTool = lazy(() => import("../check/CheckTool").then((m) => ({ default: m.CheckTool })));
 const RecogniseTool = lazy(() => import("../recognise/RecogniseTool").then((m) => ({ default: m.RecogniseTool })));
 const GearTool = lazy(() => import("../gear/GearBar").then((m) => ({ default: m.GearTool })));
 const gearKey = (id: string) => `gear:${id}`;
@@ -1187,6 +1188,9 @@ export function Editor({ active = true, model, share: shareToken, sample, frame 
   const [surfaceUiHelp, setSurfaceHelp] = useState<string | null>(null);
   const [surfaceShow, setSurfaceShow] = useState<SurfaceShow | null>(null);
   const surfaceHelp = surfaceTool ? surfaceUiHelp : null;
+  // Check geometry (#861) says what it is waiting for.
+  const [checkUiHelp, setCheckHelp] = useState<string | null>(null);
+  const checkHelp = tool === "checkGeometry" ? checkUiHelp : null;
 
   // Construction geometry (#265): the Construct menu arms the tool for one kind.
   const [constructKind, setConstructKind] = useState<ConstructKind | null>(null);
@@ -4736,6 +4740,7 @@ export function Editor({ active = true, model, share: shareToken, sample, frame 
                 sweepHelp ||
                 splitHelp ||
                 surfaceHelp ||
+                checkHelp ||
                 pushpull.help ||
                 hole.help ||
                 mount.help ||
@@ -4752,6 +4757,7 @@ export function Editor({ active = true, model, share: shareToken, sample, frame 
                 sweepHelp ||
                 splitHelp ||
                 surfaceHelp ||
+                checkHelp ||
                 pushpull.help ||
                 hole.help ||
                 mount.help ||
@@ -5450,6 +5456,20 @@ export function Editor({ active = true, model, share: shareToken, sample, frame 
                     failed={failed}
                     scope={scope}
                     onCancel={() => setTool("select")}
+                  />
+                </Suspense>
+              )}
+              {tool === "checkGeometry" && (
+                <Suspense fallback={null}>
+                  <CheckTool
+                    doc={doc}
+                    at={at}
+                    parts={parts}
+                    first={parts.find((p) => selection.includes(p.id))?.id ?? null}
+                    call={kernel.call}
+                    view={vp.ref}
+                    onHelp={setCheckHelp}
+                    onClose={() => setTool("select")}
                   />
                 </Suspense>
               )}

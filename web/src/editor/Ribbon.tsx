@@ -68,7 +68,18 @@ export const RIBBON: Record<Exclude<RibbonTab, "sketch">, Group[]> = {
     {
       id: "inspect",
       label: "Inspect",
-      sections: [["", ["tool.measure", "tool.section", { id: "check.clashes", short: "Clashes", colour: "clash" }, { id: "view.render", colour: "camera" }]]],
+      sections: [
+        [
+          "",
+          [
+            "tool.measure",
+            "tool.section",
+            { id: "check.clashes", short: "Clashes", colour: "clash" },
+            { id: "tool.checkGeometry", short: "Geometry" },
+            { id: "view.render", colour: "camera" },
+          ],
+        ],
+      ],
       pins: ["tool.measure", "tool.section"],
     },
   ],
@@ -232,6 +243,12 @@ export const RIBBON: Record<Exclude<RibbonTab, "sketch">, Group[]> = {
         ],
       ],
       pins: ["tool.thicken", "tool.trim", "tool.untrim", "tool.extend", "tool.stitch", "tool.unstitch", "tool.mergeFaces"],
+    },
+    {
+      id: "check",
+      label: "Check",
+      sections: [["", [{ id: "tool.checkGeometry", short: "Check" }]]],
+      pins: ["tool.checkGeometry"],
     },
   ],
 };

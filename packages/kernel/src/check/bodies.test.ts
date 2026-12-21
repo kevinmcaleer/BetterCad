@@ -1,0 +1,93 @@
+import { beforeAll, describe, expect, it } from "vitest";
+import { addFinish, addImport, addPart, addSurface, changeParts, newDoc, PRIMITIVES, type ModelDoc } from "../document";
+import { loadOCCT, type OC } from "../occt/oc";
+import { ModelBuilder } from "../occt/model";
+import { writeStl } from "../export/mesh";
+import { blobHash, toBase64 } from "../imports";
+import { checkMesh } from "./mesh";
+
+let oc: OC;
+let m: ModelBuilder;
+beforeAll(async () => {
+  oc = await loadOCCT();
+  m = new ModelBuilder(oc);
+}, 60_000);
+
+const check = (doc: ModelDoc, id: string) => m.checkGeometry(doc, undefined, id, checkMesh);
+
+/** A 10 mm cube as loose triangles, wound outwards. */
+function cube(): number[] {
+  const c = (i: number) => [i & 1 ? 10 : 0, i & 2 ? 10 : 0, i & 4 ? 10 : 0];
+  return [
+    [0, 2, 3, 1],
+    [4, 5, 7, 6],
+    [0, 1, 5, 4],
+    [2, 6, 7, 3],
+    [0, 4, 6, 2],
+    [1, 3, 7, 5],
+  ].flatMap(([a, b, d, e]) => [a!, b!, d!, a!, d!, e!].flatMap(c));
+}
+/** A model with `soup` imported as the STL body "c", standing at x = 30. */
+function imported(soup: number[]): ModelDoc {
+  const u = new Uint8Array(writeStl("part", [{ name: "part", triangles: Float32Array.from(soup) }]));
+  return addImport(
+    newDoc("Imports"),
+    { file: "part.stl", format: "stl", blob: blobHash(u), data: toBase64(u), bodies: [{ id: "c", name: "part" }], position: { x: 30, y: 0, z: 0 } },
+    "imp",
+  );
+}
+
+describe("Check geometry on the app's bodies (#859)", () => {
+  it("finds nothing wrong with any library shape", () => {
+    for (const kind of PRIMITIVES) {
+      const r = check(addPart(newDoc(), kind, "p"), "p");
+      expect([kind, r.from, r.closed, r.oriented, r.outward, r.problems.map((p) => p.kind)]).toEqual([kind, "body", true, true, true, []]);
+    }
+  });
+  it("finds nothing wrong with a filleted, shelled box", () => {
+    let doc = changeParts(addPart(newDoc(), "box", "b"), ["b"], "size", { x: 30, y: 20, z: 10 });
+    doc = addFinish(doc, { type: "fillet", part: "b", refs: [0, 3, 5], size: 2 }, "f");
+    doc = addFinish(doc, { type: "shell", part: "b", refs: [5], size: 1.5 }, "s");
+    expect(check(doc, "b")).toMatchObject({ outward: true, problems: [] });
+  });
+  it("reads a surface as open, where it stands in the world", () => {
+    let doc = changeParts(addPart(newDoc(), "box", "b"), ["b"], "size", { x: 20, y: 20, z: 20 });
+    doc = changeParts(doc, ["b"], "position", { x: 50, y: 0, z: 10 });
+    doc = addSurface(doc, { part: "b", refs: [5], distance: 0 }, "s", "top");
+    const r = check(doc, "top");
+    expect(r).toMatchObject({ closed: false, outward: false });
+    expect(r.problems).toEqual([expect.objectContaining({ kind: "hole", count: 1 })]);
+    const hole = r.problems[0]!.groups[0]!;
+    expect(hole.length).toBeCloseTo(80, 3);
+    expect(hole.box.min[0]).toBeCloseTo(40, 4);
+    expect(hole.box.max[0]).toBeCloseTo(60, 4);
+  });
+  it("finds nothing wrong with a sound imported mesh, read from its file", () => {
+    expect(check(imported(cube()), "c")).toMatchObject({ from: "file", triangles: 12, closed: true, oriented: true, outward: true, problems: [] });
+  });
+  it("finds the hole in an imported mesh with two triangles missing, where the body stands", () => {
+    const r = check(imported(cube().slice(18)), "c");
+    expect(r.problems.map((p) => [p.kind, p.count])).toEqual([["hole", 1]]);
+    const hole = r.problems[0]!.groups[0]!;
+    expect(hole.length).toBeCloseTo(40, 3);
+    // The file's cube runs 0 to 10; the body stands centred on x = 30.
+    expect(hole.box.min[0]).toBeCloseTo(25, 4);
+    expect(hole.box.max[0]).toBeCloseTo(35, 4);
+  });
+  it("finds what sewing tidied away: a flipped triangle, a repeat and a flat one", () => {
+    const soup = cube();
+    for (let k = 0; k < 3; k++) [soup[3 + k], soup[6 + k]] = [soup[6 + k]!, soup[3 + k]!];
+    soup.push(...cube().slice(9, 18), 0, 0, 0, 5, 0, 0, 10, 0, 0);
+    expect(check(imported(soup), "c").problems.map((p) => [p.kind, p.count])).toEqual([
+      ["flipped", 1],
+      ["sliver", 1],
+      ["duplicate", 1],
+    ]);
+  });
+  it("reads an imported mesh as drawn once a step has changed it", () => {
+    const doc = addSurface(imported(cube()), { part: "c", refs: [0], distance: 0, how: "unstitch" }, "u", "lid");
+    const r = check(doc, "c");
+    expect(r.from).toBe("body");
+    expect(r.problems.map((p) => p.kind)).toEqual(["hole"]);
+  });
+});
