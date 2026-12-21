@@ -19,6 +19,8 @@ const errors = (d: ElectronicsDesign) => checkBoard(d).filter((r) => r.rule !== 
 describe("the autorouter (#647)", () => {
   const start = bare(sampleBoard());
 
+  // Each of these searches a whole board. On a CI runner, two to three times slower than a laptop, they run past the
+  // usual 5 s (the walled-in one took 5.5 s on 2026-12-21), so they get the 30 s the tests below already have.
   it("routes every connection of the sample board, and the result passes the board check", () => {
     const seen: RouteProgress[] = [];
     const todo = left(start).length;
@@ -30,7 +32,7 @@ describe("the autorouter (#647)", () => {
     expect(seen[todo - 1]).toMatchObject({ done: todo, total: todo, routed: todo, failed: 0 });
     // The routes alone lay the same board, so the page can lay them as one step.
     expect(applyRoutes(start, r.routes).board!.tracks.map((t) => t.pts)).toEqual(r.design.board!.tracks.map((t) => t.pts));
-  });
+  }, 30000);
 
   it("leaves tracks and vias already on the board as they are", () => {
     const whole = sampleBoard();
@@ -42,7 +44,7 @@ describe("the autorouter (#647)", () => {
     expect(r.design.board!.vias.slice(0, whole.board!.vias.length)).toEqual(whole.board!.vias);
     // The tracks taken out left their neighbours ending in mid air: a warning of this test's own making.
     expect(errors(r.design).filter((e) => e.rule !== "track-open")).toEqual([]);
-  });
+  }, 30000);
 
   it("routes only the nets or the parts asked for", () => {
     const net = left(start)[0]!.net;
@@ -55,7 +57,7 @@ describe("the autorouter (#647)", () => {
     const some = autoroute(start, { parts: [part] });
     expect(some.routed).toBeGreaterThan(0);
     expect(some.total).toBeLessThan(left(start).length);
-  });
+  }, 30000);
 
   it("keeps to one side when asked, with no vias", () => {
     const r = autoroute(start, { layers: ["top"] });
@@ -63,7 +65,7 @@ describe("the autorouter (#647)", () => {
     expect(r.design.board!.vias).toEqual([]);
     expect(r.design.board!.tracks.every((t) => t.layer === "top")).toBe(true);
     expect(errors(r.design)).toEqual([]);
-  });
+  }, 30000);
 
   it("lists the connections it finds no way for, and lays nothing for them", () => {
     const air = left(start).sort((x, y) => Math.hypot(y.a[0] - y.b[0], y.a[1] - y.b[1]) - Math.hypot(x.a[0] - x.b[0], x.a[1] - x.b[1]))[0]!;
@@ -93,7 +95,7 @@ describe("the autorouter (#647)", () => {
     expect(r.failed.length).toBeGreaterThan(0);
     expect(r.failed[0]!.net).toBe(air.net);
     expect(errors(r.design).filter((e) => e.rule === "keepout" && /track/.test(e.text))).toEqual([]);
-  });
+  }, 30000);
 
   it("does nothing on a design with no board", () => {
     const d = { ...start, board: undefined } as ElectronicsDesign;
