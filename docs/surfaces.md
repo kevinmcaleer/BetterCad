@@ -52,6 +52,8 @@ Close holes (Surface tab, Check) fills every hole of the body you click: a surfa
 
 The card offers each repair it has beside the problems it found: Close holes where there are holes, Remove loose bits where there are loose bits. Each is one click, recorded as a timeline step, and the card checks the body again straight away.
 
+A repaired import can go on to Recognise features (`docs/mesh-to-cad.md`), which reads the body the repairs left.
+
 ### Remove loose bits
 
 Takes away the separate skins the check counts as loose: under 2% of the body's size across, and not the biggest. An import with a speck beside it comes in as a surface, because it is more than one skin; with the speck gone it becomes a solid. It is the `removeLoose` finish step (`removeLoose` in `packages/kernel/src/occt/surfaces.ts`) and is reached only from the card. Not built: a size setting, keeping the bits as bodies of their own, and welding corners that nearly meet (#865).

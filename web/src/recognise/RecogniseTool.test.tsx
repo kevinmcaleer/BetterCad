@@ -123,7 +123,7 @@ describe("RecogniseTool", () => {
   });
 
   it("shows why a mesh could not be read", async () => {
-    start(new Error("Recognise features reads a body as it was imported. Use it before other steps change the body."));
+    start(new Error("Recognise features reads a body as it was imported or repaired. Use it before other steps change the body."));
     expect(await screen.findByRole("alert")).toHaveTextContent("Use it before other steps change the body.");
   });
 

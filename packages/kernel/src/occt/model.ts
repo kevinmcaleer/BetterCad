@@ -73,7 +73,7 @@ import { findMates, type Mate } from "./mates";
 import { findClashes, moved, overlapsAt, type Clash } from "./clashes";
 import type { projectView } from "./project";
 import type { ModelView, ModelViewRequest, ViewSource } from "../view";
-import { triangles } from "./export";
+import { DEFLECTION, triangles } from "./export";
 import { meshTree, type MeshTree } from "../collide";
 import { sweepClashes, type SweepOptions, type SweepResult } from "../sweep";
 import { linkTransforms, mat4InvertRigid, placeMatrix } from "../pose";
@@ -385,8 +385,23 @@ export class ModelBuilder {
     this.useBlobs(doc);
     if (!p) throw new KernelError("failed", "That body is gone.");
     if (!p.imported?.mesh) throw new KernelError("failed", "Recognise features works on an imported STL or 3MF body.");
-    if (p.ops?.length || p.copy)
-      throw new KernelError("failed", "Recognise features reads a body as it was imported. Use it before other steps change the body.");
+    const place = { position: p.position, rotation: p.rotation };
+    // A repaired mesh (#864, #865) is read as it stands, from the body the repairs left; any other step changes too much.
+    if (p.copy || p.ops?.some((o) => o.op !== "closeHoles" && o.op !== "removeLoose"))
+      throw new KernelError("failed", "Recognise features reads a body as it was imported or repaired. Use it before other steps change the body.");
+    if (p.ops?.length) {
+      const made = this.solid(p);
+      if (made.failures.length) throw new KernelError("failed", made.failures[0]![1]);
+      const mesh = triangles(this.oc, unplace(this.oc, made.shape, place), DEFLECTION.normal);
+      return {
+        ...move(
+          find(mesh, opts),
+          (v) => fromPartLocal(v, place),
+          (v) => fromPartLocal(v, place, true),
+        ),
+        open: !!made.body.mesh.open,
+      };
+    }
     const b = this.importedShape(p);
     const data = this.blobs[p.imported.blob];
     const t = data ? importTriangles(p.imported.format, fromBase64(data), p.imported.index) : null;
@@ -398,7 +413,6 @@ export class ModelBuilder {
       local[i + 1] = t[i + 1]! + at.y;
       local[i + 2] = t[i + 2]! + at.z;
     }
-    const place = { position: p.position, rotation: p.rotation };
     return {
       ...move(
         find(local, opts),
@@ -567,7 +581,10 @@ export class ModelBuilder {
           // A mesh that has been converted (#448) and is small enough to name takes these like any body.
           if (p.imported?.mesh && namer.off && MESH_REFUSAL[o.op]) throw new KernelError("failed", MESH_REFUSAL[o.op]!);
           if (open && o.op === "plug")
-            throw new KernelError("failed", "This mesh has gaps, so it can't be converted. Repair it in your slicer and import it again.");
+            throw new KernelError(
+              "failed",
+              "This mesh has gaps, so it can't be converted. Close them first: Check geometry finds them and offers Close holes.",
+            );
           // A surface can be split, along a plane or another surface (#882), but not joined or cut.
           if (open && (o.op === "join" || o.op === "cut" || o.op === "intersect") && !(surfaced && (o.along || o.half)))
             throw new KernelError(
