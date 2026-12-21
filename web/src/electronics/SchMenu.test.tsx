@@ -1,4 +1,4 @@
-import { act, fireEvent, render, screen } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it } from "vitest";
 import { BASICS, addLabel, addWire, emptyDesign, placePart, type ElectronicsDesign, type P2 } from "@bettercad/electronics";
@@ -7,6 +7,7 @@ import type { Command } from "../state/commands";
 import { showView, type EEdit } from "./actions";
 import ElectronicsView from "./Electronics";
 import { schMenuRows } from "./schMenuRows";
+import { robotBlocksBoard } from "@bettercad/electronics/sample-blocks";
 import { eui } from "./ui";
 
 function ledAndResistor(): ElectronicsDesign {
@@ -43,6 +44,16 @@ async function rightClick(at: P2) {
 afterEach(() => act(() => eui.reset()));
 
 describe("the schematic's right-click menu (#788)", () => {
+  it("tidies the layout from an empty spot, as a person would draw it (#1000)", async () => {
+    act(() => showView("schematic"));
+    const s = setup(robotBlocksBoard());
+    await rightClick([2000, 2000]);
+    await userEvent.click(screen.getByRole("menuitem", { name: "Tidy up the layout" }));
+    await waitFor(() => expect(s.labels).toEqual(["Tidy up"]), { timeout: 10000 });
+    expect(s.design().sheets[0]!.buses?.length).toBeGreaterThan(0);
+    await waitFor(() => expect(screen.getByRole("status", { name: "Electronics status" })).toHaveTextContent(/Laid out/));
+  });
+
   it("groups the picked parts", async () => {
     act(() => showView("schematic"));
     const s = setup(ledAndResistor());
