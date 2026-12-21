@@ -163,6 +163,12 @@ design. Wire it on the schematic to give its pads nets.
    copper too close to the edge, holes too small or too close together and text too small to print, against the
    rules you picked. One line for each cause, worst first: a board that is not routed is one line with Route it
    for me, parts off the board have Move onto the board, and tracks that are too narrow have Widen them.
+   It also looks for what a robot board gets wrong. A track thinner than the current its block states, such as a
+   motor driver's 1.2 A a motor, is listed with the width it needs, and Widen them widens each one where there is
+   room. Lay it out routes those nets wide from the start, in a net class called Power. A decoupling capacitor more
+   than 15 mm from the chip pin it steadies, a cable socket more than 15 mm from every edge, and a board with motor
+   or servo blocks, 30 mm or more each way, with no mounting holes are warnings: the board can be made, it may just
+   not work or fit well.
    The status strip says where the whole design stands: how many things there are to fix before you order, or
    Ready to order. Click it to go to the check with the first thing to fix. The order card leads with the same line.
 

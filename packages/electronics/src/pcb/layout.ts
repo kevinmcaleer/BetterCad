@@ -5,6 +5,7 @@ import { applyRoutes, autoroute, type AutorouteOptions, type AutorouteResult, ty
 import { fanOut } from "./fanout";
 import { addPour, wholeBoard } from "./pour";
 import { addStitching } from "./stitch";
+import { classForAmps, widenForAmps } from "./robot";
 
 /** The board's ground: the net named for it with the most pins on it. None: the design has no ground by name. */
 export function groundNet(nl: Netlist): string | undefined {
@@ -35,7 +36,8 @@ export function layOut(d: ElectronicsDesign, opts: AutorouteOptions = {}): Layou
   const nl = netlist(d);
   const ground = opts.nets ? undefined : groundNet(nl);
   if (!ground) return { ...autoroute(d, opts), poured: 0, stitched: 0 };
-  let design = d;
+  // Nets that carry a motor's or a supply's current route at the width it needs (#945).
+  let design = opts.nets ? d : classForAmps(d, nl);
   let poured = 0;
   for (const layer of ["top", "bottom"] as const)
     if (!design.board!.pours.some((p) => p.net === ground && p.layer === layer)) {
@@ -68,6 +70,9 @@ export function layOut(d: ElectronicsDesign, opts: AutorouteOptions = {}): Layou
     stitched = done.added;
     if (done.added) out = { ...out, design: done.design };
   }
+  // Tracks that carry a motor's or a supply's current are widened to what it needs, where they have the room (#945).
+  const wide = widenForAmps(out.design, nl);
+  if (wide.widened) out = { ...out, design: wide.design };
   return { ...out, total: out.routed + out.failed.length, ground, poured, stitched };
 }
 

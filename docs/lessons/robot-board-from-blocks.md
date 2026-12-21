@@ -89,6 +89,11 @@ Press E for the [rules check](bettercad:tool/electronics.checks). If a Needed po
 which block and which point; click the line to go there. When it only lists the Pico's unused pins, press Q and
 click each one to mark it Not connected on purpose.
 
+One warning stays, and it is worth reading: the 5 V boost gives about 1 A, and the motor driver and four servos can
+ask for 6.4 A with everything running at once. The check adds up what each block states. The board still works for
+small motors moved one at a time; for a bigger robot, power the motors and servos from the battery or a larger supply.
+The same check warns when a servo or motor signal is on a pin that cannot pulse, such as the Pico's RUN pin.
+
 Pick a block and choose Fold to a box on its card. Its inside folds away and its points stay: the sheet now reads as
 eight boxes round a Pico. Double-click a box to open it again.
 

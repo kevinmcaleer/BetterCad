@@ -3322,7 +3322,7 @@
     "url": "https://www.kicad.org/libraries/license/"
    }
   },
-  "usb-c-socket-usb-2-0-10ehrhn": {
+  "usb-c-socket-usb-2-0-17j9haf": {
    "name": "USB-C socket, USB 2.0",
    "description": "USB 2.0-only 16P Type-C Receptacle connector",
    "prefix": "J",
@@ -4116,6 +4116,11 @@
         3.2
        ]
       }
+     },
+     "supplier": {
+      "manufacturer": "Korean Hroparts Elec",
+      "mpn": "TYPE-C-31-M-12",
+      "lcsc": "C165948"
      }
     }
    ],
@@ -4326,7 +4331,7 @@
     "url": "https://www.kicad.org/libraries/license/"
    }
   },
-  "tp4056-42-esop8-g4f1h7": {
+  "tp4056-42-esop8-hhfasm": {
    "name": "TP4056-42-ESOP8",
    "description": "1A Standalone Linear Li-ion/LiPo single-cell battery charger, 4.2V ±1% charge voltage, VCC = 4.0..8.0V, SOIC-8 (SOP-8)",
    "prefix": "U",
@@ -4743,6 +4748,11 @@
         1.6
        ]
       }
+     },
+     "supplier": {
+      "manufacturer": "TOPPOWER",
+      "mpn": "TP4056-42-ESOP8",
+      "lcsc": "C16581"
      }
     }
    ],
@@ -5500,7 +5510,7 @@
     "url": "https://www.kicad.org/libraries/license/"
    }
   },
-  "dw01a-16qtdfo": {
+  "dw01a-1yaopvb": {
    "name": "DW01A",
    "description": "Overcharge, overcurrent and overdischarge protection IC for single cell lithium-ion/polymer battery",
    "prefix": "U",
@@ -5791,6 +5801,11 @@
         1.1
        ]
       }
+     },
+     "supplier": {
+      "manufacturer": "Shenzhen Fuman Elec",
+      "mpn": "DW01A",
+      "lcsc": "C85680"
      }
     }
    ],
@@ -5811,7 +5826,7 @@
     "url": "https://www.kicad.org/libraries/license/"
    }
   },
-  "ao3400a-n6k1eb": {
+  "ao3400a-1jlkelx": {
    "name": "AO3400A",
    "description": "30V Vds, 5.7A Id, N-Channel MOSFET, SOT-23",
    "prefix": "Q",
@@ -6240,6 +6255,11 @@
         1.1
        ]
       }
+     },
+     "supplier": {
+      "manufacturer": "Alpha & Omega Semicon",
+      "mpn": "AO3400A",
+      "lcsc": "C20917"
      }
     }
    ],
@@ -6256,7 +6276,7 @@
     "url": "https://www.kicad.org/libraries/license/"
    }
   },
-  "mt3608-1jz27v3": {
+  "mt3608-1nblbe1": {
    "name": "MT3608",
    "description": "High Efficiency 1.2MHz 2A Step Up Converter, 2-24V Vin, 28V Vout, 4A current limit, 1.2MHz, SOT23-6",
    "prefix": "U",
@@ -6547,6 +6567,11 @@
         1.1
        ]
       }
+     },
+     "supplier": {
+      "manufacturer": "XI'AN Aerosemi Tech",
+      "mpn": "MT3608",
+      "lcsc": "C84817"
      }
     }
    ],
@@ -6781,7 +6806,7 @@
     "url": "https://www.kicad.org/libraries/license/"
    }
   },
-  "ss34-ioslyz": {
+  "ss34-18h430": {
    "name": "SS34",
    "description": "40V 3A Schottky Diode, SMA",
    "prefix": "D",
@@ -7061,6 +7086,11 @@
         1.1
        ]
       }
+     },
+     "supplier": {
+      "manufacturer": "MDD",
+      "mpn": "SS34",
+      "lcsc": "C8678"
      }
     }
    ],
@@ -7075,7 +7105,7 @@
     "url": "https://www.kicad.org/libraries/license/"
    }
   },
-  "ams1117-3-3-io5fgz": {
+  "ams1117-3-3-jmopia": {
    "name": "AMS1117-3.3",
    "description": "1A Low Dropout regulator, positive, 3.3V fixed output, SOT-223",
    "prefix": "U",
@@ -7318,6 +7348,11 @@
         1.6
        ]
       }
+     },
+     "supplier": {
+      "manufacturer": "Advanced Monolithic Systems",
+      "mpn": "AMS1117-3.3",
+      "lcsc": "C6186"
      }
     }
    ],
@@ -7337,7 +7372,7 @@
     "url": "https://www.kicad.org/libraries/license/"
    }
   },
-  "jst-sh-4-pins-qwiic-stemma-qt-1vja3to": {
+  "jst-sh-4-pins-qwiic-stemma-qt-17lap4g": {
    "name": "JST SH, 4 pins (Qwiic, STEMMA QT)",
    "description": "Generic connector, single row, 01x04, script generated (kicad-library-utils/schlib/autogen/connector/)",
    "prefix": "J",
@@ -7656,6 +7691,11 @@
        -0.45,
        0
       ]
+     },
+     "supplier": {
+      "manufacturer": "JST",
+      "mpn": "SM04B-SRSS-TB(LF)(SN)",
+      "lcsc": "C160404"
      }
     }
    ],
@@ -11806,7 +11846,7 @@
   },
   {
    "id": "pt16",
-   "def": "usb-c-socket-usb-2-0-10ehrhn",
+   "def": "usb-c-socket-usb-2-0-17j9haf",
    "ref": "J1",
    "value": "USB-C",
    "pkg": 0
@@ -11827,7 +11867,7 @@
   },
   {
    "id": "pt42",
-   "def": "tp4056-42-esop8-g4f1h7",
+   "def": "tp4056-42-esop8-hhfasm",
    "ref": "U1",
    "value": "TP4056-42-ESOP8",
    "pkg": 0
@@ -11883,21 +11923,21 @@
   },
   {
    "id": "pt79",
-   "def": "dw01a-16qtdfo",
+   "def": "dw01a-1yaopvb",
    "ref": "U2",
    "value": "DW01A",
    "pkg": 0
   },
   {
    "id": "pt7a",
-   "def": "ao3400a-n6k1eb",
+   "def": "ao3400a-1jlkelx",
    "ref": "Q1",
    "value": "AO3400A",
    "pkg": 0
   },
   {
    "id": "pt7b",
-   "def": "ao3400a-n6k1eb",
+   "def": "ao3400a-1jlkelx",
    "ref": "Q2",
    "value": "AO3400A",
    "pkg": 0
@@ -11925,7 +11965,7 @@
   },
   {
    "id": "pta2",
-   "def": "mt3608-1jz27v3",
+   "def": "mt3608-1nblbe1",
    "ref": "U3",
    "value": "MT3608",
    "pkg": 0
@@ -11939,7 +11979,7 @@
   },
   {
    "id": "pta4",
-   "def": "ss34-ioslyz",
+   "def": "ss34-18h430",
    "ref": "D3",
    "value": "SS34",
    "pkg": 0
@@ -11974,7 +12014,7 @@
   },
   {
    "id": "ptc5",
-   "def": "ams1117-3-3-io5fgz",
+   "def": "ams1117-3-3-jmopia",
    "ref": "U4",
    "value": "AMS1117-3.3",
    "pkg": 0
@@ -11995,7 +12035,7 @@
   },
   {
    "id": "ptdj",
-   "def": "jst-sh-4-pins-qwiic-stemma-qt-1vja3to",
+   "def": "jst-sh-4-pins-qwiic-stemma-qt-17lap4g",
    "ref": "J2",
    "value": "Qwiic",
    "pkg": 0
@@ -15787,7 +15827,8 @@
         "name": "5V",
         "kind": "power-out",
         "volts": "5 V",
-        "note": "Up to 3 A from a good charger"
+        "note": "Up to 3 A from a good charger",
+        "amps": 3
        },
        {
         "label": "lb23",
@@ -16078,7 +16119,9 @@
         "label": "lbbe",
         "name": "5V",
         "kind": "power-out",
-        "volts": "5 V"
+        "volts": "5 V",
+        "note": "About 1 A from one cell",
+        "amps": 1
        },
        {
         "label": "lbbf",
@@ -16146,7 +16189,8 @@
         "name": "3V3",
         "kind": "power-out",
         "volts": "3.3 V",
-        "note": "Up to about 800 mA"
+        "note": "Up to about 800 mA",
+        "amps": 0.8
        },
        {
         "label": "lbcq",
@@ -16397,25 +16441,29 @@
         "label": "lbi0",
         "name": "A+",
         "kind": "load",
-        "note": "Motor A"
+        "note": "Motor A",
+        "amps": 1.2
        },
        {
         "label": "lbi1",
         "name": "A-",
         "kind": "load",
-        "note": "Motor A"
+        "note": "Motor A",
+        "amps": 1.2
        },
        {
         "label": "lbi2",
         "name": "B+",
         "kind": "load",
-        "note": "Motor B"
+        "note": "Motor B",
+        "amps": 1.2
        },
        {
         "label": "lbi3",
         "name": "B-",
         "kind": "load",
-        "note": "Motor B"
+        "note": "Motor B",
+        "amps": 1.2
        },
        {
         "label": "lbi4",
@@ -16423,7 +16471,8 @@
         "kind": "power-in",
         "volts": "2.7 to 10.8 V",
         "note": "Motor supply",
-        "required": true
+        "required": true,
+        "amps": 2.4
        },
        {
         "label": "lbi5",
@@ -16553,7 +16602,8 @@
         "kind": "power-in",
         "volts": "5 to 6 V",
         "note": "Servo supply, not the 3.3 V rail",
-        "required": true
+        "required": true,
+        "amps": 4
        },
        {
         "label": "lbkm",
