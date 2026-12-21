@@ -130,7 +130,8 @@ export function setVia(d: ElectronicsDesign, id: Id, change: { diameter?: number
 /** What the autorouter (#647) lays for one connection: a run of track on each side it uses, and the vias between. */
 export interface Route {
   net: string;
-  tracks: { layer: Layer; pts: P2[]; arcs?: number[] }[];
+  /** Each run's width, where an area rule asks for its own (#989); none: the net's. */
+  tracks: { layer: Layer; pts: P2[]; arcs?: number[]; width?: number }[];
   vias: P2[];
   /** A size for its vias other than the net's: a fan-out's smaller ones (#746). */
   viaSize?: { diameter: number; drill: number };
@@ -139,7 +140,7 @@ export interface Route {
 /** Lays routes the autorouter found. */
 export function applyRoutes(d: ElectronicsDesign, routes: Route[]): ElectronicsDesign {
   for (const r of routes) {
-    for (const t of r.tracks) d = addTrack(d, r.net, t.layer, t.pts, undefined, t.arcs);
+    for (const t of r.tracks) d = addTrack(d, r.net, t.layer, t.pts, t.width, t.arcs);
     for (const v of r.vias) {
       d = addVia(d, r.net, v[0], v[1]);
       const made = r.viaSize && d.board?.vias.find((x) => x.net === r.net && key(x.x, x.y) === key(v[0], v[1]));
