@@ -39,6 +39,7 @@ import { meshSolid } from "./occt/imports";
 import { plug } from "./occt/plug";
 import {
   boundaryFill,
+  deleteFaces,
   extend,
   mergeFaces,
   openEdges,
@@ -730,6 +731,31 @@ const cases: Record<string, (oc: OC) => TopoDS_Shape> = {
     const flat = (z: number) => place(oc, sheetOf(oc, box(oc, { x: 40, y: 40, z: 1 }), [5], 0), { position: { x: 0, y: 0, z: z - 1 } });
     const wall = place(oc, uncapped(oc, cylinder(oc, { x: 20, y: 20, z: 40 }), { across: [0, 0, 1] }), { position: { x: 0, y: 0, z: -5 } });
     return boundaryFill(oc, [wall, flat(0), flat(10), flat(30)], [[0, 0, 5]]);
+  },
+  // Delete face (#884): a filleted corner made sharp again, and a boss taken off a box, the faces beside them grown
+  // to close the gap.
+  "delete-face-fillet": (oc) => {
+    const b = box(oc, { x: 20, y: 20, z: 20 });
+    const corner = elements(oc, b, "edge").findIndex((e) => {
+      const q = boundingBox(oc, e);
+      return q.max[2] - q.min[2] > 15 && q.min[0] > 9.9 && q.min[1] > 9.9;
+    });
+    const f = fillet(oc, b, [corner], 3);
+    const flat = (q: ReturnType<typeof boundingBox>) => [0, 1, 2].some((i) => q.max[i]! - q.min[i]! < 0.01);
+    return deleteFaces(
+      oc,
+      f,
+      elements(oc, f, "face").flatMap((x, i) => (flat(boundingBox(oc, x)) ? [] : [i])),
+    );
+  },
+  "delete-face-boss": (oc) => {
+    const post = place(oc, cylinder(oc, { x: 8, y: 8, z: 10 }), { position: { x: 0, y: 0, z: 20 } });
+    const b = boolean(oc, "join", box(oc, { x: 20, y: 20, z: 20 }), [post]);
+    return deleteFaces(
+      oc,
+      b,
+      elements(oc, b, "face").flatMap((x, i) => (boundingBox(oc, x).max[2] > 20.01 ? [i] : [])),
+    );
   },
   "fillet-open-box": (oc) => {
     const b = box(oc, { x: 30, y: 30, z: 10 });

@@ -259,3 +259,45 @@ test("fill the space an open box and its lid close off", async ({ page }) => {
   await page.getByRole("treeitem", { name: /Fill 1/ }).click();
   await expect(page.getByText("8,000 mm³")).toBeVisible({ timeout: 20_000 });
 });
+
+// Delete face (#884): a fillet taken off a box by deleting its round face; the flat faces beside it grow back to a
+// sharp corner, so the box holds 8,000 mm³ again. Then the top deleted with Heal off leaves an open box.
+test("delete a fillet's face to get the sharp corner back", async ({ page }) => {
+  await page.setViewportSize({ width: 1400, height: 900 });
+  await page.addInitScript(() => localStorage.removeItem("bettercad.toolbar"));
+  await page.goto("/");
+  await page.getByRole("button", { name: "Library" }).click();
+  await page.getByRole("button", { name: "Box", exact: true }).click();
+  await expect(page.locator(".bc-view-engine")).toHaveCount(0, { timeout: 60_000 });
+  await page.waitForTimeout(800);
+
+  await page.keyboard.press("g");
+  await click(page, 10, -10, 10);
+  await expect(page.getByText("1 edge on Box 1.")).toBeVisible();
+  await page.getByRole("textbox", { name: "Radius" }).fill("4");
+  await page.getByRole("textbox", { name: "Radius" }).press("Enter");
+  await expect(page.getByText("Filleted 1 edge of Box 1, 4 mm")).toBeVisible();
+
+  await page.getByRole("tab", { name: "Surface" }).click();
+  await page.getByRole("button", { name: "Modify", exact: true }).click();
+  await page.getByRole("menuitem", { name: /^Delete face/ }).click();
+  await expect(page.getByText("Click the faces to delete.").first()).toBeVisible({ timeout: 20_000 });
+  const panel = page.getByRole("group", { name: "Delete face options" });
+  await expect(panel.getByRole("checkbox", { name: "Heal" })).toBeChecked();
+  // The middle of the round face: 4 mm in from the corner along both sides, less the radius times 1 − 1/√2.
+  await click(page, 8.83, -8.83, 10);
+  await expect(panel.getByText("1 selected", { exact: true })).toBeVisible();
+  await page.keyboard.press("Enter");
+  await expect(page.getByText("Deleted 1 face of Box 1")).toBeVisible();
+  await expect(page.getByRole("button", { name: /^Delete face 1, 1 face off Box 1, healed/ })).toBeVisible();
+  await page.getByRole("treeitem", { name: /Box 1/ }).click();
+  await expect(page.getByText("8,000 mm³")).toBeVisible({ timeout: 20_000 });
+
+  await page.getByRole("button", { name: "Modify", exact: true }).click();
+  await page.getByRole("menuitem", { name: /^Delete face/ }).click();
+  await panel.getByRole("checkbox", { name: "Heal" }).uncheck();
+  await click(page, 0, 0, 20);
+  await expect(panel.getByText("1 selected", { exact: true })).toBeVisible();
+  await page.keyboard.press("Enter");
+  await expect(page.getByText("Deleted 1 face of Box 1, left open")).toBeVisible();
+});

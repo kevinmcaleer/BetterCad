@@ -273,6 +273,7 @@ export interface BodyOp {
     | "thicken"
     | "extend"
     | "untrim"
+    | "deleteFace"
     | "mergeFaces"
     | "hole"
     | "plug";
@@ -626,9 +627,9 @@ export interface FinishFeature extends FeatureBase {
    * Push/pull (#65) moves one flat face along its normal: out joins, in cuts. Offset face (#264) moves several faces,
    * flat or round, with their neighbours stretched to meet them. Both sizes are signed: out is positive.
    */
-  type: "fillet" | "chamfer" | "shell" | "pushpull" | "offsetFace" | "thicken" | "extend" | "untrim" | "mergeFaces";
+  type: "fillet" | "chamfer" | "shell" | "pushpull" | "offsetFace" | "thicken" | "extend" | "untrim" | "mergeFaces" | "deleteFace";
   part: string;
-  /** Edges for fillet, chamfer, extend and untrim (#878, an edge of each hole); faces to leave open for shell; none for Merge faces (#881). */
+  /** Edges for fillet, chamfer, extend and untrim (#878, an edge of each hole); faces to leave open for shell or to delete (#884); none for Merge faces (#881). */
   refs: number[];
   /**
    * The same edges or faces by their names (#47), so they are found again when an earlier step changes the body.
@@ -643,6 +644,11 @@ export interface FinishFeature extends FeatureBase {
   side?: ThickenSide;
   /** Extend (#879) only: how the surface leaves its edge. `size` is how far; negative only for perpendicular. */
   how?: ExtendHow;
+  /**
+   * Delete face (#884) only: leave the body open where the faces were, so it becomes a surface. Left out, the faces
+   * round them grow to close the gap, as when a fillet, a chamfer, a boss or a hole is taken off.
+   */
+  open?: true;
 }
 /** Which way Thicken grows a surface's wall. */
 export type ThickenSide = "out" | "in" | "both";
@@ -1172,6 +1178,7 @@ export const FEATURE_LABEL: Record<FeatureType, string> = {
   thicken: "Thicken",
   extend: "Extend",
   untrim: "Untrim",
+  deleteFace: "Delete face",
   mergeFaces: "Merge faces",
   surface: "Offset surface",
   revolve: "Revolve",
@@ -1325,6 +1332,7 @@ const BUILT = new Set<string>([
   "extend",
   "untrim",
   "mergeFaces",
+  "deleteFace",
   "surface",
   "hole",
   "decal",
@@ -2237,6 +2245,19 @@ export function build(doc: ModelDoc, upTo = doc.features.length): Build {
         t.ops = [...(t.ops ?? []), { op: f.type, refs: [...f.refs], ...(f.names ? { names: [...f.names] } : {}), feature: f.id }];
         break;
       }
+      case "deleteFace": {
+        const t = parts[find(f.part)];
+        if (!t) {
+          failed.set(f.id, "The body its faces were on is gone");
+          break;
+        }
+        if (!f.refs.length) {
+          failed.set(f.id, "Pick the faces to delete");
+          break;
+        }
+        t.ops = [...(t.ops ?? []), { op: f.open ? "unface" : "deleteFace", refs: [...f.refs], ...(f.names ? { names: [...f.names] } : {}), feature: f.id }];
+        break;
+      }
       case "extend": {
         const t = parts[find(f.part)];
         if (!t) {
@@ -2871,6 +2892,7 @@ export function featureParts(f: Feature): string[] {
     case "extend":
     case "untrim":
     case "mergeFaces":
+    case "deleteFace":
     case "hole":
     case "mount":
       return [f.part];
@@ -3051,6 +3073,10 @@ export function featureSummary(doc: ModelDoc, f: Feature): string {
     }
     case "mergeFaces":
       return `Faces of ${who([f.part])} on the same surface`;
+    case "deleteFace": {
+      const n = f.refs.length;
+      return `${n === 1 ? "1 face" : `${n} faces`} off ${who([f.part])}, ${f.open ? "left open" : "healed"}`;
+    }
     case "extend": {
       const n = f.refs.length;
       const how = f.how === "tangent" ? "at a tangent" : f.how === "perpendicular" ? "square to it" : "following its curve";
@@ -3169,7 +3195,7 @@ export function updateExtrude(doc: ModelDoc, id: string, change: Partial<Extrude
   return { ...doc, features: doc.features.map((f) => (f.id === id && f.type === "extrude" ? { ...f, ...change } : f)) };
 }
 
-export type FinishParams = Pick<FinishFeature, "type" | "part" | "refs" | "size" | "outside" | "side" | "how"> & { names?: string[] };
+export type FinishParams = Pick<FinishFeature, "type" | "part" | "refs" | "size" | "outside" | "side" | "how" | "open"> & { names?: string[] };
 
 /** Adds a Fillet, Chamfer or Shell step at `at` (the marker), or at the end. */
 export function addFinish(doc: ModelDoc, params: FinishParams, id = newId("f"), at?: number): ModelDoc {
@@ -3192,7 +3218,8 @@ export function updateFinish(doc: ModelDoc, id: string, change: Partial<FinishPa
           f.type !== "thicken" &&
           f.type !== "extend" &&
           f.type !== "untrim" &&
-          f.type !== "mergeFaces")
+          f.type !== "mergeFaces" &&
+          f.type !== "deleteFace")
       )
         return f;
       const next = { ...f, ...change } as FinishFeature;
