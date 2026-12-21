@@ -43,7 +43,7 @@ USB1.D-: J1:A7 J1:B7
 Nothing.
 
 ## Schematic check
-Nothing.
+warning block-amps: 5 V boost from a LiPo gives about 1 A, but Two DC motors (DRV8833) at 2.4 A and Four servo headers at 4 A can ask for 6.4 A with everything running at once.
 
 ## Board check
 error unrouted: BOOST1.5V still has 13 connections to route.
@@ -83,6 +83,7 @@ error unrouted: USB1.CC1 still has 1 connection to route.
 error unrouted: USB1.CC2 still has 1 connection to route.
 error unrouted: USB1.D+ still has 1 connection to route.
 error unrouted: USB1.D- still has 1 connection to route.
+warning no-holes: The board has no mounting holes, so nothing holds it in a case or on a chassis.
 warning silk-pad: A1's name is printed over A1 pad 21. The ink is cut away there.
 warning silk-pad: C10's name is printed over U5 pad 9. The ink is cut away there.
 warning silk-pad: C6's name is printed over U4 pad 2. The ink is cut away there.
