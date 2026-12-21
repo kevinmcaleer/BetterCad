@@ -1200,7 +1200,7 @@ test.describe("on a wide screen", () => {
     await expect(dialog.getByRole("region", { name: "Preview of the files" }).getByRole("img", { name: /seen from the top/ })).toBeVisible();
   });
 
-  test("open the robot board from blocks: eight blocks round a Pico, one warning in the rules check, on a board (#776)", { tag: "@journey" }, async ({ page }) => {
+  test("open the robot board from blocks: eight blocks round a Pico, one warning in the check, on a board (#776)", { tag: "@journey" }, async ({ page }) => {
     test.setTimeout(90_000);
     await page.goto("/");
     await page.getByRole("group", { name: "View cube" }).waitFor();
