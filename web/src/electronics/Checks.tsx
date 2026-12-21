@@ -2,7 +2,8 @@ import { useEffect, useId, useMemo, useState } from "react";
 import type { CheckLevel, ElectronicsDesign } from "@bettercad/electronics";
 import { RULES, check, levelOf, setLevel, tally, tallyText, waive, type CheckResult } from "@bettercad/electronics/erc";
 import type { ReactNode } from "react";
-import { Button, ESC, FeaturePanel, PanelNote, cx, useEscape } from "@bettercad/ui";
+import { FIXES, blockWords, fixGroup, groupChecks, type CheckGroup } from "@bettercad/electronics/checkGroups";
+import { Button, ESC, FeaturePanel, MenuButton, PanelNote, cx, useEscape } from "@bettercad/ui";
 import type { EEdit } from "./actions";
 import { PinTable } from "./PinTable";
 import { eui } from "./ui";
@@ -70,9 +71,20 @@ export default function ChecksCard(p: { design: ElectronicsDesign; edit: EEdit; 
 /** The card both checks share: the schematic's rules and the board's (#644) list, waive and set levels the same way. */
 export function ChecksPanel({ design, edit, readOnly, onClose, title, results, rules: ruleList, clean, onWaive, children, more }: ChecksPanelProps) {
   const id = useId();
-  const live = results.filter((r) => r.waived === undefined);
-  const waived = results.filter((r) => r.waived !== undefined);
-  const count = tally(results);
+  // A block's own nets read by the block's name on the sheet (#940).
+  const words = useMemo(() => blockWords(design), [design]);
+  const said = useMemo(() => results.map((r) => ({ ...r, text: words(r.text) })), [results, words]);
+  const live = said.filter((r) => r.waived === undefined);
+  const waived = said.filter((r) => r.waived !== undefined);
+  // One line for each cause, worst first (#940): the count is of causes, not of results.
+  const groups = useMemo(() => groupChecks(said, (rule) => ruleList.find((r) => r.id === rule)?.label ?? rule), [said, ruleList]);
+  const count = {
+    errors: groups.filter((g) => g.level === "error").length,
+    warnings: groups.filter((g) => g.level === "warning").length,
+    waived: tally(results).waived,
+  };
+  const [open, setOpen] = useState<string | null>(null);
+  const [failed, setFailed] = useState("");
   const [at, setAt] = useState<string | null>(null);
   const [waiving, setWaiving] = useState<string | null>(null);
   const [note, setNote] = useState("");
@@ -95,7 +107,22 @@ export function ChecksPanel({ design, edit, readOnly, onClose, title, results, r
     go(live[(i < 0 ? (by > 0 ? 0 : live.length - 1) : i + by + live.length) % live.length]!);
   };
 
-  const row = (r: Result) => (
+  const fix = (g: CheckGroup) => {
+    setFailed("");
+    if (g.fix === "route") return eui.set({ card: "autoroute", spot: null });
+    const next = fixGroup(design, g);
+    if (typeof next === "string") {
+      setFailed(next);
+      const first = g.results[0];
+      if (first) go(first);
+      return;
+    }
+    edit(() => next, FIXES[g.fix!].step);
+  };
+  const fixButton = (g: CheckGroup) =>
+    g.fix && !readOnly ? <Button size="dense" variant="primary" label={FIXES[g.fix].label} title={FIXES[g.fix].title} onClick={() => fix(g)} /> : null;
+
+  const row = (r: Result, more?: ReactNode) => (
     <li key={r.key} className={cx(`bc-ec-check-${r.waived !== undefined ? "waived" : r.level}`, at === r.key && "bc-on")}>
       <button type="button" className="bc-ec-check-go" aria-current={at === r.key || undefined} onClick={() => go(r)}>
         <span className="bc-ec-check-level">{r.waived !== undefined ? "Waived" : r.level === "error" ? "Error" : "Warning"}</span>
@@ -132,19 +159,47 @@ export function ChecksPanel({ design, edit, readOnly, onClose, title, results, r
             <Button size="dense" variant="secondary" label="Keep" title="Leave the result as it is" onClick={() => setWaiving(null)} />
           </form>
         ) : (
-          <Button
-            size="dense"
-            variant="secondary"
-            label="Waive"
-            title="This one is fine: stop counting it, with a note saying why"
-            onClick={() => {
-              setNote("");
-              setWaiving(r.key);
-            }}
-          />
+          <div className="bc-ec-check-acts">
+            {more}
+            <MenuButton
+              label={`More for: ${r.text}`}
+              entries={[
+                {
+                  id: "waive",
+                  label: "Waive it, with a note",
+                  onSelect: () => {
+                    setNote("");
+                    setWaiving(r.key);
+                  },
+                },
+              ]}
+              trigger={(props) => <Button {...props} size="dense" variant="secondary" label="More" title="More: waive this one if it is fine as it is" />}
+            />
+          </div>
         ))}
     </li>
   );
+
+  /** A cause: one result as its own line, or a line that opens to show each of its results. */
+  const cause = (g: CheckGroup) => {
+    if (g.results.length === 1) return row(g.results[0]!, fixButton(g));
+    const shown = open === g.rule;
+    return (
+      <li key={g.rule} className={`bc-ec-check-${g.level}`}>
+        <button type="button" className="bc-ec-check-go" aria-expanded={shown} onClick={() => setOpen(shown ? null : g.rule)}>
+          <span className="bc-ec-check-level">{g.level === "error" ? "Error" : "Warning"}</span>
+          <span className="bc-ec-check-text">{g.title}</span>
+          <span className="bc-note">{shown ? g.hint : `${g.hint} Click to list them.`}</span>
+        </button>
+        {fixButton(g)}
+        {shown && (
+          <ul className="bc-ec-check-list bc-ec-check-inside" aria-label={g.title}>
+            {g.results.map((r) => row(r))}
+          </ul>
+        )}
+      </li>
+    );
+  };
 
   return (
     <FeaturePanel
@@ -164,10 +219,11 @@ export function ChecksPanel({ design, edit, readOnly, onClose, title, results, r
         </div>
       )}
       {children}
+      {failed && <PanelNote live>{failed}</PanelNote>}
       {results.length > 0 && (
         <ul className="bc-ec-check-list" aria-label="Results">
-          {live.map(row)}
-          {waived.map(row)}
+          {groups.map(cause)}
+          {waived.map((r) => row(r))}
         </ul>
       )}
       <button type="button" className="bc-ec-check-rules" aria-expanded={rules} aria-controls={`${id}r`} onClick={() => setRules(!rules)}>

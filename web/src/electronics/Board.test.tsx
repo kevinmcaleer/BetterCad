@@ -53,7 +53,8 @@ describe("the board check card", () => {
       ]),
       (design, edit) => <BoardChecks design={design} edit={edit} onClose={() => {}} />,
     );
-    expect(screen.getByRole("status")).toHaveTextContent("1 error and 2 warnings to look at.");
+    // Causes are counted, not results (#940): the track's two loose ends are one line.
+    expect(screen.getByRole("status")).toHaveTextContent("1 error and 1 warning to look at.");
     expect(screen.getByText(/Checked against Safe for most board houses/)).toBeInTheDocument();
     const edge = within(screen.getByRole("list", { name: "Results" })).getByRole("button", { name: /A track on no net is over the board's edge/ });
     await userEvent.click(edge);
@@ -71,8 +72,11 @@ describe("the board check card", () => {
       ]),
       (design, edit) => <BoardChecks design={design} edit={edit} onClose={() => {}} />,
     );
-    expect(screen.getByRole("status")).toHaveTextContent("2 warnings to look at.");
-    await userEvent.click(screen.getAllByRole("button", { name: "Waive" })[0]!);
+    expect(screen.getByRole("status")).toHaveTextContent("1 warning to look at.");
+    // The two ends are inside one line; Waive is in each result's More menu (#940).
+    await userEvent.click(screen.getByRole("button", { name: /2 tracks end in mid air/ }));
+    await userEvent.click(screen.getAllByRole("button", { name: "More" })[0]!);
+    await userEvent.click(screen.getByRole("menuitem", { name: "Waive it, with a note" }));
     await userEvent.type(screen.getByLabelText("Why it is fine"), "A test point{Enter}");
     expect(screen.getByRole("status")).toHaveTextContent("1 warning to look at. 1 waived.");
     await userEvent.click(screen.getByRole("button", { name: "Choose the rules" }));

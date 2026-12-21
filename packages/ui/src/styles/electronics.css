@@ -1436,3 +1436,48 @@ button.bc-ec-pill {
   gap: var(--bc-space-2);
   white-space: nowrap;
 }
+/* A check result's buttons: its fix, then More (#940). */
+.bc-ec-check-acts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--bc-space-2);
+}
+/* The results inside a cause's line. */
+.bc-ec-check-list .bc-ec-check-inside {
+  width: 100%;
+  max-height: none;
+  overflow: visible;
+}
+/* The Ready to order reading at the top of the order card (#941). */
+.bc-ec-ready {
+  justify-self: stretch;
+  margin: 0;
+  padding: var(--bc-space-3) var(--bc-space-5);
+  border: 0;
+  border-radius: var(--bc-radius-sm);
+  background: var(--bc-color-hover);
+  color: var(--bc-color-ink);
+  font: inherit;
+  font-weight: var(--bc-type-small-strong-weight);
+  text-align: left;
+}
+button.bc-ec-ready {
+  cursor: pointer;
+}
+.bc-ec-ready.bc-warn {
+  background: var(--bc-color-warn-soft);
+  color: var(--bc-color-warn-ink);
+}
+/* Join it for me (#943): what it will join and what it leaves, before it is made. */
+.bc-ec-join-plan {
+  display: grid;
+  gap: var(--bc-space-2);
+  padding: var(--bc-space-4);
+  border: 1px solid var(--bc-color-line);
+  border-radius: var(--bc-radius-sm);
+}
+.bc-ec-join-plan ul {
+  margin: 0;
+  padding-left: var(--bc-space-8);
+  font-size: var(--bc-type-small-size);
+}

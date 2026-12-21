@@ -66,7 +66,7 @@ and pin 2 to its B-. This is where the LiPo cell plugs in.
 ## Add a sensor socket
 
 From the Connectors shelf, place Qwiic / STEMMA QT connector under the regulator. Join its 3V3 to the regulator's 3V3. Then pick
-the Qwiic block and choose Join I2C: it joins SDA and SCL to the Pico's first free I2C pair in one step.
+the Qwiic block and choose Join I2C: it joins SDA and SCL to the Pico's first free I2C pair in one step. Or choose Join it for me on any block: it lists the points it can join safely, joins them when you say so, and tells you which ones are left for you.
 
 <!-- done: joined qwiic.SDA pico -->
 

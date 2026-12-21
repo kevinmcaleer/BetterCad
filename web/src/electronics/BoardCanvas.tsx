@@ -51,6 +51,7 @@ import { drawBoard, type LayerId } from "./drawBoard";
 import { getBoardClip, setBoardClip } from "./clip";
 import { boxBoard, handleAt, handlesOf, hitBoard, placementBox } from "./hitBoard";
 import { addAreaCorner, moveAreaCorner, moveTrackCorner, removeAreaCorner } from "@bettercad/electronics/pcb/corners";
+import { type BoardGrip, boardGripAt, boxResized, gripCursor, plainBoard, setBoardBox } from "@bettercad/electronics/pcb/resize";
 import { measureSnap, measureText } from "./measure";
 import { addDimension, addNoteLine, addNoteText, offsetThrough } from "@bettercad/electronics/pcb/notes";
 import { clearOf } from "./SchematicCanvas";
@@ -165,7 +166,13 @@ export function BoardCanvas({ design, edit, readOnly }: BoardCanvasProps) {
     slide?: { id: string; piece: number; from: P2; board: NonNullable<ElectronicsDesign["board"]> };
     /** A corner held (#742): a track's bend or an area's corner, worked out from the board as it was picked up. */
     corner?: { kind: "track" | "area"; id: string; i: number; design: ElectronicsDesign };
+    /** An edge or corner of a plain board held (#950), worked out from the board as it was picked up. */
+    resize?: { grip: BoardGrip; design: ElectronicsDesign };
   } | null>(null);
+  /** The edge or corner of the board under the pointer, or being dragged: it shows which way it goes. */
+  const [grip, setGrip] = useState<BoardGrip | null>(null);
+  /** The board's size as it is dragged, said until the next press. */
+  const [sizeSaid, setSizeSaid] = useState("");
   /** The corner last picked, for Delete. */
   const [corner, setCorner] = useState<{ id: string; i: number } | null>(null);
   const pictureFile = useRef<HTMLInputElement>(null);
@@ -314,6 +321,25 @@ export function BoardCanvas({ design, edit, readOnly }: BoardCanvasProps) {
     const hits = hitBoard(design, pads, p, tol, shown, ui.pick, !hidden.has("notes"));
     const small = (h: (typeof hits)[number]) => h.kind !== "pad" && h.kind !== "part" && h.kind !== "area";
     return hits.find(small) ?? hits.find((h) => h.kind === "part") ?? hits.find((h) => h.kind === "pad") ?? hits.find((h) => h.kind === "area");
+  };
+  /**
+   * The edge or corner of a plain board under a point (#950). Parts, pads, tracks and holes there win, so a connector
+   * on the edge still picks; a pour's own edge does not, because a pour over the whole board lies on the outline.
+   */
+  const gripAt = (p: Pointer): BoardGrip | null => {
+    const plain = board && !readOnly && tool === "select" ? plainBoard(board) : null;
+    if (!plain) return null;
+    const found = boardGripAt(plain, p.world, (p.touch ? 12 : 5) / view.scale);
+    if (!found) return null;
+    const hit = hitAt(p.world);
+    return !hit || (hit.kind === "area" && !ui.selected.includes(hit.id)) ? found : null;
+  };
+  /** The picked-up board with a grip dragged to a point, and what to say about it. */
+  const resized = (from: ElectronicsDesign, g: BoardGrip, to: P2) => {
+    const box = boxResized(plainBoard(from.board!)!, g, to);
+    const off = from.board!.placements.filter((pl) => pl.x < box.x || pl.x > box.x + box.w || pl.y < box.y || pl.y > box.y + box.h).length;
+    const size = `The board is ${mm(box.w)} × ${mm(box.h)} mm.`;
+    return { design: setBoardBox(from, box), says: off ? `${size} ${off} ${off === 1 ? "part is" : "parts are"} off it now.` : size };
   };
   /** The copper with a net under a point: where a track can start or end. */
   const copperAt = (p: P2, net?: string): { net: string; at: P2; layer?: Layer } | null => {
@@ -562,6 +588,14 @@ export function BoardCanvas({ design, edit, readOnly }: BoardCanvasProps) {
       return true;
     }
     setCorner(null);
+    setSizeSaid("");
+    const edge = p.shift ? null : gripAt(p);
+    if (edge) {
+      setGrip(edge);
+      eui.set({ selected: [], net: null, spot: null });
+      drag.current = { ids: [], last: snap(p.world, grid), key: `ec-board-resize-${(run += 1)}`, resize: { grip: edge, design } };
+      return true;
+    }
     const hit = hitAt(p.world);
     if (!hit) {
       if (p.touch) return false;
@@ -594,6 +628,12 @@ export function BoardCanvas({ design, edit, readOnly }: BoardCanvasProps) {
       const dy = s[1] - d.last[1];
       if (dx || dy) {
         d.last = s;
+        if (d.resize) {
+          const next = resized(d.resize.design, d.resize.grip, s);
+          setSizeSaid(next.says);
+          edit(() => next.design, "Resize the board", d.key);
+          return;
+        }
         const cn = d.corner;
         if (cn) {
           if (cn.kind === "area") edit(() => moveAreaCorner(cn.design, cn.id, cn.i, s), "Move a corner", d.key);
@@ -631,7 +671,10 @@ export function BoardCanvas({ design, edit, readOnly }: BoardCanvasProps) {
       }
       return;
     }
-    if (!p.touch) setHover(hitAt(p.world)?.id ?? null);
+    if (p.touch) return;
+    const edge = gripAt(p);
+    setGrip(edge);
+    setHover(edge ? null : (hitAt(p.world)?.id ?? null));
   };
 
   const click = (p: Pointer) => {
@@ -734,14 +777,30 @@ export function BoardCanvas({ design, edit, readOnly }: BoardCanvasProps) {
       else if (!p.shift) eui.set({ selected: [], net: null, spot: null });
       setBox(null);
     }
+    if (drag.current?.resize) {
+      if (p.touch) setGrip(null);
+      // A click on the edge that did not drag picks what lies there: a pour over the whole board is on the outline.
+      const hit = moved ? undefined : hitAt(p.world);
+      if (hit) eui.set({ selected: [hit.id], net: hit.net || null, spot: null });
+    }
     drag.current = null;
   };
 
   // The corners the one picked track or area shows to drag (#742).
   const handles = useMemo(() => {
+    // A plain board's edge under the pointer shows the eight places it drags by (#950).
+    const plain = grip && board && tool === "select" && !readOnly ? plainBoard(board) : null;
+    if (plain) {
+      const xs = [plain.x, plain.x + plain.w / 2, plain.x + plain.w];
+      const ys = [plain.y, plain.y + plain.h / 2, plain.y + plain.h];
+      const pts = xs.flatMap((x, i) => ys.flatMap((y, k): P2[] => (i === 1 && k === 1 ? [] : [[x, y]])));
+      const at = (v: "min" | "max" | undefined) => (v === "min" ? 0 : v === "max" ? 2 : 1);
+      const n = at(grip!.x) * 3 + at(grip!.y);
+      return { pts, picked: n > 4 ? n - 1 : n };
+    }
     const one = tool === "select" && !readOnly && ui.selected.length === 1 && board ? handlesOf(board, ui.selected[0]!) : null;
     return one ? { pts: one.handles.map((i) => one.pts[i]!), picked: corner?.id === ui.selected[0] ? one.handles.indexOf(corner.i) : undefined } : undefined;
-  }, [board, ui.selected, tool, readOnly, corner]);
+  }, [board, ui.selected, tool, readOnly, corner, grip]);
   // The piece of track that would go down on the next click.
   const ghost = useMemo(() => {
     if (placing && withGhost && at) {
@@ -847,7 +906,7 @@ export function BoardCanvas({ design, edit, readOnly }: BoardCanvasProps) {
         }
         view={view}
         onView={setView}
-        cursor={tool !== "select" ? "crosshair" : hover ? "move" : "default"}
+        cursor={tool !== "select" ? "crosshair" : grip ? gripCursor(grip) : hover ? "move" : "default"}
         drawKey={[
           design,
           withGhost,
@@ -1014,6 +1073,11 @@ export function BoardCanvas({ design, edit, readOnly }: BoardCanvasProps) {
           e.target.value = "";
         }}
       />
+      {sizeSaid && tool === "select" && !said && clashes.length === 0 && !asking && (
+        <div className="bc-ec-routebar" role="group" aria-label="Board size">
+          <p role="status">{sizeSaid}</p>
+        </div>
+      )}
       {said && tool === "select" && clashes.length === 0 && !asking && (
         <div className="bc-ec-routebar" role="group" aria-label="Picture">
           <p role="status">{said}</p>

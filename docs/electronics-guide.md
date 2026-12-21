@@ -44,6 +44,9 @@ Raspberry Pi Pico with two servo headers, routed and ready to order. The lesson
 6. **Check it.** Press E for the rules check. It lists pins left unconnected, outputs wired together, nets with one
    pin and more, each with a way to fix it. Click a line to go to the spot. Choose the rules shows a table of which
    pin types may meet; click a cell to make that pair fine, a warning or an error.
+   Each cause is one line: ten open pins are "10 pins are not connected", and the line opens to show each one.
+   Some lines have a button that fixes them, such as Mark not connected for pins you are leaving open. If a result
+   is fine as it is, choose More, then Waive it, with a note.
 
 ![The rules check, open over the schematic](images/electronics-check.png)
 
@@ -66,6 +69,11 @@ level shifters, Qwiic and other connectors. More about each is in [electronics-b
 2. **Join it up.** Pick the block. The card lists its points: Joined, Open or Needed, with the voltage each one
    takes. Connect to… beside a point offers the pins and points it can safely join; Join I2C joins SDA and SCL to a
    free I2C pair on your microcontroller in one go. Ground joins by itself.
+   **Join it for me** does all the points that have one clear place to go: I2C to a bus, a 3.3 V or 5 V supply
+   to the same voltage, and each signal the block needs to a free microcontroller pin that can do the job (any
+   pin for PWM, GP26 to GP28 for analogue, the serial pins for TX and RX). It shows the list first, and says why it
+   left the rest: a motor supply that takes a range of voltages, a motor's own connector, or a 5 V output that a
+   3.3 V pin must not see.
 3. **Check it.** The rules check (E) says when a Needed point is open, when two outputs drive one net, when a 5 V
    output feeds a 3.3 V input, and when an I2C bus has no pull-ups or too many.
 4. **Tidy up.** Drag the outline to move the whole block. Fold to a box hides its inside and leaves its points;
@@ -126,6 +134,9 @@ design. Wire it on the schematic to give its pads nets.
    logic), or a clearance and track width of their own inside an area, such as under a fine-pitch chip.
    Most boards need two copper layers. Layers gives you four or six: the inner ones show in the Layers card, L steps
    through them while you route, and a pour over the whole board on an inner layer makes it a ground or power plane.
+   A plain rectangular board also resizes by hand: with the Select tool, drag any edge or corner of the board. The
+   size shows as you drag, parts stay where they are, and a pour over the whole board follows. A board that follows
+   a sketch or a face keeps the model's shape, so change it in the model.
 2. **Place the parts.** Drag them into place. R turns a part, X flips it to the other side of the board, K locks it.
    Thin lines show which pads still need joining. Pick a track or a via and its net's section can give the net a
    colour for its lines, or hide them, handy for ground before the pour is drawn. Hidden lines still count as left
@@ -150,7 +161,10 @@ design. Wire it on the schematic to give its pads nets.
    Ctrl+V. They are laid out and routed the same way, on their own nets.
 6. **Check it.** Press E for the board check. It finds shorts, gaps that are too small, connections left to route,
    copper too close to the edge, holes too small or too close together and text too small to print, against the
-   rules you picked.
+   rules you picked. One line for each cause, worst first: a board that is not routed is one line with Route it
+   for me, parts off the board have Move onto the board, and tracks that are too narrow have Widen them.
+   The status strip says where the whole design stands: how many things there are to fix before you order, or
+   Ready to order. Click it to go to the check with the first thing to fix. The order card leads with the same line.
 
 Layers, bottom right, shows and hides each layer and sets the grid. Pours are drawn light so tracks over them stand
 out, and the side you are not working on is dimmed; turn on Pours as outlines to see only their edges. Text on the

@@ -178,7 +178,7 @@ describe("the electronics workspace", () => {
     const tools = within(screen.getByRole("toolbar", { name: "Schematic tools" }));
     await userEvent.click(tools.getByRole("button", { name: "Rules check" }));
     const card = await screen.findByRole("group", { name: "Rules check options" });
-    expect(within(card).getByRole("status")).toHaveTextContent("2 errors to look at.");
+    expect(within(card).getByRole("status")).toHaveTextContent("1 error to look at.");
     await userEvent.click(within(card).getByRole("button", { name: "Close" }));
     await userEvent.click(within(screen.getByRole("status", { name: "Electronics status" })).getByRole("button", { name: /not connected/ }));
     expect(await screen.findByRole("group", { name: "Rules check options" })).toBeInTheDocument();
