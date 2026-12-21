@@ -50,6 +50,12 @@ Every body is read from the mesh it is drawn with, so the list is what is wrong 
 
 Close holes (Surface tab, Check) fills every hole of the body you click: a surface, or an import with gaps. A hole whose rim lies in a plane gets one flat face; any other gets flat triangles from the middle of the rim to each edge. When no hole is left the body becomes a solid. It is a timeline step (`closeHoles` finish step, `closeHoles` in `packages/kernel/src/occt/surfaces.ts`), so deleting it opens the body again. The kernel takes a biggest hole size to close; the panel does not offer it yet. Not built: a smooth fill that follows the curve of the mesh, bridging two rims, picking single holes, and a face group for the fill (#864).
 
+The card offers each repair it has beside the problems it found: Close holes where there are holes, Remove loose bits where there are loose bits. Each is one click, recorded as a timeline step, and the card checks the body again straight away.
+
+### Remove loose bits
+
+Takes away the separate skins the check counts as loose: under 2% of the body's size across, and not the biggest. An import with a speck beside it comes in as a surface, because it is more than one skin; with the speck gone it becomes a solid. It is the `removeLoose` finish step (`removeLoose` in `packages/kernel/src/occt/surfaces.ts`) and is reached only from the card. Not built: a size setting, keeping the bits as bodies of their own, and welding corners that nearly meet (#865).
+
 Not built yet: triangles that cross each other (overlaps), normals stored in the file that disagree with the winding, the checks that only exact bodies need (#860), progress and cancel on a very large mesh, and most repairs (#863 onwards). The problems are drawn in the danger and warn colours for now; their own tokens and patterns are #862.
 
 ## How it's built

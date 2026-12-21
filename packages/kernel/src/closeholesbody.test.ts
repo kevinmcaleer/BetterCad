@@ -31,6 +31,48 @@ function holed(): ModelDoc {
   );
 }
 
+describe("Remove loose bits as a timeline step (#865)", () => {
+  it("takes a speck off an imported mesh: the check listed it, and then finds a sound solid", () => {
+    const c = (i: number) => [i & 1 ? 10 : 0, i & 2 ? 10 : 0, i & 4 ? 10 : 0];
+    const cube = [
+      [0, 2, 3, 1],
+      [4, 5, 7, 6],
+      [0, 1, 5, 4],
+      [2, 6, 7, 3],
+      [0, 4, 6, 2],
+      [1, 3, 7, 5],
+    ].flatMap(([a, b, d, e]) => [a!, b!, d!, a!, d!, e!].flatMap(c));
+    const p = [
+      [20, 0, 0],
+      [20.1, 0, 0],
+      [20, 0.1, 0],
+      [20, 0, 0.1],
+    ];
+    const speck = [
+      [0, 2, 1],
+      [0, 1, 3],
+      [1, 2, 3],
+      [0, 3, 2],
+    ].flatMap((t) => t.flatMap((i) => p[i]!));
+    const u = new Uint8Array(writeStl("part", [{ name: "part", triangles: Float32Array.from([...cube, ...speck]) }]));
+    const file = {
+      file: "part.stl",
+      format: "stl" as const,
+      blob: blobHash(u),
+      data: toBase64(u),
+      bodies: [{ id: "c", name: "part" }],
+      position: { x: 0, y: 0, z: 0 },
+    };
+    const before = addImport(newDoc("Imports"), file, "imp");
+    expect(m.checkGeometry(before, undefined, "c", checkMesh).problems.map((x) => x.kind)).toEqual(["loose"]);
+    const doc = addFinish(before, { type: "removeLoose", part: "c", refs: [], size: 0 }, "r1");
+    expect(featureSummary(doc, doc.features.at(-1)!)).toBe("Small separate pieces of 1 part");
+    const after = m.checkGeometry(doc, undefined, "c", checkMesh);
+    expect(after).toMatchObject({ shells: 1, closed: true, outward: true, problems: [] });
+    expect(m.build(doc).bodies.find((b) => b.id === "c")!.mesh.open).toBeFalsy();
+  });
+});
+
 describe("Close holes as a timeline step (#864)", () => {
   it("makes an imported mesh with a gap a solid, which the check then finds sound", () => {
     const before = m.checkGeometry(holed(), undefined, "c", checkMesh);

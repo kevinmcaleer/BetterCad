@@ -2,7 +2,7 @@ import { beforeAll, describe, expect, it } from "vitest";
 import { loadOCCT, type OC } from "./oc";
 import { box, elements, measure } from "./shapes";
 import { meshSolid } from "./imports";
-import { closeHoles, isSurface, openEdges, withoutFaces } from "./surfaces";
+import { closeHoles, isSurface, openEdges, removeLoose, withoutFaces } from "./surfaces";
 
 let oc: OC;
 beforeAll(async () => {
@@ -70,5 +70,39 @@ describe("Close holes (#864)", () => {
   });
   it("turns away a solid, which has no holes", () => {
     expect(() => closeHoles(oc, box(oc, { x: 10, y: 10, z: 10 }))).toThrow(/already a closed solid/);
+  });
+});
+
+describe("Remove loose bits (#865)", () => {
+  /** The cube with a speck of a tetrahedron 0.1 mm across floating beside it. */
+  const speck = (at: number, size = 0.1) => {
+    const p = [
+      [at, 0, 0],
+      [at + size, 0, 0],
+      [at, size, 0],
+      [at, 0, size],
+    ];
+    return [
+      [0, 2, 1],
+      [0, 1, 3],
+      [1, 2, 3],
+      [0, 3, 2],
+    ].flatMap((t) => t.flatMap((i) => p[i]!));
+  };
+  it("takes a speck away from an imported mesh, which then is a solid", () => {
+    const m = meshSolid(oc, Float32Array.from([...cube(), ...speck(20)]));
+    expect(m.open).toBe(true);
+    const r = removeLoose(oc, m.shape);
+    expect(r.removed).toBe(1);
+    expect(elements(oc, r.shape, "solid")).toHaveLength(1);
+    expect(measure(oc, r.shape).volume).toBeCloseTo(1000, 3);
+  });
+  it("leaves a second piece that is not small, and says so", () => {
+    const m = meshSolid(oc, Float32Array.from([...cube(), ...speck(20, 5)]));
+    expect(() => removeLoose(oc, m.shape)).toThrow(/No separate piece here is under 0\.\d+ mm across\./);
+    expect(removeLoose(oc, m.shape, 9).removed).toBe(1);
+  });
+  it("turns away a body that is one piece", () => {
+    expect(() => removeLoose(oc, box(oc, { x: 10, y: 10, z: 10 }))).toThrow(/one piece/);
   });
 });

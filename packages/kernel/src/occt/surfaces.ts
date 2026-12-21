@@ -522,6 +522,39 @@ export function closeHoles(oc: OC, source: TopoDS_Shape, under?: number): Closed
 }
 
 /**
+ * Remove loose bits (#865): the separate skins of a body that are much smaller than it, taken away. A skin is loose
+ * when it is under `under` mm across (left out: 2% of the body's size, as Check geometry counts them) and is not the
+ * biggest. When one closed skin is left the result is a solid. Throws when there is nothing to remove.
+ */
+export function removeLoose(oc: OC, source: TopoDS_Shape, under?: number): { shape: TopoDS_Shape; removed: number } {
+  if (under !== undefined && !(under > 0)) throw new KernelError("invalid-size", "The size needs to be above 0 mm.");
+  const shells = elements(oc, source, "shell");
+  const across = (x: TopoDS_Shape) => {
+    const q = boundingBox(oc, x);
+    return Math.hypot(q.max[0] - q.min[0], q.max[1] - q.min[1], q.max[2] - q.min[2]);
+  };
+  const sizes = shells.map(across);
+  const biggest = Math.max(0, ...sizes);
+  const small = under ?? across(source) * 0.02;
+  const keep = shells.filter((_s, i) => !(sizes[i]! < biggest && sizes[i]! < small));
+  if (keep.length === shells.length) {
+    const why = shells.length > 1 ? `No separate piece here is under ${mm(small)} across.` : "This body is one piece, so it has no loose bits.";
+    throw new KernelError("failed", why);
+  }
+  return guard(oc, "failed", "The loose bits could not be removed.", () => {
+    const out =
+      keep.length === 1
+        ? keep[0]!
+        : sew(
+            oc,
+            keep.flatMap((k) => elements(oc, k, "face")),
+          );
+    const closed = !openEdges(oc, out).length;
+    return { shape: (closed ? solidFrom(oc, out) : null) ?? out, removed: shells.length - keep.length };
+  });
+}
+
+/**
  * A swept solid opened into a surface (#870): its flat end caps taken away, leaving the walls its outline swept.
  * `across` is the way an extrude went (its caps face along it); `round` the axis of a revolve (its caps face square
  * to it). A full turn has no caps: it is left closed, but as a surface.
