@@ -706,7 +706,14 @@ function readBoard(tree: Node[], refs: Set<string>, notes: ProjectImport["notes"
         ...(mark === "testpoint" && net ? { net } : {}),
       });
     } else if (only && only.drill && !only.slot && only.kind !== "smd" && Math.abs(only.x) < 1e-6 && Math.abs(only.y) < 1e-6)
-      board.holes.push({ id: eid("h"), x: p[0], y: p[1], drill: only.drill, ...(only.kind === "thru" && only.w > only.drill ? { pad: only.w } : {}) });
+      board.holes.push({
+        id: eid("h"),
+        x: p[0],
+        y: p[1],
+        drill: only.drill,
+        ...(only.kind === "thru" && only.w > only.drill ? { pad: only.w } : {}),
+        ...(f.place.locked ? { locked: true } : {}),
+      });
     else if (parts.has(f.ref)) notes.push({ name: f.ref, why: "The board has this reference twice. The second was left out" });
     else notes.push({ name: f.ref || f.fp.name, why: `${f.fp.name} is on the board but has no symbol in the schematic, so it was left out` });
   }

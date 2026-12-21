@@ -702,6 +702,8 @@ function boardFile(d: ElectronicsDesign, board: Board, names: Names, nl: Netlist
     const node: Node[] = [
       "footprint",
       s(footprintOf(d, part, names) ?? `${names.lib}:${kicadName(fp.name)}`),
+      // A locked part stays locked in KiCad (#954): a shield's connector must not be nudged there either.
+      ...(place.locked ? ["locked"] : []),
       ["layer", s(`${sideLetter(side)}.Cu`)],
       ["tstamp", uuidOf(`fp:${part.id}`)],
       ["at", ...at([place.x, place.y]), ...(rot ? [n(rot)] : [])],
@@ -737,6 +739,7 @@ function boardFile(d: ElectronicsDesign, board: Board, names: Names, nl: Netlist
     out.push([
       "footprint",
       s(`${names.lib}:Hole_${kicadName(n(h.drill))}mm${h.pad ? "_Pad" : ""}`),
+      ...(h.locked ? ["locked"] : []),
       ["layer", s("F.Cu")],
       ["tstamp", uuidOf(`hole:${h.id}`)],
       ["at", ...at([h.x, h.y])],

@@ -10,12 +10,14 @@ import { applyChanges, type Change } from "./sync";
 import { copperKey, copperOf } from "./pcb/copper";
 import { plainBoard, setBoardBox } from "./pcb/resize";
 import { widenForAmps } from "./pcb/robot";
+import type { BuiltBlock } from "./blocks";
 import { restoreStandard } from "./standards/checks";
+import { addIdBlock, idBlockOf, rehomeSignals } from "./standards/fixes";
 
 type Result = CheckResult<string>;
 
 /** A fix the card can make for a whole cause. "route" opens Autoroute; the others change the design in one step. */
-export type FixId = "route" | "move-on" | "widen" | "widen-amps" | "not-connected" | "grow-board" | "pull-ups" | "put-back";
+export type FixId = "route" | "move-on" | "widen" | "widen-amps" | "not-connected" | "grow-board" | "pull-ups" | "put-back" | "re-home" | "add-id";
 
 export interface CheckGroup {
   rule: string;
@@ -85,6 +87,12 @@ export const FIXES: Record<FixId, { label: string; title: string; step: string }
     title: "Move the outline, connector and holes back where the standard has them, and lock them",
     step: "Put the board back to its standard",
   },
+  "re-home": {
+    label: "Move to a pin that can",
+    title: "Move each of these signals to a free pin of the host board that can do the job",
+    step: "Move signals to pins that can do the job",
+  },
+  "add-id": { label: "Add the ID memory", title: "Add the HAT ID memory block and join it to the two ID pins", step: "Add the HAT ID memory" },
   "not-connected": {
     label: "Mark not connected",
     title: "Mark every one of these pins Not connected. Only for pins you are leaving open on purpose",
@@ -111,8 +119,14 @@ const fixOf = (rule: string, results: Result[]): FixId | undefined =>
                 ? "pull-ups"
                 : rule === "standard" && results.some((r) => /:moved:/.test(r.key))
                   ? "put-back"
-                  : undefined;
+                  : rule === "standard" && results.some((r) => r.key.startsWith(JOB))
+                    ? "re-home"
+                    : rule === "standard-advice" && results.some((r) => r.key === "standard-advice:id")
+                      ? "add-id"
+                      : undefined;
 
+/** How a signal on a host pin that cannot do its job is keyed, before the block and the point. */
+const JOB = "standard:job:";
 /** How an I2C line with no pull-up is keyed, before the line's name. */
 const NONE = "i2c-pullups:none|";
 
@@ -157,7 +171,13 @@ export const GROW_MOST = 5;
  * Makes a cause's fix. Gives the new design, or words for why it could not be made. "route" is not made here: the
  * card opens Autoroute for it.
  */
-export function fixGroup(d: ElectronicsDesign, group: CheckGroup, parts: { resistor?: ComponentDef } = {}): ElectronicsDesign | string {
+export function fixGroup(d: ElectronicsDesign, group: CheckGroup, parts: { resistor?: ComponentDef; block?: BuiltBlock } = {}): ElectronicsDesign | string {
+  if (group.fix === "re-home")
+    return rehomeSignals(
+      d,
+      group.results.filter((r) => r.key.startsWith(JOB)).map((r) => r.key.slice("standard:".length)),
+    );
+  if (group.fix === "add-id") return addIdBlock(d, parts.block);
   if (group.fix === "pull-ups")
     return addPullUps(
       d,
@@ -239,3 +259,5 @@ export function blockWords(d: ElectronicsDesign): (text: string) => string {
   const find = new RegExp(`\\b(${tags})\\.([A-Za-z0-9_+~/-]+)`, "g");
   return (text) => text.replace(find, (_, tag: string, net: string) => `${names.get(tag)}, ${net}`);
 }
+
+export { idBlockOf };
