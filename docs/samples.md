@@ -31,3 +31,18 @@ joined with Connect to… and Join I2C, with nothing wrong in the rules check bu
 made from blocks on an empty schematic, and is the answer file for the lesson
 [Build a robot board from blocks](lessons/robot-board-from-blocks.md). It is built by `robotBlocksBoard()` in
 `packages/electronics/src/sampleBlocks.ts`; it keeps only the footprints its parts use, so it is about 450 KB.
+
+## Motor shield for an Uno, and Robot HAT for a Pi
+
+`motor-shield` and `robot-hat` (#964) are boards built to a standard: the Arduino Uno shield with a DRV8833 driver
+and two motors, and the Raspberry Pi HAT with the HAT ID memory, a TB6612FNG driver, two motors and a Qwiic socket.
+Each is made from blocks, joined with Join it for me, pushed to the board and laid out with Lay it out, with no
+errors in either check. The board is in the model too, so the Uno or the Pi shows under it in 3D. They open from
+Start a shield or HAT on an empty schematic; the shield is the answer file for the lesson
+[Make a motor shield for an Uno](lessons/make-a-motor-shield.md).
+
+They are built by `motorShield()` and `robotHat()` in `packages/electronics/src/sampleStandards.ts`. Laying a board
+out takes 10 to 20 seconds, so the sample reads the saved design in `fixtures/electronics/`. After a change to the
+blocks, the standards or the router, run `UPDATE_GOLDEN=1 npx vitest run packages/electronics/src/fixtures.test.ts`,
+keep only those two designs and their golden lists, then `npm run build:samples -w web`. The nightly run lays both
+out again and fails if the result is not the saved one.

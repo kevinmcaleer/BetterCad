@@ -17,6 +17,7 @@ import { byRef, netlist } from "./nets";
 import { checkBoard } from "./pcb/drc";
 import { sampleBoard } from "./sample";
 import { robotBlocksBoard } from "./sampleBlocks";
+import { motorShieldBoard, robotHatBoard } from "./sampleStandards";
 import { boardChanges, describeChange, pushToBoard } from "./sync";
 
 /**
@@ -50,6 +51,9 @@ const eagle = (name: string) => ({ name, text: readFileSync(join(dirname(fileURL
 const MAKE: Record<string, () => ElectronicsDesign> = {
   "pico-servo-board": sampleBoard,
   "robot-blocks": robotBlocksBoard,
+  // The shield and HAT samples (#964) are laid out, which takes a few seconds each: the saved file is what ships.
+  "motor-shield": motorShieldBoard,
+  "robot-hat": robotHatBoard,
   "fab-board": () => fabBoard().d,
   tangle,
   unfinished,

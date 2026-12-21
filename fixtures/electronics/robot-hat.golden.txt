@@ -1,0 +1,32 @@
+## Nets
+GND: C1:2 C2:2 C3:2 J1:6 J1:9 J1:14 J1:20 J1:25 J1:30 J1:34 J1:39 J2:1 U1:1 U1:2 U1:3 U1:4 U2:3 U2:4 U2:9 U2:10 U2:18
+ID1.3V3: C3:1 J1:1 J1:17 J2:2 R1:1 R2:1 R3:1 R4:1 R5:1 U1:8 U2:20
+ID1.ID_SC: J1:28 R2:2 U1:6
+ID1.ID_SD: J1:27 R1:2 U1:5
+ID1.WP: R3:2 TP1:1 U1:7
+MD1.AIN1: J1:29 U2:21
+MD1.AIN2: J1:31 U2:22
+MD1.AO1: M1:1 U2:1 U2:2
+MD1.AO2: M1:2 U2:5 U2:6
+MD1.BIN1: J1:36 U2:17
+MD1.BIN2: J1:37 U2:16
+MD1.BO1: M2:1 U2:11 U2:12
+MD1.BO2: M2:2 U2:7 U2:8
+MD1.PWMA: J1:12 U2:23
+MD1.PWMB: J1:35 U2:15
+MD1.STBY: J1:7 U2:19
+MD1.VM: C1:1 C2:1 J1:2 J1:4 U2:13 U2:14 U2:24
+QW1.SCL: J1:5 J2:4 R5:2
+QW1.SDA: J1:3 J2:3 R4:2
+
+## Push to PCB
+Nothing.
+
+## Schematic check
+Nothing.
+
+## Board check
+warning silk-pad: R4's name is printed over J2 pad MP. The ink is cut away there.
+warning silk-pad: R5's name is printed over J2 pad MP. The ink is cut away there.
+warning silk-pad: U2's name is printed over C1 pad 2. The ink is cut away there.
+warning track-amps: Tracks on MD1.VM are 0.25 mm wide. VM of Two DC motors (TB6612FNG) carries up to 2.4 A, which needs 1.05 mm.

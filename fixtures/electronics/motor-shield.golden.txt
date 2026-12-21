@@ -1,0 +1,28 @@
+## Nets
+GND: A1:6 A1:7 A1:29 C1:2 C2:2 U1:3 U1:6 U1:13
+MD1.AIN1: A1:18 U1:16
+MD1.AIN2: A1:20 U1:15
+MD1.AOUT1: M1:1 U1:2
+MD1.AOUT2: M1:2 U1:4
+MD1.BIN1: A1:21 U1:9
+MD1.BIN2: A1:24 U1:10
+MD1.BOUT1: M2:1 U1:7
+MD1.BOUT2: M2:2 U1:5
+MD1.FAULT: R1:2 U1:8
+MD1.SLEEP: A1:17 U1:1
+MD1.VCP: C3:1 U1:11
+MD1.VINT: C2:1 R1:1 U1:14
+MD1.VM: A1:8 C1:1 C3:2 U1:12
+
+## Push to PCB
+Nothing.
+
+## Schematic check
+Nothing.
+
+## Board check
+warning silk-pad: C2's name is printed over U1 pad 7. The ink is cut away there.
+warning silk-pad: C3's name is printed over U1 pad 9. The ink is cut away there.
+warning silk-pad: R1's name is printed over U1 pad 12. The ink is cut away there.
+warning silk-pad: U1's name is printed over C1 pad 1. The ink is cut away there.
+warning track-amps: A track on MD1.VM is 0.25 mm wide. VM of Two DC motors (DRV8833) carries up to 2.4 A, which needs 1.05 mm.

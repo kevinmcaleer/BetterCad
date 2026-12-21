@@ -4,6 +4,9 @@ import { newDoc, type Feature, type ModelDoc, type PartKind, type Vec3 } from ".
 import type { Parameter } from "./params";
 import { FIT_CALIBRATION_GAPS, SAMPLE_CARDS, type SampleCard } from "./sampleList";
 import { robotBlocksBoard } from "@bettercad/electronics/sample-blocks";
+import type { ElectronicsDesign } from "@bettercad/electronics";
+import motorShieldDesign from "../../../fixtures/electronics/motor-shield.design.json";
+import robotHatDesign from "../../../fixtures/electronics/robot-hat.design.json";
 
 export { FIT_CALIBRATION_GAPS };
 
@@ -274,7 +277,22 @@ function robotBlocks(): ModelDoc {
   return s.doc;
 }
 
+/**
+ * The shield and HAT samples (#964): a board built to its standard, laid out, and in the model so the Uno or the Pi
+ * shows under it. Laying a board out takes seconds, so each is read from its saved design in `fixtures/electronics/`,
+ * which `motorShield()` and `robotHat()` in the electronics package's `sampleStandards.ts` write and a test rebuilds.
+ */
+function onStandard(name: string, design: unknown): ModelDoc {
+  const s = new Sample(name);
+  s.doc.electronics = structuredClone(design) as ElectronicsDesign;
+  // Lifted so the host board under it sits above the floor.
+  s.doc = addBoard(s.doc, { position: { x: 0, y: 0, z: 16 } }, "fboard");
+  return s.doc;
+}
+
 const BUILDS: Record<string, () => ModelDoc> = {
+  "motor-shield": () => onStandard("Motor shield for an Uno", motorShieldDesign),
+  "robot-hat": () => onStandard("Robot HAT for a Pi", robotHatDesign),
   "pico-servo-board": picoServoBoard,
   "robot-blocks": robotBlocks,
   "track-wheels": trackWheels,

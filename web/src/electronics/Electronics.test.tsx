@@ -26,7 +26,7 @@ function ledAndResistor(): ElectronicsDesign {
 }
 
 /** The view over a design held here, as the editor's history store would hold it. */
-function setup(start?: ElectronicsDesign, opts: { readOnly?: boolean; ribbon?: boolean } = {}) {
+function setup(start?: ElectronicsDesign, opts: { readOnly?: boolean; ribbon?: boolean; onSample?: (id?: string) => void } = {}) {
   let design = start;
   const labels: string[] = [];
   const commands: Command[] = [];
@@ -83,6 +83,16 @@ describe("the electronics workspace", () => {
     expect(s.design()?.board?.standard?.id).toBe("arduino-uno-shield");
     expect(within(card).getByRole("status")).toHaveTextContent("locked to the standard");
     expect(within(card).getByRole("button", { name: "See the board" })).toBeInTheDocument();
+  });
+
+  it("offers the finished shield and HAT from the start card, until a standard is picked (#964)", async () => {
+    act(() => showView("schematic"));
+    const opened: (string | undefined)[] = [];
+    setup(undefined, { onSample: (id) => opened.push(id) });
+    await userEvent.click(screen.getByRole("button", { name: "Start a shield or HAT" }));
+    await userEvent.click(await screen.findByRole("button", { name: "Open a motor shield for an Uno" }));
+    await userEvent.click(screen.getByRole("button", { name: "Open a robot HAT for a Pi" }));
+    expect(opened).toEqual(["motor-shield", "robot-hat"]);
   });
 
   it("says what is not connected, and lists what Push to PCB will do before it does it", async () => {

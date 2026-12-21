@@ -5,7 +5,7 @@
  */
 import type { BoardPad } from "../board";
 import { ampsPoints, ampsText, netAmps, widthFor } from "../amps";
-import { eid, isSocket, type ElectronicsDesign, type Id, type P2 } from "../model";
+import { eid, isSocket, type ElectronicsDesign, type Id, type P2, type Track } from "../model";
 import { netlist, type Netlist } from "../nets";
 import { trackPath } from "../trackArcs";
 import { copperOf, edgeGap, edgeLoops, type Copper, type Solid } from "./copper";
@@ -23,6 +23,12 @@ export const HOLES_FROM = 30;
 /** A cable socket further than this from every edge is hard to plug in, mm. */
 export const EDGE_REACH = 15;
 const GROUND = /^(GND|GROUND|VSS|0V|AGND|PGND)$/i;
+/** How long a track may stay thin where it meets a pad too fine for the full width, mm. A rule of thumb for 1 oz copper. */
+export const NECK_MOST = 3;
+/** The neck Widen leaves at a pad the full width cannot reach, mm. */
+const NECK = 1.5;
+
+const lengthOf = (pts: P2[]): number => pts.slice(1).reduce((n, b, i) => n + Math.hypot(b[0] - pts[i]![0], b[1] - pts[i]![1]), 0);
 
 const mm = (n: number): string => `${Math.round(n * 100) / 100} mm`;
 
@@ -35,13 +41,23 @@ export function farads(value: string): number | null {
 }
 
 /** The width a track needs for the current on its net, or 0 when it is wide enough or no block states one. */
-function thin(d: ElectronicsDesign, nl: Netlist): { net: string; need: number; amps: number; from: string; tracks: Id[]; width: number; at: P2 }[] {
+function thin(
+  d: ElectronicsDesign,
+  nl: Netlist,
+  pads: BoardPad[] = boardPads(d, nl),
+): { net: string; need: number; amps: number; from: string; tracks: Id[]; width: number; at: P2 }[] {
   const board = d.board!;
   const out = [];
   for (const [net, a] of netAmps(d, nl)) {
     // The blocks' figures are for the 1 oz copper every stack here has, on an outer layer.
     const need = widthFor(a.amps);
-    const tracks = board.tracks.filter((t) => t.net === net && t.width < need - 1e-6);
+    // A short thin stretch that ends on one of the net's pads is a neck: the track narrows to reach a fine pin.
+    const ends = pads.filter((x) => x.net === net).map((x) => x.at);
+    const neck = (t: Track) =>
+      !t.arcs?.length &&
+      lengthOf(t.pts) <= NECK_MOST + 1e-6 &&
+      [t.pts[0]!, t.pts[t.pts.length - 1]!].some((e) => ends.some((x) => Math.hypot(x[0] - e[0], x[1] - e[1]) < 1e-3));
+    const tracks = board.tracks.filter((t) => t.net === net && t.width < need - 1e-6 && !neck(t));
     if (tracks.length) out.push({ net, need, ...a, tracks: tracks.map((t) => t.id), width: Math.min(...tracks.map((t) => t.width)), at: tracks[0]!.pts[0]! });
   }
   return out;
@@ -157,7 +173,7 @@ export function robotChecks(
 }
 
 /**
- * Puts the nets that carry a stated current in a net class wide enough for the hungriest, so the route tools lay
+ * Puts the nets that carry a stated current in net classes as wide as each needs, so the route tools lay
  * their tracks at that width from the start. Nets already in a class are left to it. The class is "Power", made if
  * the board has none of that name.
  */
@@ -169,12 +185,18 @@ export function classForAmps(d: ElectronicsDesign, nl: Netlist = netlist(d)): El
     .map(([net, a]) => ({ net, need: widthFor(a.amps) }))
     .filter((n) => !taken.has(n.net) && n.need > board.rules.trackWidth + 1e-6);
   if (!nets.length) return d;
-  const need = Math.max(...nets.map((n) => n.need));
-  const power = board.classes.find((c) => c.name.toLowerCase() === "power");
-  const id = power?.id ?? eid("nc");
-  const classes = power
-    ? board.classes.map((c) => (c.id === id ? { ...c, nets: [...c.nets, ...nets.map((n) => n.net)], trackWidth: Math.max(c.trackWidth, need) } : c))
-    : [...board.classes, { id, name: "Power", nets: nets.map((n) => n.net), trackWidth: need, clearance: board.rules.clearance }];
+  // One class for each width, so a motor's 0.4 mm lead is not routed at the 1 mm its supply needs. The widest is
+  // "Power"; the others carry their width in the name.
+  const widest = Math.max(...nets.map((n) => n.need));
+  let classes = board.classes;
+  for (const need of [...new Set(nets.map((n) => n.need))].sort((a, b) => b - a)) {
+    const mine = nets.filter((n) => n.need === need).map((n) => n.net);
+    const name = need === widest ? "Power" : `Power, ${need} mm`;
+    const has = classes.find((c) => c.name.toLowerCase() === name.toLowerCase());
+    classes = has
+      ? classes.map((c) => (c.id === has.id ? { ...c, nets: [...c.nets, ...mine], trackWidth: Math.max(c.trackWidth, need) } : c))
+      : [...classes, { id: eid("nc"), name, nets: mine, trackWidth: need, clearance: board.rules.clearance }];
+  }
   return { ...d, board: { ...board, classes } };
 }
 
@@ -191,13 +213,53 @@ export function widenForAmps(d: ElectronicsDesign, nl: Netlist = netlist(d)): { 
   const copper: Copper[] = copperOf(d, boardPads(d, nl));
   const loops = edgeLoops(board);
   let widened = 0;
-  const tracks = board.tracks.map((t) => {
+  const pads = boardPads(d, nl);
+  const tracks = board.tracks.flatMap((t): Track[] => {
     const width = want.get(t.id);
-    if (!width) return t;
+    if (!width) return [t];
     const others = copper.filter((c) => c.id !== t.id);
-    if (blockers(board, others, loops, { net: t.net, layers: [t.layer], pts: trackPath(t), width }).length) return t;
+    const fits = (pts: P2[]) => !blockers(board, others, loops, { net: t.net, layers: [t.layer], pts, width }).length;
+    // What is widened is copper the next track has to clear at its new width.
+    const grown = (pts: P2[]) =>
+      copper.push({ kind: "track", net: t.net, layers: [t.layer], id: `${t.id}+`, what: `a track on ${t.net}`, at: pts[0]!, pts, r: width / 2 });
+    if (fits(trackPath(t))) {
+      widened += 1;
+      grown(trackPath(t));
+      return [{ ...t, width }];
+    }
+    if (t.arcs?.length) return [t];
+    // No room for all of it: widen what has room, and leave a short neck where an end meets one of the net's pads.
+    const ends = pads.filter((x) => x.net === t.net).map((x) => x.at);
+    const onPad = (e: P2) => ends.some((x) => Math.hypot(x[0] - e[0], x[1] - e[1]) < 1e-3);
+    const pts = [...t.pts];
+    const cut = (at: number, from: P2, to: P2): P2 | null => {
+      const len = Math.hypot(to[0] - from[0], to[1] - from[1]);
+      if (len <= NECK + 0.5) return null;
+      const m: P2 = [
+        Math.round((from[0] + ((to[0] - from[0]) * NECK) / len) * 1000) / 1000,
+        Math.round((from[1] + ((to[1] - from[1]) * NECK) / len) * 1000) / 1000,
+      ];
+      pts.splice(at, 0, m);
+      return m;
+    };
+    const head = onPad(pts[0]!) ? cut(1, pts[0]!, pts[1]!) : null;
+    const tail = onPad(pts[pts.length - 1]!) ? cut(pts.length - 1, pts[pts.length - 1]!, pts[pts.length - 2]!) : null;
+    const pieces: Track[] = [];
+    let any = false;
+    pts.slice(1).forEach((b2, i) => {
+      const a2 = pts[i]!;
+      const isNeck = (i === 0 && !!head) || (i === pts.length - 2 && !!tail);
+      const wide = !isNeck && fits([a2, b2]);
+      any ||= wide;
+      if (wide) grown([a2, b2]);
+      const last = pieces[pieces.length - 1];
+      const w = wide ? width : t.width;
+      if (last && last.width === w) last.pts.push(b2);
+      else pieces.push({ id: pieces.length ? eid("t") : t.id, net: t.net, layer: t.layer, width: w, pts: [a2, b2] });
+    });
+    if (!any) return [t];
     widened += 1;
-    return { ...t, width };
+    return pieces;
   });
   return { design: widened ? { ...d, board: { ...board, tracks } } : d, widened, left: want.size - widened };
 }
