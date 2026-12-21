@@ -47,6 +47,8 @@ export interface AskAiProps {
   readOnly?: boolean;
   /** Signed in: keys saved to the kevsrobots account, encrypted on BetterCad's server. */
   account?: AccountKeys | null;
+  /** Where the person is working: in Electronics the AI places and joins circuit blocks instead of building a part (#946). */
+  workspace?: "model" | "electronics";
 }
 
 type Entry =
@@ -199,9 +201,12 @@ export function AskAi(p: AskAiProps) {
       return setSetup(true);
     }
     // A different AI or model starts a new conversation: each keeps its history in its own form.
-    if (historyFor.current !== `${s.provider}:${s.model}`) {
+    // So does the other workspace, which has tools and instructions of its own.
+    const circuit = p.workspace === "electronics";
+    const talk = `${s.provider}:${s.model}${circuit ? ":electronics" : ""}`;
+    if (historyFor.current !== talk) {
       history.current = [];
-      historyFor.current = `${s.provider}:${s.model}`;
+      historyFor.current = talk;
     }
     const sent = pictures;
     setText("");
@@ -218,12 +223,18 @@ export function AskAi(p: AskAiProps) {
     const before = p.getDoc();
     try {
       // The sketch solver, so the sketches the AI draws solve as the Sketch tool's do. Without it they still build.
-      const solver: SketchSolver | undefined = await loadSolver().catch(() => undefined);
+      const solver: SketchSolver | undefined = circuit ? undefined : await loadSolver().catch(() => undefined);
+      // The circuit tools and the parts library load only when Ask AI is used in Electronics.
+      const board = circuit ? await import("./electronicsTools") : null;
+      const pack = circuit ? await import("../electronics/starter").then((m) => m.loadStarter()).catch(() => null) : null;
       await ask(s.provider, {
+        ...(board ? { tools: board.ELECTRONICS_TOOLS, system: board.ELECTRONICS_PROMPT } : {}),
         apiKey: s.key,
         model: s.model,
         history: history.current,
-        text: `The model now:\n${describeModel(before)}\n\n${question || "Build the part in the picture."}`,
+        text: board
+          ? `The schematic now:\n${board.describeCircuit(before)}\n\n${question || "Build the circuit in the picture."}`
+          : `The model now:\n${describeModel(before)}\n\n${question || "Build the part in the picture."}`,
         pictures: sent,
         signal: controller.signal,
         onText: (t) => add({ kind: "ai", text: t.trim() }),
@@ -234,14 +245,14 @@ export function AskAi(p: AskAiProps) {
         onTool: (name, input) => {
           if (controller.signal.aborted) return { result: "Stopped by the person.", error: true };
           const d = p.getDoc();
-          const out = runTool(d, name, input, solver);
+          const out = board ? board.runElectronicsTool(d, name, input, pack) : runTool(d, name, input, solver);
           if (out.doc !== d) {
             p.apply(() => out.doc, label, key);
             changed = true;
           }
           out.made?.forEach((id) => made.add(id));
           if (out.plan) showPlan(out.plan);
-          else if (name !== "get_model") add({ kind: "step", text: out.note ?? out.result, error: out.error });
+          else if (name !== "get_model" && name !== "get_circuit") add({ kind: "step", text: out.note ?? out.result, error: out.error });
           return out;
         },
       });
@@ -353,8 +364,9 @@ export function AskAi(p: AskAiProps) {
           <div className="bc-ai-list" ref={listRef} aria-live="polite">
             {!entries.length && (
               <p className="bc-ai-empty">
-                Describe a part and the AI builds it as steps you can edit, such as "a 60 × 40 mm plate, 4 mm thick, with an M3 hole in each corner". You can
-                add a photo or a sketch too.
+                {p.workspace === "electronics"
+                  ? 'Describe a circuit and the AI builds it from blocks and joins them, such as "a two-motor robot with a Pico and a LiPo battery". Then run the rules check, and push it to a board.'
+                  : 'Describe a part and the AI builds it as steps you can edit, such as "a 60 × 40 mm plate, 4 mm thick, with an M3 hole in each corner". You can add a photo or a sketch too.'}
               </p>
             )}
             {entries.map((e, i) =>
@@ -432,7 +444,7 @@ export function AskAi(p: AskAiProps) {
               className="bc-text"
               rows={3}
               aria-label="Describe what to build or change"
-              placeholder="Describe a part, or what to change"
+              placeholder={p.workspace === "electronics" ? "Describe a circuit, or what to change" : "Describe a part, or what to change"}
               value={text}
               onChange={(e) => setText(e.target.value)}
               onKeyDown={onKey}
