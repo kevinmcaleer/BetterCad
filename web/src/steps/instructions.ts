@@ -36,6 +36,7 @@ const VERB: Record<Feature["type"], string> = {
   thicken: "Thicken a surface",
   extend: "Extend a surface",
   untrim: "Take a hole out of a surface",
+  deleteFace: "Delete faces",
   mergeFaces: "Merge faces on the same surface",
   surface: "Make a surface from faces",
   decal: "Put a picture on a face",

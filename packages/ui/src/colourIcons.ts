@@ -197,6 +197,10 @@ const DRAW: Record<string, () => string> = {
     poly([P(-7, -7, -6), P(7, -7, -6), P(7, 7, -6), P(-7, 7, -6)], TOP) +
     box(-5, -5, -6, 10, 10, 10) +
     sheet([P(-7, -7, 4), P(7, -7, 4), P(7, 7, 4), P(-7, 7, 4)]),
+  // A body with its top face going: the face in the accent, dashed.
+  deleteFace: () =>
+    box(-6, -6, -6, 12, 12, 8) +
+    `<path d="${path([P(-6, -6, 2), P(6, -6, 2), P(6, 6, 2), P(-6, 6, 2)], true)}" fill="none" stroke="${HI}" stroke-width="1.4"${dashed}/>`,
   // A strip standing up from a body's edge.
   ruled: () => box(-6, -6, -6, 12, 12, 6) + sheet([P(6, -6, 0), P(6, 6, 0), P(6, 6, 6), P(6, -6, 6)]),
   // A sheet given a wall: the slab in the accent, the sheet it grew from dashed under it.

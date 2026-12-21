@@ -21,6 +21,7 @@ export const FEATURE_ICON: Record<Feature["type"], IconName> = {
   thicken: "thicken",
   extend: "extendSurface",
   untrim: "untrim",
+  deleteFace: "deleteFace",
   mergeFaces: "mergeFaces",
   surface: "offsetSurface",
   decal: "image",

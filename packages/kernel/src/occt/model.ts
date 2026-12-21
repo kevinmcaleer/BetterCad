@@ -37,6 +37,7 @@ import { NAMING_LIMIT, Namer, edgeNames, resolveNames } from "./naming";
 import { plug } from "./plug";
 import {
   boundaryFill,
+  deleteFaces,
   extend,
   isSurface,
   mergeFaces,
@@ -594,6 +595,7 @@ export class ModelBuilder {
             open = false;
           } else if (o.op === "extend") s = extend(oc, s, refs, o.size ?? 0, o.how ?? "natural");
           else if (o.op === "untrim") s = untrim(oc, s, refs);
+          else if (o.op === "deleteFace") s = deleteFaces(oc, s, refs);
           else if (o.op === "mergeFaces") s = mergeFaces(oc, s);
           else if (o.op === "unface") {
             s = withoutFaces(oc, s, refs);
