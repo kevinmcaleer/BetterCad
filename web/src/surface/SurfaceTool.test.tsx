@@ -179,6 +179,17 @@ describe("Untrim and Merge faces panels (#878, #881)", () => {
   });
 });
 
+describe("Close holes panel (#864)", () => {
+  it("names the body, says how holes are filled and closes them on OK", () => {
+    const x = session({ tool: "closeHoles", part: "s", partName: "Surface 1" });
+    render(<SurfacePanel x={x} onCancel={() => {}} />);
+    expect(screen.getByText("Surface 1")).toBeInTheDocument();
+    expect(screen.getByText(/When none is left, the body becomes a solid\./)).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "OK" }));
+    expect(x.done).toHaveBeenCalled();
+  });
+});
+
 describe("Ruled surface panel (#872)", () => {
   it("takes a distance, a type and an angle", () => {
     const x = session({ tool: "ruled", part: "b", partName: "Box 1", refs: [3] });

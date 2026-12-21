@@ -43,6 +43,7 @@ export type SurfaceToolId =
   | "extend"
   | "untrim"
   | "mergeFaces"
+  | "closeHoles"
   | "ruled"
   | "boundaryFill"
   | "deleteFace"
@@ -59,6 +60,7 @@ const PICKS: Record<SurfaceToolId, "face" | "edge" | "body"> = {
   untrim: "edge",
   ruled: "edge",
   mergeFaces: "body",
+  closeHoles: "body",
   thicken: "body",
   stitch: "body",
   trim: "body",
@@ -190,6 +192,11 @@ export function useSurface(d: SurfaceDeps) {
         }
         if (tool === "mergeFaces") {
           setPart(hit.body);
+          return true;
+        }
+        if (tool === "closeHoles") {
+          if (!isSurface(hit.body)) deps.current.say(`${nameOf(hit.body)} is a closed solid. It has no holes to close`, true);
+          else setPart(hit.body);
           return true;
         }
         // Boundary fill: any body is a wall, surface or solid. A second click takes one out again.
@@ -325,6 +332,11 @@ export function useSurface(d: SurfaceDeps) {
       const params = { type: "mergeFaces" as const, part: L.part, refs: [], size: 0 };
       D.record((doc, at) => addFinish(doc, params, newId("f"), at), "Merge faces");
       D.say(`Merged the faces of ${name} that lie on the same surface`);
+    } else if (D.tool === "closeHoles") {
+      if (!L.part) return D.say("Click the body whose holes to close", true);
+      const params = { type: "closeHoles" as const, part: L.part, refs: [], size: 0 };
+      D.record((doc, at) => addFinish(doc, params, newId("f"), at), "Close holes");
+      D.say(`Closed the holes of ${name}`);
     } else if (D.tool === "extend") {
       if (!L.part || !L.refs.length) return D.say("Click an open edge of a surface to extend", true);
       const size = typed ?? L.reach;
@@ -440,6 +452,8 @@ export function useSurface(d: SurfaceDeps) {
       if (!refs.length) return null;
       return { doc: addFinish(d.doc, { type: "untrim", part, refs, size: 0 }, PREVIEW_ID, d.at), upTo: d.at + 1, step: PREVIEW_ID, show: [part] };
     }
+    if (d.tool === "closeHoles")
+      return { doc: addFinish(d.doc, { type: "closeHoles", part, refs: [], size: 0 }, PREVIEW_ID, d.at), upTo: d.at + 1, step: PREVIEW_ID, show: [part] };
     if (d.tool === "mergeFaces")
       return { doc: addFinish(d.doc, { type: "mergeFaces", part, refs: [], size: 0 }, PREVIEW_ID, d.at), upTo: d.at + 1, step: PREVIEW_ID, show: [part] };
     if (d.tool === "extend") {
@@ -524,21 +538,25 @@ export function useSurface(d: SurfaceDeps) {
                       ? part
                         ? `Enter makes ${partName} whole there. Click an edge of another hole to take that out too.`
                         : "Click an edge of a hole in a surface."
-                      : d.tool === "mergeFaces"
+                      : d.tool === "closeHoles"
                         ? part
-                          ? `Enter merges the faces of ${partName} that lie on the same surface.`
-                          : "Click the body whose faces to merge."
-                        : d.tool === "extend"
+                          ? `Enter closes every hole of ${partName}.`
+                          : "Click a body with holes: a surface, or an import with gaps."
+                        : d.tool === "mergeFaces"
                           ? part
-                            ? `Set how far and which way. Click more open edges of ${partName}, or Enter to extend it.`
-                            : "Click an open edge of a surface to extend."
-                          : d.tool === "stitch"
+                            ? `Enter merges the faces of ${partName} that lie on the same surface.`
+                            : "Click the body whose faces to merge."
+                          : d.tool === "extend"
                             ? part
-                              ? `Click the surfaces to join to ${partName}. Enter stitches them.`
-                              : "Click the first surface to stitch."
-                            : part
-                              ? `Set how thick and which side. Enter thickens ${partName}.`
-                              : "Click the surface to thicken.";
+                              ? `Set how far and which way. Click more open edges of ${partName}, or Enter to extend it.`
+                              : "Click an open edge of a surface to extend."
+                            : d.tool === "stitch"
+                              ? part
+                                ? `Click the surfaces to join to ${partName}. Enter stitches them.`
+                                : "Click the first surface to stitch."
+                              : part
+                                ? `Set how thick and which side. Enter thickens ${partName}.`
+                                : "Click the surface to thicken.";
 
   return {
     tool: d.tool,

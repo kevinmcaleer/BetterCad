@@ -41,6 +41,7 @@ import {
   extend,
   isSurface,
   mergeFaces,
+  closeHoles,
   openEdges,
   patch,
   replaceFaces,
@@ -637,7 +638,10 @@ export class ModelBuilder {
           else if (o.op === "untrim") s = untrim(oc, s, refs);
           else if (o.op === "deleteFace") s = deleteFaces(oc, s, refs);
           else if (o.op === "mergeFaces") s = mergeFaces(oc, s);
-          else if (o.op === "unface") {
+          else if (o.op === "closeHoles") {
+            s = closeHoles(oc, s, o.size).shape;
+            open = isSurface(oc, s);
+          } else if (o.op === "unface") {
             s = withoutFaces(oc, s, refs);
             open = true;
           } else if (o.op === "hole") s = holes(oc, s, o.holes!, namer);

@@ -46,7 +46,11 @@ Check geometry, on the Surface tab under Check and on the Inspect tab, says what
 
 Every body is read from the mesh it is drawn with, so the list is what is wrong with the body now. Importing an STL or 3MF sews its triangles, which turns flipped triangles and an inside-out skin the right way; for an import no step has changed the file is read too, and the card says what importing already put right. A triangle in the file twice, or one with no area, is left out as the file is sewn (`meshSolid`), because either one leaves a skin with no gaps that is not a solid; the card says how many were left out. An import with no gaps that still is not one solid is flagged (`unsewn` on the report). The checks are plain TypeScript in `packages/kernel/src/check/mesh.ts` (`checkMesh`), run in the kernel worker through the `check` call (`ModelBuilder.checkGeometry`), and the card is `web/src/check/`, loaded when it is first opened.
 
-Not built yet: triangles that cross each other (overlaps), normals stored in the file that disagree with the winding, the checks that only exact bodies need (#860), progress and cancel on a very large mesh, and every repair (#863 onwards). The problems are drawn in the danger and warn colours for now; their own tokens and patterns are #862.
+### Close holes
+
+Close holes (Surface tab, Check) fills every hole of the body you click: a surface, or an import with gaps. A hole whose rim lies in a plane gets one flat face; any other gets flat triangles from the middle of the rim to each edge. When no hole is left the body becomes a solid. It is a timeline step (`closeHoles` finish step, `closeHoles` in `packages/kernel/src/occt/surfaces.ts`), so deleting it opens the body again. The kernel takes a biggest hole size to close; the panel does not offer it yet. Not built: a smooth fill that follows the curve of the mesh, bridging two rims, picking single holes, and a face group for the fill (#864).
+
+Not built yet: triangles that cross each other (overlaps), normals stored in the file that disagree with the winding, the checks that only exact bodies need (#860), progress and cancel on a very large mesh, and most repairs (#863 onwards). The problems are drawn in the danger and warn colours for now; their own tokens and patterns are #862.
 
 ## How it's built
 

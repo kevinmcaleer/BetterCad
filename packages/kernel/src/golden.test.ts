@@ -39,6 +39,7 @@ import { meshSolid } from "./occt/imports";
 import { plug } from "./occt/plug";
 import {
   boundaryFill,
+  closeHoles,
   deleteFaces,
   extend,
   mergeFaces,
@@ -757,6 +758,15 @@ const cases: Record<string, (oc: OC) => TopoDS_Shape> = {
       b,
       elements(oc, b, "face").flatMap((x, i) => (boundingBox(oc, x).max[2] > 20.01 ? [i] : [])),
     );
+  },
+  // Close holes (#864): a box with its top and one side taken off has one bent rim; a fan of triangles closes it.
+  "close-holes-bent": (oc) => {
+    const b = box(oc, { x: 20, y: 20, z: 20 });
+    const off = elements(oc, b, "face").flatMap((x, i) => {
+      const q = boundingBox(oc, x);
+      return q.min[2] > 9.99 || q.min[0] > 9.99 ? [i] : [];
+    });
+    return closeHoles(oc, withoutFaces(oc, b, off)).shape;
   },
   // Replace face (#884): a box's top gives way to the crest of a tube lying across it, 40 mm wide with its axis
   // 10 mm above the floor, so the sides grow up to meet it.
