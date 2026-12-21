@@ -1,5 +1,6 @@
 import { Suspense, lazy, useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
 import {
+  addMountingHoles,
   applyChanges,
   blocks,
   boardChanges,
@@ -969,7 +970,14 @@ function ChangeCard({ design, edit, onDone }: { design: ElectronicsDesign; edit:
               label: first ? "Make the board" : "Update the board",
               title: "Make these changes on the board",
               onClick: () => {
-                edit((d) => applyChanges(d, boardChanges(d)), first ? "Push to PCB" : "Update the board");
+                edit(
+                  (d) => {
+                    const next = applyChanges(d, boardChanges(d));
+                    // A new board gets screw holes in its corners (#983).
+                    return first ? addMountingHoles(next) : next;
+                  },
+                  first ? "Push to PCB" : "Update the board",
+                );
                 onDone(true);
               },
             }

@@ -4,7 +4,7 @@ import { lookup } from "./blocks.test";
 import { placePart, rotateOnBoard } from "./edit";
 import { STARTER_BLOCKS } from "./library/blocks";
 import { emptyDesign, packageOf, type ElectronicsDesign, type Placement } from "./model";
-import { boardGroups, clusters, footprintBox, pickGroups, pushToBoard, turnedBox } from "./sync";
+import { addMountingHoles, boardGroups, clusters, footprintBox, pickGroups, pushToBoard, turnedBox } from "./sync";
 
 const spec = (id: string) => STARTER_BLOCKS.find((b) => b.id === id)!;
 const place = (d: ElectronicsDesign, id: string, at: [number, number]) => placeBlock(d, "sh1", buildBlock(spec(id), lookup), at).design;
@@ -83,5 +83,26 @@ describe("blocks on the board (#774)", () => {
     const [b, a] = [span(before), span(after)];
     expect(a.x2 - a.x1).toBeCloseTo(b.y2 - b.y1, 0);
     expect(a.y2 - a.y1).toBeCloseTo(b.x2 - b.x1, 0);
+  });
+});
+
+describe("mounting holes on a first push (#983)", () => {
+  it("puts an M3 hole near each corner of a new board, clear of every part", () => {
+    let d = place(emptyDesign(), "drv8833", [0, 0]);
+    d = place(d, "reg-3v3-linear", [120, 0]);
+    const pushed = addMountingHoles(pushToBoard(d).design);
+    const board = pushed.board!;
+    expect(board.holes.length).toBeGreaterThanOrEqual(3);
+    for (const h of board.holes) {
+      expect(h.drill).toBe(3.2);
+      for (const at of board.placements) {
+        const b = boxOf(pushed, at);
+        const gap = Math.hypot(Math.max(b.x1 - h.x, 0, h.x - b.x2), Math.max(b.y1 - h.y, 0, h.y - b.y2));
+        expect(gap, `${h.x}, ${h.y}`).toBeGreaterThan(1.6);
+      }
+    }
+    // A board that has its holes already, or no board at all, is left alone.
+    expect(addMountingHoles(pushed)).toBe(pushed);
+    expect(addMountingHoles(d)).toBe(d);
   });
 });

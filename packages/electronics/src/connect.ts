@@ -39,6 +39,8 @@ function hostOf(d: ElectronicsDesign): Host | null {
 /** A host pin free for general use that can do a job. */
 const can = (pin: StandardPin | undefined, job: PinJob) => !!pin && !pin.avoid && !pin.only && pin.jobs.includes(job);
 const norm = (s: string) => s.toUpperCase().replace(/[^A-Z0-9]/g, "");
+/** Names alike but for case and spacing: A+ and A- stay apart. */
+const alike = (s: string) => s.toUpperCase().replace(/[\s_]/g, "");
 const DRIVES: PinType[] = ["output", "bidirectional", "tristate", "open_collector", "unspecified"];
 /** What a point could join, best first, at most `limit`. Things inside its own block are left out. */
 export function suggestTargets(d: ElectronicsDesign, sheetId: Id, groupId: Id, label: Id, limit = 8, nl: Netlist = netlist(d)): Target[] {
@@ -120,14 +122,15 @@ export function suggestTargets(d: ElectronicsDesign, sheetId: Id, groupId: Id, l
   }
   // Other blocks' points that fit: an output to an input, I2C to I2C of the same line.
   const fits: Record<BlockPoint["kind"], BlockPoint["kind"][]> = {
-    "power-in": ["power-out"],
-    "power-out": ["power-in"],
+    "power-in": ["power-out", "plain"],
+    "power-out": ["power-in", "plain"],
     ground: [],
     "i2c-sda": ["i2c-sda"],
     "i2c-scl": ["i2c-scl"],
-    "signal-in": ["signal-out"],
-    "signal-out": ["signal-in"],
-    load: [],
+    "signal-in": ["signal-out", "plain"],
+    "signal-out": ["signal-in", "plain"],
+    // A driver's motor wires go to a connector's (#982).
+    load: ["load", "plain"],
     plain: ["plain", "power-in", "power-out", "signal-in", "signal-out"],
   };
   for (const other of sheet.groups ?? []) {
@@ -323,8 +326,23 @@ export function joinAll(
       leave("There is no I2C bus to join it to yet. Place a microcontroller first.");
       continue;
     }
+    // A point another block names the same way, and only one (a driver's A+ and a terminal's A+, a socket's D+ and a
+    // microcontroller's D+), is where it goes (#982). With two of them it is yours to choose.
+    const partner = () => {
+      const nl = netlist(next);
+      const sheet = next.sheets.find((s) => s.id === sheetId)!;
+      const same = suggestTargets(next, sheetId, groupId, point.label, 40, nl).filter(
+        (t) => t.kind === "point" && alike(t.name) === alike(point.name) && !isJoined(sheet, t.at),
+      );
+      if (same.length !== 1) return false;
+      const was = next;
+      next = joinPoint(next, sheetId, open.at, same[0]!.at);
+      if (next === was) return false;
+      joined.push(`${point.name} to ${same[0]!.text}`);
+      return true;
+    };
     if (point.kind === "load") {
-      leave("It goes to the thing the block drives, such as a motor's connector, so that one is yours to choose.");
+      if (!partner()) leave("It goes to the thing the block drives, such as a motor's connector, so that one is yours to choose.");
       continue;
     }
     if (point.kind === "power-out" || point.kind === "ground") {
@@ -335,8 +353,15 @@ export function joinAll(
     const targets = suggestTargets(next, sheetId, groupId, point.label, 40, nl);
     const hostPin = (t: Target) => (t.kind === "pin" && t.part === host?.part ? host.pins.get(t.pin) : undefined);
     if (point.kind === "plain") {
-      // A pin the standard keeps for one job, such as a HAT's ID pins, takes the point named for it.
-      const own = targets.find((t) => hostPin(t)?.only && !nl.of.get(`${(t as { part: Id }).part}:${(t as { pin: string }).pin}`));
+      if (partner()) continue;
+      // A pin the standard keeps for one job, such as a HAT's ID pins, takes the point named for it. Elsewhere, the one
+      // microcontroller pin the point is named for, or its note names ("To the RP2350's GPIO0"), as PSRAM's are (#981).
+      const named = (t: Target) =>
+        t.kind === "pin" && (norm(t.name) === norm(point.name) || new RegExp(`\\b${t.name.replace(/[^\w]/g, "")}\\b`).test(point.note ?? ""));
+      const byName = targets.filter((t) => t.kind === "pin" && /^~?\{?(QSPI|GPIO|GP|USB)/i.test(t.name) && named(t));
+      const own =
+        targets.find((t) => hostPin(t)?.only && !nl.of.get(`${(t as { part: Id }).part}:${(t as { pin: string }).pin}`)) ??
+        (byName.length === 1 ? byName[0] : undefined);
       const was = next;
       if (own) next = joinPoint(next, sheetId, open.at, own.at);
       if (!own) leave("I could not tell what it is for.");
@@ -383,7 +408,8 @@ export function joinAll(
     const high = voltsOf(point.volts);
     const words = `${point.name} ${point.note ?? ""}`;
     if (/USB/i.test(words)) {
-      leave("USB data goes to a microcontroller's own USB pins, and a Pico module has its own socket.");
+      if (partner()) continue;
+      leave("USB data goes to a microcontroller's own USB pins: place a microcontroller block (a Pico module has its own socket).");
       continue;
     }
     // Only a signal the block needs, or one its note says is the microcontroller's, has one clear place to go.

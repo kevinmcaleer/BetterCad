@@ -1,6 +1,7 @@
 import { arrange, type Piece } from "./arrange";
 import { emptyBox, grow, placeOnBoard, type Box } from "./geom";
 import {
+  eid,
   emptyBoard,
   isPower,
   isSocket,
@@ -264,6 +265,69 @@ export function applyChanges(d: ElectronicsDesign, changes: Change[], nl: Netlis
 }
 
 const round = (n: number) => Math.round(n * 100) / 100;
+
+/** A new board's mounting holes (#983): M3, 3.5 mm in from the edge, with this much copper-free room round each. */
+const HOLE = { drill: 3.2, inset: 3.5, clear: 3.5 };
+
+/**
+ * Screw holes for a board Push to PCB has just made (#983), so it can be fixed in a case: one near each corner, in
+ * the first clear spot along either edge from it. When fewer than three corners find room, the board grows by a
+ * hole's width all round and the holes go in the corners. A board with holes already, or a schematic with mounting
+ * hole parts of its own, is left as it is. Returns a new design.
+ */
+export function addMountingHoles(d: ElectronicsDesign): ElectronicsDesign {
+  if (!d.board || d.board.holes.length || d.board.standard) return d;
+  if (d.parts.some((p) => /mounting ?hole/i.test(d.defs[p.def]?.name ?? ""))) return d;
+  const board = structuredClone(d.board);
+  mountingHoles(d, board);
+  return { ...d, board };
+}
+
+function mountingHoles(d: ElectronicsDesign, board: Board): void {
+  const find = () => {
+    const taken = takenBoxes(d, board);
+    const e = outlineBox(board);
+    const clear = (x: number, y: number) =>
+      !taken.some((b) => x + HOLE.clear > b.x1 && x - HOLE.clear < b.x2 && y + HOLE.clear > b.y1 && y - HOLE.clear < b.y2);
+    const holes: [number, number][] = [];
+    const [w, h] = [e.x2 - e.x1, e.y2 - e.y1];
+    for (const [cx, cy, sx, sy] of [
+      [e.x1, e.y1, 1, 1],
+      [e.x2, e.y1, -1, 1],
+      [e.x2, e.y2, -1, -1],
+      [e.x1, e.y2, 1, -1],
+    ] as const) {
+      const x0 = cx + sx * HOLE.inset;
+      const y0 = cy + sy * HOLE.inset;
+      // Along each edge from the corner, a millimetre at a time, at most a third of the side.
+      for (let k = 0; k <= Math.max(w, h) / 3; k += 1) {
+        const at = (
+          [
+            [x0 + sx * k, y0],
+            [x0, y0 + sy * k],
+          ] as [number, number][]
+        ).find(([x, y]) => k <= (x === x0 ? h : w) / 3 && clear(x, y) && holes.every(([hx, hy]) => Math.hypot(hx - x, hy - y) > 2 * HOLE.clear));
+        if (at) {
+          holes.push(at);
+          break;
+        }
+      }
+    }
+    return holes;
+  };
+  let holes = find();
+  if (holes.length < 3) {
+    const grow = 2 * HOLE.clear;
+    const e = outlineBox(board);
+    board.outline = rectOutline(e.x2 - e.x1 + 2 * grow, e.y2 - e.y1 + 2 * grow);
+    for (const at of board.placements) {
+      at.x = round(at.x - e.x1 + grow);
+      at.y = round(at.y - e.y1 + grow);
+    }
+    holes = find();
+  }
+  for (const [x, y] of holes) board.holes.push({ id: eid("ho"), x: round(x), y: round(y), drill: HOLE.drill });
+}
 
 /** What is already on the board, as boxes a new part must keep off: parts, tracks, vias, holes and keep-outs. */
 function takenBoxes(d: ElectronicsDesign, board: Board): Box[] {

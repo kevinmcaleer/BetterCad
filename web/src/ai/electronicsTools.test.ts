@@ -32,6 +32,9 @@ describe("Ask AI's electronics tools (#946)", () => {
       "place_block",
       "join_block",
       "join",
+      "find_parts",
+      "place_part",
+      "wire",
       "mark_unused_pins",
       "push_to_board",
       "lay_out_board",
@@ -83,6 +86,52 @@ describe("Ask AI's electronics tools (#946)", () => {
     expect(step("check_circuit").note).toBe("Ran the rules check: no problems found.");
     // Every call changed only the circuit: no timeline step was made.
     expect(doc.features).toEqual([]);
+  });
+
+  it("finds a single part, places it and wires it to ground, a supply and a microcontroller pin (#985)", () => {
+    let doc = newDoc();
+    const step = (name: string, input: unknown = {}) => {
+      const out = run(doc, name, input);
+      doc = out.doc;
+      return out;
+    };
+    step("place_block", { block: "rp2350a-core" });
+    step("place_block", { block: "reg-3v3-linear" });
+    step("join", { from: "REG1.3V3", to: "MCU1.3V3" });
+    // The microcontroller inside its block shows its free pins, so the AI can pick one.
+    expect(step("get_circuit").result).toMatch(/^Part U1 \(RP2350A\), the microcontroller in block MCU1\. Free pins: GPIO0, GPIO1, /m);
+    const found = step("find_parts", { query: "led" }).result;
+    expect(found).toMatch(/^led: .*Pins: K, A\.$/m);
+    const placed = step("place_part", { part: "led", value: "Red" }).result;
+    expect(placed).toMatch(/^Placed D\d+ \(.*, Red\)\. Pins: D\d+\.K, D\d+\.A\.$/);
+    const led = /^Placed (D\d+)/.exec(placed)![1]!;
+    const r = /^Placed (R\d+)/.exec(step("place_part", { part: "resistor", value: "330" }).result)![1]!;
+    expect(step("wire", { from: `${led}.K`, to: "GND" }).result).toBe(`Joined ${led}.K to GND.`);
+    step("wire", { from: `${led}.A`, to: `${r}.1` });
+    expect(step("wire", { from: `${r}.2`, to: "U1.GPIO5" }).result).toBe(`Joined ${r}.2 to U1.GPIO5.`);
+    const circuit = describeCircuit(doc);
+    expect(circuit).toMatch(new RegExp(`Part ${led} .*Free pins: none\\.`));
+    expect(circuit).not.toMatch(/Free pins: [^\n]*\bGPIO5\b/);
+    // A supply by name goes to the block that gives it.
+    step("place_block", { block: "button" });
+    expect(step("wire", { from: "BTN1.3V3", to: "3.3V" }).result).toBe("Joined BTN1.3V3 to REG1.3V3.");
+  });
+
+  it("never wires one supply to another, and asks which when two give the same", () => {
+    let doc = newDoc();
+    for (const [name, input] of [
+      ["place_block", { block: "reg-3v3-linear" }],
+      ["place_block", { block: "usb-c-power" }],
+      ["place_block", { block: "boost-5v" }],
+    ] as const)
+      doc = runElectronicsTool(doc, name, input, pack).doc;
+    const short = runElectronicsTool(doc, "wire", { from: "REG1.3V3", to: "USB1.5V" }, pack);
+    expect(short).toMatchObject({ error: true, doc });
+    expect(short.result).toMatch(/a short\. Nothing was drawn\.$/);
+    const which = runElectronicsTool(doc, "wire", { from: "REG1.VIN", to: "5V" }, pack);
+    expect(which.result).toBe("More than one supply gives 5V: USB1.5V, BOOST1.5V. Name the one you mean.");
+    expect(runElectronicsTool(doc, "wire", { from: "REG1.VIN", to: "12V" }, pack).result).toMatch(/^Nothing gives 12V yet/);
+    expect(runElectronicsTool(doc, "place_part", { part: "nope" }, pack).result).toBe("There is no part nope. Call find_parts for the ids.");
   });
 
   it("answers a bad call with words the AI can act on, and changes nothing", () => {

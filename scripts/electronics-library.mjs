@@ -13,7 +13,10 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 const root = join(dirname(fileURLToPath(import.meta.url)), "..");
 const lib = join(root, "packages/electronics/library");
 const manifest = JSON.parse(readFileSync(join(lib, "starter.manifest.json"), "utf8"));
-const cache = join(root, "node_modules/.cache/kicad", manifest.kicad);
+// A symbol library can come from a later KiCad release than the rest (`newer` in the manifest): the RP2350 is only
+// in 9.0.7 and later. Everything else stays at the manifest's release, so moving one library changes nothing else.
+const newer = new Map(Object.entries(manifest.newer ?? {}).flatMap(([version, libs]) => libs.map((l) => [`${l}.kicad_sym`, version])));
+const versionOf = (repo, path) => (repo === "kicad-symbols" && newer.get(path)) || manifest.kicad;
 const check = process.argv.includes("--check");
 
 const bundled = join(root, "node_modules/.cache/kicad/build.mjs");
@@ -62,10 +65,11 @@ function catalogue(id, rotate) {
 }
 
 async function fetched(repo, path) {
-  const file = join(cache, repo, path);
+  const version = versionOf(repo, path);
+  const file = join(root, "node_modules/.cache/kicad", version, repo, path);
   if (existsSync(file)) return readFileSync(file, "utf8") || undefined;
   mkdirSync(dirname(file), { recursive: true });
-  const url = `https://gitlab.com/kicad/libraries/${repo}/-/raw/${manifest.kicad}/${path.split("/").map(encodeURIComponent).join("/")}`;
+  const url = `https://gitlab.com/kicad/libraries/${repo}/-/raw/${version}/${path.split("/").map(encodeURIComponent).join("/")}`;
   for (let attempt = 0; attempt < 4; attempt += 1) {
     const res = await fetch(url).catch(() => null);
     if (res?.ok) {

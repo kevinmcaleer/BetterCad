@@ -31,7 +31,7 @@ export interface BlockSpec {
   version: number;
   name: string;
   /** The shelf in the Blocks tab. */
-  shelf: "Power" | "Motors" | "Connectors" | "Sensors and signals" | "Your blocks";
+  shelf: "Microcontrollers" | "Power" | "Motors" | "Connectors" | "Sensors and signals" | "Your blocks";
   /** What it does, in one line a beginner understands. */
   summary: string;
   /** What it needs to work: "6 to 10 V for the motors, 3.3 V logic". */

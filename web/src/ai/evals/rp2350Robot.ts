@@ -29,10 +29,12 @@ function buttons(c: Circuit) {
   const boot = new Set(mcuPin(c, /BOOTSEL|QSPI_SS|QSPI_CS/i).map((p) => p.net!));
   const all = c.parts.filter((p) => p.kind === "button");
   const reaches = (b: PartSeen, nets: Set<string>) => b.pins.some((p) => p.net && nets.has(p.net));
+  // The Boot button pulls the flash's chip select through a resistor, as Raspberry Pi's own designs do.
+  const pulls = (b: PartSeen, nets: Set<string>) => b.pins.some((p) => [...throughResistor(c, p.net)].some((n) => nets.has(n)));
   return {
     all,
     reset: all.filter((b) => reaches(b, run)),
-    boot: all.filter((b) => reaches(b, boot)),
+    boot: all.filter((b) => pulls(b, boot)),
     user: all.filter((b) => !reaches(b, run) && !reaches(b, boot) && reaches(b, c.gpio)),
   };
 }
@@ -53,7 +55,8 @@ const powerLeds = (c: Circuit) =>
       !chargeLeds(c).includes(l) &&
       l.sides.some((s) => [...s].some((n) => isSupply(c, n))) &&
       l.sides.some((s) => [...s].some((n) => GROUND.test(n))) &&
-      !l.sides.some((s) => [...s].some((n) => c.gpio.has(n))),
+      // Ground reaches every pull-down and divider, so only the lit side must stay off GPIO pins.
+      !l.sides.some((s) => ![...s].some((n) => GROUND.test(n)) && [...s].some((n) => c.gpio.has(n))),
   );
 
 const motorNets = (c: Circuit) => {
@@ -102,7 +105,8 @@ const ASKED: EvalCheck[] = [
       if (!usb) return no("No USB-C socket.");
       const dp = new Set(pinsOf(usb, /^D\+$|DP/i).flatMap((p) => (p.net ? [p.net] : [])));
       const mcu = mcuPin(c, /USB_?D\+|USB_?DP|^DP$|^D\+$/i);
-      return mcu.some((p) => dp.has(p.net!))
+      // A bare chip's USB pins reach the socket through their 27 Ω series resistors.
+      return mcu.some((p) => [...throughResistor(c, p.net)].some((n) => dp.has(n)))
         ? ok(`${usb.ref} D+ reaches the microcontroller's USB pins.`)
         : no(`${usb.ref}'s D+ and D- reach no microcontroller USB pin.`);
     },
@@ -114,7 +118,9 @@ const ASKED: EvalCheck[] = [
     named: /ultrasonic|hc-sr04|range ?finder/i,
     test: (_, c) => {
       const four = c.parts.filter((p) => (p.kind === "ultrasonic" || p.kind === "header") && p.pins.length === 4);
-      const good = four.find((p) => p.pins.filter((x) => x.net && c.gpio.has(x.net)).length >= 2 && p.pins.some((x) => x.net && GROUND.test(x.net)));
+      // The echo comes back at 5 V, so it may reach its GPIO through a divider's resistor.
+      const onGpio = (x: { net?: string }) => [...throughResistor(c, x.net)].some((n) => c.gpio.has(n));
+      const good = four.find((p) => p.pins.filter(onGpio).length >= 2 && p.pins.some((x) => x.net && GROUND.test(x.net)));
       return good
         ? ok(`${good.ref} has two pins on GPIO and one on ground.`)
         : no(four.length ? `${refs(four)} is not joined as a range finder.` : "No 4-pin header for a range finder.");

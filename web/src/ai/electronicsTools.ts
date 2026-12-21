@@ -3,13 +3,16 @@
  * =============================================================================
  *
  * In the Electronics workspace Ask AI builds a schematic the way a beginner would: it drops circuit blocks from the
- * Blocks shelf and joins their points. It cannot draw loose parts or wires of its own, so everything it makes is a
- * circuit someone has already checked against a datasheet, and the rules check vouches for how they are joined.
+ * Blocks shelf and joins their points. Blocks come first, since each is a circuit someone has checked against a
+ * datasheet. Where no block fits, it finds a single part in the library, places it and wires its pins to a supply,
+ * to ground or to a microcontroller pin (#985), and the rules check vouches for how they are joined.
  *
  * Pure, like `tools.ts`: `runElectronicsTool(doc, name, input, pack)` returns the next document and a short result.
  */
 import {
   addLabel,
+  addMountingHoles,
+  addWire,
   addNoConnect,
   emptyDesign,
   inflate,
@@ -18,6 +21,7 @@ import {
   placePart,
   placedPins,
   pushToBoard,
+  searchPack,
   type ComponentDef,
   type ElectronicsDesign,
   type Id,
@@ -35,7 +39,12 @@ import { STANDARDS, applyStandard, standardOf, type BoardStandard, type PinJob }
 import type { AiTool, ToolOutcome } from "./tools";
 
 /** Microcontroller modules the AI may place as a part. Everything else comes as a block. */
-const MODULES: Record<string, string> = { pico: "Raspberry Pi Pico", "pico-w": "Raspberry Pi Pico W" };
+const MODULES: Record<string, string> = {
+  pico: "Raspberry Pi Pico",
+  "pico-w": "Raspberry Pi Pico W",
+  "pico-2": "Raspberry Pi Pico 2",
+  "pico-2-w": "Raspberry Pi Pico 2 W",
+};
 
 export const ELECTRONICS_TOOLS: AiTool[] = [
   {
@@ -124,6 +133,45 @@ export const ELECTRONICS_TOOLS: AiTool[] = [
     },
   },
   {
+    name: "find_parts",
+    description:
+      "Search the parts library for a single part, when no block gives what you need: a connector, a switch, an LED, a resistor, a chip. Gives up to 12 matches with their ids and pin names.",
+    input_schema: {
+      type: "object",
+      properties: { query: { type: "string", description: 'Words to look for, such as "jst zh 2" or "slide switch".' } },
+      required: ["query"],
+      additionalProperties: false,
+    },
+  },
+  {
+    name: "place_part",
+    description:
+      "Place one part from find_parts on the schematic. Gives its reference (R7, J3) and its pins. Then wire each pin it needs with wire. Use a block instead whenever one fits.",
+    input_schema: {
+      type: "object",
+      properties: {
+        part: { type: "string", description: "The part's id from find_parts." },
+        value: { type: "string", description: "A value for a resistor, capacitor or LED colour, such as 10k, 100nF or Red." },
+      },
+      required: ["part"],
+      additionalProperties: false,
+    },
+  },
+  {
+    name: "wire",
+    description:
+      "Draw a wire from a pin (REF.PIN, such as J3.1 or R7.2) or a block point (TAG.POINT) to another pin, another point, or a net by name: GND, or a supply such as 3V3 or 5V that a block or module already gives. A microcontroller pin is REF.GPIO5 or REF.GP5.",
+    input_schema: {
+      type: "object",
+      properties: {
+        from: { type: "string", description: "REF.PIN or TAG.POINT." },
+        to: { type: "string", description: "REF.PIN, TAG.POINT or a net name such as GND, 3V3 or 5V." },
+      },
+      required: ["from", "to"],
+      additionalProperties: false,
+    },
+  },
+  {
     name: "mark_unused_pins",
     description:
       "Mark every pin of a microcontroller module that nothing is joined to as Not connected, so the rules check knows they are open on purpose. Call it once, after all the joining is done and before check_circuit.",
@@ -196,7 +244,7 @@ function spot(d: ElectronicsDesign, ref: unknown, pinsToo: boolean): Spot {
   if (!pins.length) throw new ToolError(`There is no block or part called ${head}. Call get_circuit for the names.`);
   const pin = pins.find((p) => p.name.toLowerCase() === tail.toLowerCase()) ?? pins.find((p) => p.pin === tail);
   if (!pin) throw new ToolError(`${head} has no pin ${tail}. Call get_circuit for its pins.`);
-  return { text: `${pin.ref}.${pin.name}`, at: pin.at, sheet: sheet.id };
+  return { text: `${pin.ref}.${pinName(pin)}`, at: pin.at, sheet: sheet.id };
 }
 
 /** Clear space for something new: to the right of everything on the sheet. */
@@ -204,6 +252,58 @@ function freeSpot(d: ElectronicsDesign): P2 {
   const sheet = d.sheets[0]!;
   const xs = [...sheet.symbols.map((s) => s.x), ...sheet.labels.map((l) => l.x), ...sheet.wires.flatMap((w) => [w.a[0], w.b[0]])];
   return xs.length ? [Math.max(...xs) + 80, 0] : [0, 0];
+}
+
+/** A microcontroller's general pin: GPIO5 on a chip, GP5 on a Pico. */
+const GPIO = /^(GPIO|GP)\d+$/i;
+
+/** A pin's name for the AI: its number where the name says nothing ("~") or is shared by several pins. */
+function pinName(p: { name: string; pin: string }): string {
+  return !p.name || p.name === "~" ? p.pin : p.name;
+}
+
+/** Net names that mean a supply or ground: joining two of these is a short. */
+const SUPPLY = /^[+]?(gnd|0v|vss|vbus|vsys|vbat|bat[+]?|vin|vcc|vdd|\d+(\.\d+)?v\d*)$/i;
+
+/** A supply's name for comparing: "3.3V", "+3V3" and "3v3" are the same. */
+const supplyKey = (x: string) =>
+  x
+    .toUpperCase()
+    .replace(/^\+/, "")
+    .replace(/^(\d+)\.(\d+)V$/, "$1V$2");
+const sameNet = (a: string, b: string) => supplyKey(shortNet(a)) === supplyKey(shortNet(b));
+/** A block's own net name without its tag: "REG1.3V3" is "3V3". */
+const shortNet = (n: string) => n.replace(/^[A-Z]+\d+\./i, "");
+
+/**
+ * Joins a point to a net by name: a short wire off the point, ending in a label. Tries each side in turn and keeps the
+ * first that joins nothing else on the way. Null when no side is clear.
+ */
+function byName(d: ElectronicsDesign, sheet: Id, at: P2, name: string): ElectronicsDesign | null {
+  const before = netlist(d);
+  const pinsOn = (nl: typeof before, net: string | undefined) =>
+    new Set(net ? (nl.nets.find((n) => n.name === net)?.pins ?? []).map((p) => `${p.part}:${p.pin}`) : []);
+  const want = new Set([
+    ...placedPins(d)
+      .filter((p) => p.sheet === sheet && Math.hypot(p.at[0] - at[0], p.at[1] - at[1]) < 0.01)
+      .map((p) => `${p.part}:${p.pin}`),
+    ...pinsOn(before, netAt(before, sheet, at)),
+    ...before.nets.filter((n) => n.names.includes(name)).flatMap((n) => n.pins.map((p) => `${p.part}:${p.pin}`)),
+  ]);
+  for (const [dx, dy] of [
+    [-1, 0],
+    [1, 0],
+    [0, 1],
+    [0, -1],
+  ] as const) {
+    const end: [number, number] = [at[0] + dx * 7.62, at[1] + dy * 7.62];
+    const next = addLabel(addWire(d, sheet, [at[0], at[1]], end), sheet, name, end[0], end[1]);
+    const nl = netlist(next);
+    const got = pinsOn(nl, netAt(nl, sheet, at));
+    if (got.size === want.size && [...want].every((k) => got.has(k)) && nl.nets.some((n) => n.names.includes(name) && n.name === netAt(nl, sheet, at)))
+      return next;
+  }
+  return null;
 }
 
 const pointLine = (p: { name: string; kind: string; volts?: string; note?: string; required?: boolean }) =>
@@ -222,11 +322,24 @@ export function describeCircuit(doc: ModelDoc): string {
   const std = standardOf(d.board);
   if (std)
     lines.push(`The board is ${std.article} ${std.name}. ${hostWords(std, d.parts.find((p) => p.id === d.board?.standard?.host)?.ref ?? "its connector")}`);
+  const freePins = (id: Id) =>
+    placedPins(d)
+      .filter((p) => p.part === id && !p.hidden && !nl.of.has(`${p.part}:${p.pin}`) && !nl.noConnect.has(`${p.part}:${p.pin}`))
+      .map((p) => pinName(p));
   for (const part of loose) {
-    const pins = placedPins(d).filter((p) => p.part === part.id && !p.hidden);
-    const free = pins.filter((p) => !nl.of.has(`${p.part}:${p.pin}`) && !nl.noConnect.has(`${p.part}:${p.pin}`)).map((p) => p.name);
+    const free = freePins(part.id);
     lines.push(`Part ${part.ref} (${d.defs[part.def]?.name ?? part.value}). Free pins: ${free.length ? free.join(", ") : "none"}.`);
   }
+  // A microcontroller inside a block (a core block) still has GPIO pins to give: the AI wires to them by name.
+  for (const b of blocks)
+    for (const sym of sheet.symbols.filter((s) => b.group.members.includes(s.id))) {
+      const part = d.parts.find((p) => p.id === sym.part);
+      if (!part || !placedPins(d).some((p) => p.part === part.id && GPIO.test(p.name))) continue;
+      const free = freePins(part.id);
+      lines.push(
+        `Part ${part.ref} (${d.defs[part.def]?.name ?? part.value}), the microcontroller in block ${b.tag}. Free pins: ${free.length ? free.join(", ") : "none"}.`,
+      );
+    }
   for (const b of blocks)
     lines.push(
       `Block ${b.tag} (${b.name}): ${b.points
@@ -387,6 +500,8 @@ function run(doc: ModelDoc, name: string, a: Record<string, unknown>, pack: Libr
           `The rules check has ${errors.length} ${errors.length === 1 ? "error" : "errors"}. Fix ${errors.length === 1 ? "it" : "them"} first: ${errors[0]!.text}`,
         );
       const pushed = pushToBoard(d);
+      // A new board gets screw holes in its corners, as Push to PCB gives it (#983).
+      if (!d.board) pushed.design = addMountingHoles(pushed.design);
       const board = pushed.design.board;
       if (!board || pushed.design === d)
         return { doc, result: "The board is already up to date with the schematic.", note: "The board was already up to date." };
@@ -394,9 +509,10 @@ function run(doc: ModelDoc, name: string, a: Record<string, unknown>, pack: Libr
       const ys = board.outline.map((c) => c.y);
       const off = board.placements.filter((at) => at.x < Math.min(...xs) || at.x > Math.max(...xs) || at.y < Math.min(...ys) || at.y > Math.max(...ys)).length;
       const size = `${Math.round((Math.max(...xs) - Math.min(...xs)) * 10) / 10} × ${Math.round((Math.max(...ys) - Math.min(...ys)) * 10) / 10} mm`;
+      const holes = !d.board && board.holes.length ? ` It has ${board.holes.length} M3 mounting holes.` : "";
       return done(
         pushed.design,
-        `Pushed ${board.placements.length} parts to a ${size} board.${off ? ` ${off} found no room and sit beside the board: tell the person the board is too small for them, and which blocks could go.` : ""}`,
+        `Pushed ${board.placements.length} parts to a ${size} board.${holes}${off ? ` ${off} found no room and sit beside the board: tell the person the board is too small for them, and which blocks could go.` : ""}`,
         `Pushed the schematic to a ${size} board.`,
       );
     }
@@ -472,6 +588,108 @@ function run(doc: ModelDoc, name: string, a: Record<string, unknown>, pack: Libr
       if (next === d) throw new ToolError(`${from.text} and ${to.text} could not be joined.`);
       return done(next, `Joined ${from.text} to ${to.text}.`, `Joined ${from.text} to ${to.text}.`);
     }
+    case "find_parts": {
+      if (!pack) throw new ToolError("The parts library did not load. Tell the person to check their connection and try again.");
+      const q = String(a.query ?? "").trim();
+      if (!q) throw new ToolError("Say what to look for.");
+      const found = searchPack(pack, q).filter((p) => !inflate(pack, p).symbol.power);
+      if (!found.length) throw new ToolError(`Nothing in the library matches "${q}". Try fewer or other words.`);
+      return {
+        doc,
+        result: found
+          .slice(0, 12)
+          .map((p) => {
+            const pins = inflate(pack, p).symbol.pins.map((x) => pinName({ name: x.name, pin: x.number }));
+            const shown = pins.length > 40 ? `${pins.slice(0, 40).join(", ")} and ${pins.length - 40} more` : pins.join(", ");
+            return `${p.id}: ${p.name}${p.description ? `. ${p.description}` : ""}. Pins: ${shown}.`;
+          })
+          .join("\n"),
+        note: `Looked for ${q} in the parts library.`,
+      };
+    }
+    case "place_part": {
+      if (!pack) throw new ToolError("The parts library did not load, so nothing can be placed. Tell the person to check their connection and try again.");
+      const id = String(a.part ?? "");
+      const def = lookup(id);
+      if (!def) throw new ToolError(`There is no part ${id}. Call find_parts for the ids.`);
+      if (def.symbol.power) throw new ToolError(`${def.name} is a supply symbol, not a part. Use wire with a net name instead.`);
+      const at = freeSpot(d);
+      const value = typeof a.value === "string" && a.value.trim() ? a.value.trim() : undefined;
+      const put = placePart(d, sheet.id, def, { x: at[0], y: at[1] }, { value });
+      // Its ground pins join the blocks' ground by name, as a block's own do.
+      let next = put.design;
+      for (const pin of placedPins(next).filter((x) => x.part === put.part.id && /^(GND|VSS)$/i.test(x.name)))
+        next = addLabel(next, sheet.id, "GND", pin.at[0], pin.at[1]);
+      const pins = placedPins(next).filter((x) => x.part === put.part.id && !x.hidden);
+      const grounded = pins.some((x) => /^(GND|VSS)$/i.test(x.name)) ? " Its ground pins are joined to GND." : "";
+      return done(
+        next,
+        `Placed ${put.part.ref} (${def.name}${value ? `, ${value}` : ""}). Pins: ${pins.map((x) => `${put.part.ref}.${pinName(x)}`).join(", ")}.${grounded}`,
+        `Placed ${put.part.ref} (${def.name}).`,
+      );
+    }
+    case "wire": {
+      const from = spot(d, a.from, true);
+      const toText = String(a.to ?? "").trim();
+      if (!toText) throw new ToolError("Say where the wire goes.");
+      const before = netlist(d);
+      const netOf = (nl: typeof before, at: P2) => nl.nets.find((n) => n.name === netAt(nl, sheet.id, at));
+      let target: { at: P2; text: string; net?: string } | null = null;
+      if (/^(gnd|ground|0v)$/i.test(toText)) {
+        // Ground joins by its name, as every block's ground does.
+        const next = byName(d, sheet.id, from.at, "GND");
+        if (!next) throw new ToolError(`There is no clear room beside ${from.text} for a ground label.`);
+        return done(next, `Joined ${from.text} to GND.`, `Wired ${from.text} to GND.`);
+      }
+      if (!toText.includes(".") || /^[+]?\d+\.\d+v$/i.test(toText)) {
+        // A supply by name: the block point that gives it, else a pin already on a net of that name.
+        const points = blocksOf(d)
+          .flatMap((x) => x.points.map((p) => ({ x, p })))
+          .filter(({ p }) => p.point.kind === "power-out" && sameNet(p.point.name, toText));
+        // Two separate supplies of that name (USB's 5 V and a boost's): the AI must say which.
+        const apart = new Set(points.map(({ p }) => netAt(before, sheet.id, p.at) ?? `${p.at}`));
+        if (apart.size > 1)
+          throw new ToolError(
+            `More than one supply gives ${toText}: ${points.map(({ x, p }) => `${x.tag}.${p.point.name}`).join(", ")}. Name the one you mean.`,
+          );
+        const point = points[0];
+        const net = before.nets.find((n) => sameNet(n.name, toText) || n.names.some((x) => sameNet(x, toText)));
+        const pin = net?.pins.find((p) => p.sheet === sheet.id);
+        if (point) target = { at: point.p.at, text: `${point.x.tag}.${point.p.point.name}` };
+        else if (pin) target = { at: pin.at, text: net!.name, net: net!.name };
+        else throw new ToolError(`Nothing gives ${toText} yet. Place a block that gives it (a regulator or a supply), or name a net from get_circuit.`);
+      } else {
+        const to = spot(d, toText, true);
+        if (from.text === to.text) throw new ToolError("Those are the same pin.");
+        target = { at: to.at, text: to.text };
+      }
+      let next = joinPoint(d, sheet.id, from.at, target.at);
+      if (next === d) {
+        // No clear way for a wire: a short wire and the same label at each end join them as well.
+        const named = [netOf(before, target.at), netOf(before, from.at)].find((n) => n?.named && !n.name.includes("."));
+        const label =
+          named?.name ??
+          (target.net && !target.net.includes(".") ? target.net : toText.includes(".") ? target.text.replace(/[^\w+]/g, "_") : toText.toUpperCase());
+        const there = netOf(before, target.at)?.names.includes(label) ? d : byName(d, sheet.id, target.at, label);
+        const both = there && byName(there, sheet.id, from.at, label);
+        if (!both) throw new ToolError(`${from.text} and ${target.text} could not be joined: there is no clear room for a wire or a label.`);
+        next = both;
+      }
+      // Never short one supply to another, or a supply to ground: two rails that share no supply name stay apart.
+      const rails = (n: { names: string[] } | undefined) =>
+        new Set(
+          (n?.names ?? [])
+            .map(shortNet)
+            .filter((x) => SUPPLY.test(x))
+            .map(supplyKey),
+        );
+      const [mine, theirs] = [rails(netOf(before, from.at)), rails(netOf(before, target.at))];
+      if (mine.size && theirs.size && ![...mine].some((x) => theirs.has(x)))
+        throw new ToolError(`That would join ${[...mine][0]} to ${[...theirs][0]}, a short. Nothing was drawn.`);
+      const after = netlist(next);
+      if (netAt(after, sheet.id, target.at) !== netAt(after, sheet.id, from.at)) throw new ToolError(`${from.text} and ${target.text} could not be joined.`);
+      return done(next, `Joined ${from.text} to ${target.text}.`, `Wired ${from.text} to ${target.text}.`);
+    }
     case "mark_unused_pins": {
       const ref = String(a.part ?? "");
       const part = d.parts.find((x) => x.ref.toLowerCase() === ref.toLowerCase());
@@ -509,10 +727,12 @@ function run(doc: ModelDoc, name: string, a: Record<string, unknown>, pack: Libr
 export const ELECTRONICS_PROMPT = `You are Ask AI inside BetterCad's Electronics workspace. The person is a beginner who wants a circuit board, often for a small robot. You build the schematic by placing ready-made circuit blocks and joining their points, then put it on a board and lay it out; each answer is one step the person can undo.
 
 How it works:
-- You can only place blocks from list_blocks, the microcontroller modules place_module offers, and the host connector start_board places. You cannot add loose parts or draw wires of your own. If the request needs something no block gives, build what you can and say plainly what is missing.
-- Each block has a tag (MD1) and connection points (MD1.VM). Ground joins by itself.
-- Power the microcontroller: on a Raspberry Pi Pico join a 5 V supply to its VSYS pin, never to 3V3.
-- Never join a point that gives more than 3.3 V to a Raspberry Pi Pico GPIO pin. Supplies go to supplies: a 5 V point to a 5 V supply.
+- Build from blocks (list_blocks) first: each is a circuit checked against its datasheet. Each block has a tag (MD1) and connection points (MD1.VM). Ground joins by itself.
+- When no block gives what the request needs, call find_parts, place the part with place_part, and wire each of its pins with wire: to GND, to a supply by name (3V3, 5V) or a block's point, or to a free microcontroller pin from get_circuit. An LED needs a resistor in series; a button needs a pull-up resistor or a pin with one inside.
+- If nothing in the library gives it either, build what you can and say plainly what is missing.
+- The microcontroller: a module (place_module: the Raspberry Pi Pico family) has its own USB socket, Boot button and supply. When the person names a chip (RP2350, RP2040), or wants USB-C on the board to program it, or Boot and Reset buttons of their own, place its core block instead (rp2350a-core, rp2350b-core, rp2040-core): it holds the chip, flash, crystal, USB resistors and the Boot and Reset buttons. Join a USB-C block's D+ and D- to it and feed its 3V3 from a 3.3 V regulator. Add the psram block if they want more memory.
+- Power a Raspberry Pi Pico module by joining a 5 V supply to its VSYS pin, never to 3V3.
+- Never join a point that gives more than 3.3 V to a GPIO pin of a Pico or a bare RP2040 or RP2350. Supplies go to supplies: a 5 V point to a 5 V supply. wire refuses to join two different supplies.
 
 Shields and HATs:
 - If the person names an Arduino shield, a Raspberry Pi HAT, or a board that plugs into an Arduino Uno or a Raspberry Pi, call list_standards, then start_board before anything else. The host is the microcontroller: do not place a module.
@@ -528,9 +748,9 @@ A whole board from a description:
 How to build:
 - Call list_blocks first, then plan.
 - Start the board (start_board) or place the microcontroller, then the power blocks (how it is powered, then the regulators), then the blocks that do the work.
-- After placing a block, call join_block on it: it joins what has one clear place to go and tells you what it left and why. Join what it left with join, when you are sure where it goes. Leave load points (motor wires) open unless the person named what they go to.
+- After placing a block, call join_block on it: it joins what has one clear place to go and tells you what it left and why. Join what it left with join or wire, when you are sure where it goes. Leave load points (motor wires) open unless the person named what they go to.
 - When everything is joined, call mark_unused_pins on the microcontroller or the host's connector, then check_circuit. Fix errors you can fix with join. Tell the person about warnings you cannot fix, such as a supply asked for more current than it gives, in plain words.
-- Then push_to_board, lay_out_board and check_board. If parts found no room on a shield or HAT, say which blocks do not fit; never suggest making a shield or HAT bigger.
+- Then push_to_board (a new board gets M3 mounting holes in its corners), lay_out_board and check_board. If parts found no room on a shield or HAT, say which blocks do not fit; never suggest making a shield or HAT bigger.
 
 How to answer:
 - If a request is too vague to plan, ask one short question.

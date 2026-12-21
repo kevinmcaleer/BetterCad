@@ -308,6 +308,11 @@ The KiCad reader is tested on files from SparkFun, Espressif and Digi-Key as wel
 | Pin header, 2 × 18 | 2×18 | PinHeader 2x18, PinSocket 2x18 |
 | Pin header, 2 × 19 | 2×19 | PinHeader 2x19, PinSocket 2x19 |
 | Pin header, 2 × 20 | 2×20 | PinHeader 2x20, PinSocket 2x20 |
+| JST ZH, 2 pins | JST ZH 2 | JST ZH B2B-ZR 1x02 |
+| JST ZH, 3 pins | JST ZH 3 | JST ZH B3B-ZR 1x03 |
+| JST ZH, 4 pins | JST ZH 4 | JST ZH B4B-ZR 1x04 |
+| JST ZH, 5 pins | JST ZH 5 | JST ZH B5B-ZR 1x05 |
+| JST ZH, 6 pins | JST ZH 6 | JST ZH B6B-ZR 1x06 |
 | JST PH, 2 pins | JST PH 2 | JST PH B2B-PH-K 1x02, JST PH S2B-PH-K 1x02 |
 | JST PH, 3 pins | JST PH 3 | JST PH B3B-PH-K 1x03, JST PH S3B-PH-K 1x03 |
 | JST PH, 4 pins | JST PH 4 | JST PH B4B-PH-K 1x04, JST PH S4B-PH-K 1x04 |
@@ -370,7 +375,7 @@ The KiCad reader is tested on files from SparkFun, Espressif and Digi-Key as wel
 | LM2596S-5 | LM2596S-5 | TO-263-5 |
 | AP63203WU | AP63203WU | TSOT-23-6 |
 | TPS563200 | TPS563200 | SOT-23-6 |
-| TP4056-42-ESOP8 | TP4056-42-ESOP8 | SOIC-8 |
+| TP4056-42-ESOP8 | TP4056-42-ESOP8 | SOIC-8, SOIC-8 |
 | MCP73831-2-OT | MCP73831-2-OT | SOT-23-5 |
 | DW01A | DW01A | SOT-23-6 |
 
@@ -422,6 +427,10 @@ The KiCad reader is tested on files from SparkFun, Espressif and Digi-Key as wel
 | Raspberry Pi Pico 2 | Pico 2 | RaspberryPi Pico Common Unspecified, RaspberryPi Pico SMD, RaspberryPi Pico Common THT, RaspberryPi Pico SMD HandSolder |
 | Raspberry Pi Pico 2 W | Pico 2 W | RaspberryPi Pico Common Unspecified, RaspberryPi Pico SMD, RaspberryPi Pico Common THT, RaspberryPi Pico SMD HandSolder |
 | RP2040 | RP2040 | QFN-56 |
+| RP2350A | RP2350A | QFN-60 |
+| RP2350B | RP2350B | QFN-80 |
+| W25Q128JVS flash, 16 MB | W25Q128JVS | SOIC-8 |
+| APS6404L PSRAM, 8 MB | APS6404L | SOIC-8 |
 | Arduino Nano | Arduino_Nano_v3.x | Arduino Nano |
 | Arduino Uno R3 (shield) | Arduino_UNO_R3 | Arduino UNO R3 |
 | Arduino Nano ESP32 | Arduino_Nano_ESP32 | Arduino Nano |
