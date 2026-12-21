@@ -67,6 +67,35 @@ describe("does it fit the standard (#959)", () => {
     expect(f!.fix).toBe("Move it to D3, D5, D6 or D9.");
   });
 
+  it("moves a signal to a pin that can do the job, as one fix", () => {
+    const { raw, group } = add(made(UNO_SHIELD), "drv8833");
+    const d = force(raw, group, "AIN1", "D2");
+    const g = groupChecks(checkBoard(d)).find((x) => x.rule === "standard")!;
+    expect(g.fix).toBe("re-home");
+    const fixed = fixGroup(d, g) as ElectronicsDesign;
+    expect(texts(fixed)).toEqual([]);
+    // The wire to D2 is gone and AIN1 is on the first free PWM pin.
+    const on = (pin: string) => placedPins(fixed).find((p) => p.part === fixed.board!.standard!.host && p.name.split("/").includes(pin))!.at;
+    const wired = (at: number[]) => fixed.sheets[0]!.wires.some((w) => [w.a, w.b].some((e) => e[0] === at[0] && e[1] === at[1]));
+    expect(wired(on("D2"))).toBe(false);
+    expect(wired(on("D3"))).toBe(true);
+    // A wire something else shares is left for the person.
+    const led = add(d, "button-led", -120);
+    const shared = force(led.raw, led.group, "LED", "D2");
+    const g2 = groupChecks(checkBoard(shared)).find((x) => x.rule === "standard")!;
+    expect(fixGroup(shared, g2)).toMatch(/shares its wire with something else/);
+  });
+
+  it("adds the HAT ID memory and joins it, as one fix", () => {
+    const bare = made(PI_HAT);
+    const g = groupChecks(checkBoard(bare)).find((x) => x.rule === "standard-advice")!;
+    expect(g.fix).toBe("add-id");
+    expect(fixGroup(bare, g)).toMatch(/^The parts library did not load/);
+    const fixed = fixGroup(bare, g, { block: buildBlock(spec("hat-id-memory"), lookup) }) as ElectronicsDesign;
+    expect(texts(fixed)).toEqual([]);
+    expect(fixed.sheets[0]!.groups!.map((x) => x.block?.def)).toEqual(["hat-id-memory"]);
+  });
+
   it("finds PWM on D9 once servos are on the board", () => {
     const servo = add(made(UNO_SHIELD), "servo-headers");
     const { raw, group } = add(servo.d, "low-side-switch", 120);

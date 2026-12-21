@@ -117,7 +117,10 @@ lets you change them on purpose, and Put it back to the standard undoes that.
   protection block between your 5 V supply and the Pi's 5 V pins.
 - Push to PCB keeps parts off the Uno's USB socket and power jack.
 - The board check has a line for anything that no longer fits: a moved connector (with Put it back), a signal on a
-  pin that cannot do it, 5 V on a Pi pin, more current than a supply pin gives, a HAT with no ID memory.
+  pin that cannot do it (Move to a pin that can), 5 V on a Pi pin, more current than a supply pin gives, a HAT with
+  no ID memory (Add the ID memory).
+- Export to KiCad keeps the connector and the holes locked, and they are still locked when the project is opened
+  again. KiCad has no word for the standard itself, so pick it again in Board setup after opening a KiCad project.
 - In 3D the Uno or Pi sits under your board, 11 mm down, so you can model a case round both. Hide it with its eye
   in the browser.
 
