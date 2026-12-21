@@ -1,8 +1,8 @@
 import { useEffect, useMemo, useRef, useState, type RefObject } from "react";
-import { FeaturePanel, FeatureRow, PanelNote } from "@bettercad/ui";
+import { Button, FeaturePanel, FeatureRow, PanelNote } from "@bettercad/ui";
 import type { MeshProblemGroup } from "@bettercad/kernel/check";
 import type { GeometryReport } from "@bettercad/kernel";
-import type { ModelDoc, Part } from "../state/document";
+import { addFinish, newId, type ModelDoc, type Part } from "../state/document";
 import type { KernelView } from "../kernel/useKernel";
 import type { View3DHandle } from "../viewport/View3D";
 import { CheckOverlay } from "./overlay";
@@ -16,6 +16,8 @@ export interface CheckToolProps {
   first: string | null;
   call: KernelView["call"];
   view: RefObject<View3DHandle>;
+  /** Records a repair as a timeline step. Without it the card only reports. */
+  record?: (fn: (d: ModelDoc, at: number | undefined) => ModelDoc, label: string) => void;
   onHelp: (help: string | null) => void;
   onClose: () => void;
 }
@@ -24,7 +26,7 @@ export interface CheckToolProps {
  * Check geometry (#861): says what is wrong with a body's skin, draws each problem on the model, and steps the view
  * through them. It changes nothing. Loaded the first time it is opened; the checks themselves run in the kernel worker.
  */
-export function CheckTool({ doc, at, parts, first, call, view, onHelp, onClose }: CheckToolProps) {
+export function CheckTool({ doc, at, parts, first, call, view, record, onHelp, onClose }: CheckToolProps) {
   const [body, setBody] = useState<string | null>(first);
   const [report, setReport] = useState<GeometryReport | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -98,6 +100,8 @@ export function CheckTool({ doc, at, parts, first, call, view, onHelp, onClose }
   useEffect(() => overlay.current?.show(report?.problems ?? [], lit), [report, lit]);
 
   const found = report?.problems.length ?? 0;
+  const holes = report?.problems.find((p) => p.kind === "hole")?.count ?? 0;
+  const loose = report?.problems.find((p) => p.kind === "loose")?.count ?? 0;
   useEffect(() => {
     onHelp(
       !body
@@ -166,6 +170,24 @@ export function CheckTool({ doc, at, parts, first, call, view, onHelp, onClose }
                   );
                 })}
               </ul>
+              {record && body && (holes > 0 || loose > 0) && (
+                <FeatureRow label="Repair">
+                  {loose > 0 && (
+                    <Button
+                      label="Remove loose bits"
+                      title={`Take away ${loose === 1 ? "the loose bit" : `all ${loose} loose bits`} as a timeline step. Undo takes it back`}
+                      onClick={() => record((d, i) => addFinish(d, { type: "removeLoose", part: body, refs: [], size: 0 }, newId("f"), i), "Remove loose bits")}
+                    />
+                  )}
+                  {holes > 0 && (
+                    <Button
+                      label="Close holes"
+                      title={`Fill ${holes === 1 ? "the hole" : `all ${holes} holes`} as a timeline step. Undo takes it back`}
+                      onClick={() => record((d, i) => addFinish(d, { type: "closeHoles", part: body, refs: [], size: 0 }, newId("f"), i), "Close holes")}
+                    />
+                  )}
+                </FeatureRow>
+              )}
             </>
           )}
           {report.unsewn && <PanelNote tone="error">{UNSEWN}</PanelNote>}

@@ -5471,6 +5471,7 @@ export function Editor({ active = true, model, share: shareToken, sample, frame 
                     first={parts.find((p) => selection.includes(p.id))?.id ?? null}
                     call={kernel.call}
                     view={vp.ref}
+                    record={record}
                     onHelp={setCheckHelp}
                     onClose={() => setTool("select")}
                   />

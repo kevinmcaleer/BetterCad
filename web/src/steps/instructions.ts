@@ -40,6 +40,7 @@ const VERB: Record<Feature["type"], string> = {
   replaceFace: "Replace faces with a surface",
   mergeFaces: "Merge faces on the same surface",
   closeHoles: "Close the holes",
+  removeLoose: "Remove the loose bits",
   surface: "Make a surface from faces",
   decal: "Put a picture on a face",
   revolve: "Revolve",

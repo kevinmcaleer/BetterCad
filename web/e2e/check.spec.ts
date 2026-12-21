@@ -65,4 +65,11 @@ test("check a box, open it, find the hole and close it", async ({ page }) => {
   await click(page, 10, 0, 10);
   await expect(card.getByText(/Nothing wrong found\./)).toBeVisible({ timeout: 20_000 });
   await expect(card.getByText("Yes, 8,000 mm³")).toBeVisible();
+
+  // Taken back, the hole is there again, and the card's own Close holes button fixes it without leaving the card.
+  await page.keyboard.press("ControlOrMeta+z");
+  await expect(card.getByText("No, 1 hole")).toBeVisible({ timeout: 20_000 });
+  await card.getByRole("button", { name: "Close holes", exact: true }).click();
+  await expect(card.getByText(/Nothing wrong found\./)).toBeVisible({ timeout: 20_000 });
+  await expect(page.getByRole("button", { name: /^Close holes 1, Every hole of Box 1/ })).toBeVisible();
 });
