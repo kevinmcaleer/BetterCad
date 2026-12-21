@@ -225,6 +225,7 @@ export const RIBBON: Record<Exclude<RibbonTab, "sketch">, Group[]> = {
             "tool.stitch",
             "tool.unstitch",
             { id: "tool.mergeFaces", short: "Merge" },
+            { id: "tool.deleteFace", short: "Delete" },
             { id: "tool.split", short: "Split" },
           ],
         ],

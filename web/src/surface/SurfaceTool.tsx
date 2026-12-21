@@ -1,5 +1,5 @@
 import { useEffect, type KeyboardEvent, type MutableRefObject } from "react";
-import { Button, FeaturePanel, FeaturePicker, FeatureRow, NumberField, PanelNote, evaluate, type IconName } from "@bettercad/ui";
+import { Button, FeatureCheck, FeaturePanel, FeaturePicker, FeatureRow, NumberField, PanelNote, evaluate, type IconName } from "@bettercad/ui";
 import type { ExtendHow, FinishFeature, SurfaceFeature, ThickenSide } from "../state/document";
 import type { PreviewBody } from "../viewport/engine";
 import type { Pick } from "../viewport/ids";
@@ -81,6 +81,30 @@ export function SurfacePanel({ x, preview, onCancel }: { x: SurfaceSession; prev
   const error = preview?.error ? <PanelNote tone="error">{preview.error}</PanelNote> : null;
   const cancel = { title: "Put the tool down", onClick: onCancel };
   const n = x.refs.length;
+  if (x.tool === "deleteFace") {
+    return (
+      <FeaturePanel title="Delete face" icon="deleteFace" cancel={cancel} ok={{ title: "Delete the faces", disabled: !n, onClick: () => x.done() }}>
+        <FeaturePicker
+          label="Faces"
+          count={n}
+          empty="Click faces"
+          picking
+          title="Click faces in the view to add them"
+          onPick={() => {}}
+          onClear={x.clear}
+          clearTitle="Take every face out"
+        />
+        <FeatureCheck
+          label="Heal"
+          title="The faces beside them grow to close the gap. Unticked, the body is left open there and becomes a surface"
+          on={x.heal}
+          onChange={x.setHeal}
+        />
+        <PanelNote>Takes a fillet, a chamfer, a boss or a hole off a body. Pick every face of the feature.</PanelNote>
+        {error}
+      </FeaturePanel>
+    );
+  }
   if (x.tool === "boundaryFill") {
     const count = x.part ? 1 + x.others.length : 0;
     return (

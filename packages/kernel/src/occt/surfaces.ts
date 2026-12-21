@@ -1064,3 +1064,71 @@ export function boundaryFill(oc: OC, walls: TopoDS_Shape[], drop: V3[] = []): To
   if (!kept.length) throw new KernelError("failed", "That would leave no cell filled. Keep at least one.");
   return kept.length === 1 ? kept[0]! : together(oc, kept);
 }
+
+/**
+ * Delete face with healing (#884): the faces go and their neighbours grow to close the gap, as when a fillet, a
+ * chamfer, a boss or a pocket is taken off. BRepAlgoAPI_Defeaturing would do it but is not in the build, so the
+ * neighbours are carried on past their edges and the closed space they and the rest of the body make is the result
+ * (the way Boundary fill finds its cells).
+ */
+export function deleteFaces(oc: OC, solid: TopoDS_Shape, faceIndices: number[]): TopoDS_Shape {
+  const NO = "The faces round these can't close the gap. Delete more of the feature's faces, or untick Heal to leave it open.";
+  if (isSurface(oc, solid)) throw new KernelError("failed", "Healing needs a solid. Untick Heal to take faces off a surface.");
+  const faces = elements(oc, solid, "face");
+  const gone = new Set(faceIndices.filter((i) => i >= 0 && i < faces.length));
+  if (!gone.size) throw new KernelError("failed", "Pick at least one face to delete.");
+  if (gone.size >= faces.length) throw new KernelError("failed", "That would delete every face. Leave some of the body.");
+  return guard(oc, "failed", NO, () => {
+    // The faces that share an edge with a deleted one and stay.
+    const beside = new Set<number>();
+    for (const { faces: pair } of edgeFaces(oc, solid)) {
+      const ids = pair.map((f) => faces.findIndex((x) => x.IsSame(f)));
+      if (ids.some((i) => gone.has(i))) for (const i of ids) if (!gone.has(i)) beside.add(i);
+    }
+    const kept = faces.filter((_f, i) => !gone.has(i));
+    const before = boundingBox(oc, solid);
+    const reach = Math.hypot(before.max[0] - before.min[0], before.max[1] - before.min[1], before.max[2] - before.min[2]);
+    const grown: TopoDS_Shape[] = [];
+    for (const i of beside) {
+      const out = new oc.TopoDS_Face();
+      try {
+        oc.BRepLib.ExtendFace(oc.TopoDS.Face(faces[i]!), reach, true, true, true, true, out);
+        if (!out.IsNull()) grown.push(out);
+      } catch {
+        // A face that can't be carried on is left as it is.
+      }
+    }
+    const cells = cellsBetween(oc, [sew(oc, kept), ...grown]);
+    if (!cells.length) throw new KernelError("failed", NO);
+    // The body is the cells that hold what was there before: a cell with no part of the old body in it is a pocket
+    // the grown faces happened to close off outside.
+    const was = volume(oc, solid);
+    const inside = cells.filter((c) => {
+      try {
+        const both = boolean(oc, "intersect", c, [solid]);
+        return volume(oc, both) > 1e-6 * was;
+      } catch {
+        return false;
+      }
+    });
+    if (!inside.length) throw new KernelError("failed", NO);
+    let out = inside[0]!;
+    if (inside.length > 1) out = boolean(oc, "join", out, inside.slice(1));
+    try {
+      out = mergeFaces(oc, out);
+    } catch {
+      // Nothing to merge.
+    }
+    if (!valid(oc, out) || count(oc, out, "solid") !== 1) throw new KernelError("failed", NO);
+    // Every corner of the faces that stay must still be on the body. A grown face can close off a space of its own (a
+    // fillet's face carried right round makes a cylinder), which is not the body healed.
+    const skin = elements(oc, out, "shell");
+    for (const v of elements(oc, sew(oc, kept), "vertex")) {
+      const p = oc.BRep_Tool.Pnt(oc.TopoDS.Vertex(v));
+      const at: V3 = [p.X(), p.Y(), p.Z()];
+      p.delete();
+      if (Math.min(...skin.map((sh) => distanceTo(oc, at, sh))) > 1e-4) throw new KernelError("failed", NO);
+    }
+    return out;
+  });
+}
