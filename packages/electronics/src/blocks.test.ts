@@ -131,10 +131,10 @@ describe("circuit blocks (#767)", () => {
 });
 
 describe("the starter blocks (#769)", () => {
-  it("has the 19 blocks Kev agreed, each one building from starter parts", async () => {
+  it("has the 19 blocks Kev agreed and the two HAT blocks (#956), each one building from starter parts", async () => {
     const { STARTER_BLOCKS } = await import("./library/blocks");
-    expect(STARTER_BLOCKS).toHaveLength(19);
-    expect(new Set(STARTER_BLOCKS.map((b) => b.id)).size).toBe(19);
+    expect(STARTER_BLOCKS).toHaveLength(21);
+    expect(new Set(STARTER_BLOCKS.map((b) => b.id)).size).toBe(21);
     for (const spec of STARTER_BLOCKS) {
       const built = buildBlock(spec, lookup);
       expect(built.points.length, spec.id).toBe(spec.points.length);

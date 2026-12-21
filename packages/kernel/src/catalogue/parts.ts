@@ -1,3 +1,4 @@
+import { PI_4, PI_5, UNO_R3 } from "@bettercad/electronics/standards/hosts";
 import type { CataloguePart, CatalogueShape } from "./index";
 
 /**
@@ -164,43 +165,10 @@ const piZero2w: CataloguePart = {
   licence: "MIT",
 };
 
-/** A full-size Pi: 85 × 56 mm, holes 58 × 49 mm apart, 3.5 mm in from the edges at the end away from the USB. */
-const bigPi = (id: string, name: string, ethernet: number, usb: [number, number], mass: number, source: string): CataloguePart => ({
-  id,
-  version: 1,
-  name,
-  category: "board",
-  description: `${name}. Board's underside at z = 0, on M2.5 standoffs. USB and Ethernet stand 2 mm past the +x edge.`,
-  model: [
-    box([85, 56, 1.4], [0, 0, 0]),
-    box([21, 16, 13.5], [34, ethernet, 1.4]),
-    box([17.5, 13.1, 16], [35.75, usb[0], 1.4]),
-    box([17.5, 13.1, 16], [35.75, usb[1], 1.4]),
-    box([15, 15, 2.4], [-10, 0, 1.4]),
-  ],
-  cutout: { pocket: [], depth: 0, holes: corners(58, 49, -10, 0).map((at) => ({ at, screw: "M2.5" })) },
-  mass,
-  source,
-  checked: true,
-  licence: "MIT",
-});
-
-const pi4 = bigPi(
-  "pi-4",
-  "Raspberry Pi 4 Model B",
-  17.75,
-  [-19, -1],
-  46,
-  "Outline and holes from the Raspberry Pi 4 mechanical drawing. Connector blocks are approximate.",
-);
-const pi5 = bigPi(
-  "pi-5",
-  "Raspberry Pi 5",
-  -17.8,
-  [1.1, 19],
-  46,
-  "Outline and holes from the Raspberry Pi 5 mechanical drawing. Connector blocks are approximate.",
-);
+// The boards a shield or HAT plugs into are kept with the board standards, which carry them under a board (#960).
+const pi4: CataloguePart = PI_4;
+const pi5: CataloguePart = PI_5;
+const unoR3: CataloguePart = UNO_R3;
 
 const hcsr04: CataloguePart = {
   id: "hc-sr04",
@@ -260,6 +228,7 @@ export const PARTS: CataloguePart[] = [
   piZero2w,
   pi4,
   pi5,
+  unoR3,
   hcsr04,
   bearing("608", 22, 8, 7, 12),
   bearing("623", 10, 3, 4, 1.5),

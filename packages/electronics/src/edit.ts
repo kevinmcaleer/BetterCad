@@ -485,7 +485,7 @@ export function moveOnBoard(d: ElectronicsDesign, ids: Id[], dx: number, dy: num
     placements: b.placements.map((p) => (set.has(p.part) && !p.locked ? at(p) : p)),
     tracks: b.tracks.map((t) => (set.has(t.id) ? { ...t, pts: t.pts.map((p) => [q(p[0] + dx), q(p[1] + dy)] as P2) } : t)),
     vias: b.vias.map((v) => (set.has(v.id) ? at(v) : v)),
-    holes: b.holes.map((h) => (set.has(h.id) ? at(h) : h)),
+    holes: b.holes.map((h) => (set.has(h.id) && !h.locked ? at(h) : h)),
     ...(b.marks ? { marks: b.marks.map((m) => (set.has(m.id) ? at(m) : m)) } : {}),
     texts: b.texts.map((t) => (set.has(t.id) ? at(t) : t)),
     ...(b.pictures ? { pictures: b.pictures.map((p) => (set.has(p.id) ? at(p) : p)) } : {}),
@@ -548,7 +548,8 @@ export function removeFromBoard(d: ElectronicsDesign, ids: Id[]): ElectronicsDes
     ...b,
     tracks: b.tracks.filter((t) => !set.has(t.id)),
     vias: b.vias.filter((v) => !set.has(v.id)),
-    holes: b.holes.filter((h) => !set.has(h.id)),
+    // A hole a board standard holds (#954) stays until the standard is unlocked.
+    holes: b.holes.filter((h) => !set.has(h.id) || h.locked),
     ...(b.marks ? { marks: b.marks.filter((m) => !set.has(m.id)) } : {}),
     texts: b.texts.filter((t) => !set.has(t.id)),
     ...(b.pictures ? { pictures: b.pictures.filter((p) => !set.has(p.id)) } : {}),

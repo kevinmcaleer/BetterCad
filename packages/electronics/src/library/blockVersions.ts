@@ -22,4 +22,6 @@ export const STARTER_VERSIONS: Readonly<Record<string, number>> = {
   "battery-monitor": 1,
   "button-led": 1,
   "uart-header": 1,
+  "hat-id-memory": 1,
+  "hat-back-power": 1,
 };

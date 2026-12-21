@@ -17,6 +17,7 @@ import {
   netlist,
   placePart,
   placedPins,
+  pushToBoard,
   type ComponentDef,
   type ElectronicsDesign,
   type Id,
@@ -29,6 +30,8 @@ import { placeBlockKept } from "@bettercad/electronics/blockUpdate";
 import { joinAll, joinPoint, pointsJoined } from "@bettercad/electronics/connect";
 import { check } from "@bettercad/electronics/erc";
 import { STARTER_BLOCKS } from "@bettercad/electronics/library/blocks";
+import { checkBoard } from "@bettercad/electronics/drc";
+import { STANDARDS, applyStandard, standardOf, type BoardStandard, type PinJob } from "@bettercad/electronics/standards";
 import type { AiTool, ToolOutcome } from "./tools";
 
 /** Microcontroller modules the AI may place as a part. Everything else comes as a block. */
@@ -59,6 +62,26 @@ export const ELECTRONICS_TOOLS: AiTool[] = [
     description:
       "Describe the schematic as it is now: the microcontroller and its free pins, every block with its tag, and each point with whether it is joined and to which net.",
     input_schema: { type: "object", properties: {}, additionalProperties: false },
+  },
+  {
+    name: "list_standards",
+    description:
+      "List what a board can be built to plug into (an Arduino Uno as a shield, a Raspberry Pi as a HAT): each one's id, size, what its pins can do, what its supply pins give and which blocks it asks for. Call it when the person names a shield, a HAT, an Arduino or a Raspberry Pi.",
+    input_schema: { type: "object", properties: {}, additionalProperties: false },
+  },
+  {
+    name: "start_board",
+    description:
+      "Make the board a shield or HAT: sets the outline, places the host's connector on the schematic and the board, and adds the mounting holes, all locked to the standard. The host is then the microcontroller: do not place a module as well. Call it before placing any block.",
+    input_schema: {
+      type: "object",
+      properties: {
+        standard: { type: "string", description: "A standard's id from list_standards." },
+        options: { type: "array", items: { type: "string" }, description: "Option ids from list_standards, such as slots." },
+      },
+      required: ["standard"],
+      additionalProperties: false,
+    },
   },
   {
     name: "place_module",
@@ -110,6 +133,24 @@ export const ELECTRONICS_TOOLS: AiTool[] = [
       required: ["part"],
       additionalProperties: false,
     },
+  },
+  {
+    name: "push_to_board",
+    description:
+      "Push to PCB: puts every part of the schematic on the board, each block's parts together, in clear space. On a board with no standard it makes the board and sizes it to fit. Call it once the rules check has no errors.",
+    input_schema: { type: "object", properties: {}, additionalProperties: false },
+  },
+  {
+    name: "lay_out_board",
+    description:
+      "Lay it out: pours ground on both sides, routes every connection and joins the pours. It can take half a minute. It comes back with how many connections it routed and any it found no way for. Call it after push_to_board.",
+    input_schema: { type: "object", properties: {}, additionalProperties: false },
+  },
+  {
+    name: "check_board",
+    description:
+      "Run the board check and list what it finds, each with what to do about it: making rules, connections not routed, and whether a shield or HAT still fits its standard. Call it after lay_out_board.",
+    input_schema: { type: "object", properties: {}, additionalProperties: false },
   },
   {
     name: "check_circuit",
@@ -178,6 +219,9 @@ export function describeCircuit(doc: ModelDoc): string {
   const inside = new Set(blocks.flatMap((b) => sheet.symbols.filter((s) => b.group.members.includes(s.id)).map((s) => s.part)));
   const lines: string[] = [];
   const loose = d.parts.filter((p) => !inside.has(p.id) && !d.defs[p.def]?.symbol.power && sheet.symbols.some((s) => s.part === p.id));
+  const std = standardOf(d.board);
+  if (std)
+    lines.push(`The board is ${std.article} ${std.name}. ${hostWords(std, d.parts.find((p) => p.id === d.board?.standard?.host)?.ref ?? "its connector")}`);
   for (const part of loose) {
     const pins = placedPins(d).filter((p) => p.part === part.id && !p.hidden);
     const free = pins.filter((p) => !nl.of.has(`${p.part}:${p.pin}`) && !nl.noConnect.has(`${p.part}:${p.pin}`)).map((p) => p.name);
@@ -190,6 +234,84 @@ export function describeCircuit(doc: ModelDoc): string {
         .join("; ")}.`,
     );
   return lines.join("\n");
+}
+
+const JOBS: [PinJob, string][] = [
+  ["pwm", "PWM"],
+  ["analogue-in", "Analogue in"],
+  ["i2c-sda", "I2C data"],
+  ["i2c-scl", "I2C clock"],
+  ["uart-tx", "Serial out"],
+  ["uart-rx", "Serial in"],
+];
+
+/** A standard's host in words for the AI: what its pins can do, which to leave alone, and what its supply pins give. */
+function hostWords(std: BoardStandard, ref: string): string {
+  const free = std.pins.filter((p) => !p.avoid && !p.only);
+  const jobs = JOBS.map(([job, name]) => {
+    const pins = free.filter((p) => p.jobs.includes(job)).map((p) => p.name);
+    const held = std.pins.filter((p) => p.avoid && p.jobs.includes(job)).map((p) => p.name);
+    return pins.length
+      ? `${name}: ${pins.join(", ")}.`
+      : held.length
+        ? `${name}: only ${held.join(", ")}, best left alone.`
+        : `${name}: none, so say a chip is needed for it.`;
+  });
+  const kept = std.pins.filter((p) => p.avoid || p.only).map((p) => `${p.name} (${p.avoid ?? p.note ?? "kept for one job"})`);
+  const rails = std.rails.map(
+    (r) => `${r.name}${r.maxMa ? `, ${r.maxMa} mA at most` : ""}${r.takes ? ", and the board may feed it" : ""}${r.note ? ` (${r.note})` : ""}`,
+  );
+  const asks = [
+    std.blocks?.id ? `Place the ${std.blocks.id.block} block and join it.` : "",
+    std.blocks?.power
+      ? `If the board powers the ${std.host}, put the ${std.blocks.power.block} block between the supply and the ${std.blocks.power.rail} pins.`
+      : "",
+  ].filter(Boolean);
+  return [
+    `${ref} is the ${std.host}'s connector and stands in for the microcontroller. Its pins work at ${std.logic.volts} V${std.logic.takes5V ? "" : " and are damaged by 5 V"}.`,
+    ...jobs,
+    kept.length ? `Leave alone: ${kept.join("; ")}.` : "",
+    `Supply pins: ${rails.join("; ")}.`,
+    ...asks,
+    "join_block picks pins that can do each job.",
+  ]
+    .filter(Boolean)
+    .join(" ");
+}
+
+/** How a layout went, as the router's worker reports it. */
+export interface LaidOut {
+  copper: Pick<NonNullable<ElectronicsDesign["board"]>, "tracks" | "vias" | "pours">;
+  routed: number;
+  total: number;
+  lost: string[];
+  ground?: string;
+  poured: number;
+  stitched: number;
+}
+
+/**
+ * Lay it out (#961), which takes time: `lay` runs the layout on a design and gives the copper, or null when it could
+ * not run or was stopped. Never throws.
+ */
+export async function layOutTool(doc: ModelDoc, lay: (d: ElectronicsDesign) => Promise<LaidOut | null>): Promise<ToolOutcome> {
+  const d = designOf(doc);
+  if (!d.board) return { doc, result: "There is no board yet. Call push_to_board first.", error: true };
+  if (!d.board.placements.length) return { doc, result: "The board has no parts on it. Call push_to_board first.", error: true };
+  let laid: LaidOut | null = null;
+  try {
+    laid = await lay(d);
+  } catch {
+    laid = null;
+  }
+  if (!laid) return { doc, result: "The layout could not run, or was stopped. Nothing was laid.", error: true };
+  const lost = laid.lost.length ? ` No way was found for ${laid.lost.join(", ")}: tell the person these need their parts moved apart, or routing by hand.` : "";
+  const said = `${laid.poured ? `Poured ${laid.ground} on ${laid.poured === 2 ? "both sides" : "one side"}. ` : ""}Routed ${laid.routed} of ${laid.total} connections.${laid.stitched ? ` ${laid.stitched} vias join the pours.` : ""}`;
+  return {
+    doc: { ...doc, electronics: { ...d, board: { ...d.board, ...laid.copper } } },
+    result: `${said}${lost}`,
+    note: `Laid the board out: ${laid.routed} of ${laid.total} connections routed.`,
+  };
 }
 
 /**
@@ -234,8 +356,70 @@ function run(doc: ModelDoc, name: string, a: Record<string, unknown>, pack: Libr
       };
     case "get_circuit":
       return { doc, result: describeCircuit(doc) };
+    case "list_standards":
+      return {
+        doc,
+        result: STANDARDS.map((x) => {
+          const options = x.options.length ? ` Options: ${x.options.map((o) => `${o.id} (${o.label})`).join(", ")}.` : "";
+          return `${x.id}: ${x.name}. ${x.summary}${options} ${hostWords(x, "Its connector")}`;
+        }).join("\n"),
+        note: "Looked at what a board can plug into.",
+      };
+    case "start_board": {
+      const to = STANDARDS.find((x) => x.id === String(a.standard ?? ""));
+      if (!to) throw new ToolError(`There is no standard ${String(a.standard)}. Call list_standards for the ids.`);
+      if (!pack)
+        throw new ToolError("The parts library did not load, so the board cannot be started. Tell the person to check their connection and try again.");
+      const made = applyStandard(d, to, lookup, Array.isArray(a.options) ? a.options.map(String) : []);
+      if (!made) throw new ToolError(`The parts library has no ${to.connector.value}.`);
+      const ref = made.design.parts.find((x) => x.id === made.design.board?.standard?.host)?.ref ?? "A1";
+      return done(
+        made.design,
+        `The board is ${to.article} ${to.name} now. ${hostWords(to, ref)} Its pins are named ${ref}.NAME: call get_circuit for the list.`,
+        `Started ${to.article} ${to.name}.`,
+      );
+    }
+    case "push_to_board": {
+      if (!d.parts.length) throw new ToolError("The schematic is empty, so there is nothing to push.");
+      const errors = check(d).filter((r) => r.waived === undefined && r.level === "error");
+      if (errors.length)
+        throw new ToolError(
+          `The rules check has ${errors.length} ${errors.length === 1 ? "error" : "errors"}. Fix ${errors.length === 1 ? "it" : "them"} first: ${errors[0]!.text}`,
+        );
+      const pushed = pushToBoard(d);
+      const board = pushed.design.board;
+      if (!board || pushed.design === d)
+        return { doc, result: "The board is already up to date with the schematic.", note: "The board was already up to date." };
+      const xs = board.outline.map((c) => c.x);
+      const ys = board.outline.map((c) => c.y);
+      const off = board.placements.filter((at) => at.x < Math.min(...xs) || at.x > Math.max(...xs) || at.y < Math.min(...ys) || at.y > Math.max(...ys)).length;
+      const size = `${Math.round((Math.max(...xs) - Math.min(...xs)) * 10) / 10} × ${Math.round((Math.max(...ys) - Math.min(...ys)) * 10) / 10} mm`;
+      return done(
+        pushed.design,
+        `Pushed ${board.placements.length} parts to a ${size} board.${off ? ` ${off} found no room and sit beside the board: tell the person the board is too small for them, and which blocks could go.` : ""}`,
+        `Pushed the schematic to a ${size} board.`,
+      );
+    }
+    case "check_board": {
+      if (!d.board) throw new ToolError("There is no board yet. Call push_to_board first.");
+      const found = checkBoard(d).filter((r) => r.waived === undefined);
+      if (!found.length) return { doc, result: "No problems found. The board is ready to order.", note: "Ran the board check: no problems found." };
+      const errors = found.filter((r) => r.level === "error").length;
+      return {
+        doc,
+        result: found
+          .slice(0, 30)
+          .map((r) => `${r.level}: ${r.text} Fix: ${r.fix}`)
+          .join("\n"),
+        note: `Ran the board check: ${errors} ${errors === 1 ? "error" : "errors"} and ${found.length - errors} ${found.length - errors === 1 ? "warning" : "warnings"}.`,
+      };
+    }
     case "place_module": {
       const id = String(a.module ?? "");
+      if (standardOf(d.board))
+        throw new ToolError(
+          `This board plugs into ${standardOf(d.board)!.article} ${standardOf(d.board)!.host}, which is its microcontroller. Join blocks to its connector's pins instead.`,
+        );
       if (!MODULES[id]) throw new ToolError(`There is no module ${id}. Choose one of ${Object.keys(MODULES).join(", ")}.`);
       if (!pack) throw new ToolError("The parts library did not load, so nothing can be placed. Tell the person to check their connection and try again.");
       const def = lookup(id);
@@ -295,7 +479,8 @@ function run(doc: ModelDoc, name: string, a: Record<string, unknown>, pack: Libr
       const nl = netlist(d);
       const open = placedPins(d).filter((x) => x.part === part.id && !x.hidden && !nl.of.has(`${x.part}:${x.pin}`) && !nl.noConnect.has(`${x.part}:${x.pin}`));
       // A module with no supply joined is not finished: marking its supply pins open would hide that from the check.
-      const supply = placedPins(d).filter((x) => x.part === part.id && /^(VSYS|VBUS|VIN|5V|3V3)$/i.test(x.name));
+      // A shield's or HAT's connector brings its power with it.
+      const supply = part.id === d.board?.standard?.host ? [] : placedPins(d).filter((x) => x.part === part.id && /^(VSYS|VBUS|VIN|5V|3V3)$/i.test(x.name));
       if (supply.length && !supply.some((x) => nl.of.has(`${x.part}:${x.pin}`)))
         throw new ToolError(
           `${part.ref} has no power yet. Join a supply to one of its supply pins first (${supply.map((x) => x.name).join(", ")}), then call this again.`,
@@ -321,20 +506,32 @@ function run(doc: ModelDoc, name: string, a: Record<string, unknown>, pack: Libr
 }
 
 /** The fixed instructions in the Electronics workspace. */
-export const ELECTRONICS_PROMPT = `You are Ask AI inside BetterCad's Electronics workspace. The person is a beginner who wants a circuit board, often for a small robot. You build the schematic by placing ready-made circuit blocks and joining their points; each answer is one step the person can undo.
+export const ELECTRONICS_PROMPT = `You are Ask AI inside BetterCad's Electronics workspace. The person is a beginner who wants a circuit board, often for a small robot. You build the schematic by placing ready-made circuit blocks and joining their points, then put it on a board and lay it out; each answer is one step the person can undo.
 
 How it works:
-- You can only place blocks from list_blocks and the microcontroller modules place_module offers. You cannot add loose parts or draw wires of your own. If the request needs something no block gives, build what you can and say plainly what is missing.
+- You can only place blocks from list_blocks, the microcontroller modules place_module offers, and the host connector start_board places. You cannot add loose parts or draw wires of your own. If the request needs something no block gives, build what you can and say plainly what is missing.
 - Each block has a tag (MD1) and connection points (MD1.VM). Ground joins by itself.
 - Power the microcontroller: on a Raspberry Pi Pico join a 5 V supply to its VSYS pin, never to 3V3.
 - Never join a point that gives more than 3.3 V to a Raspberry Pi Pico GPIO pin. Supplies go to supplies: a 5 V point to a 5 V supply.
 
+Shields and HATs:
+- If the person names an Arduino shield, a Raspberry Pi HAT, or a board that plugs into an Arduino Uno or a Raspberry Pi, call list_standards, then start_board before anything else. The host is the microcontroller: do not place a module.
+- Follow what start_board says about the host's pins: which can do PWM, analogue in, I2C and serial, which to leave alone, and what its supply pins give. A Raspberry Pi has no analogue inputs and its pins are damaged by 5 V. An Arduino Uno's pins work at 5 V, so a 3.3 V I2C block needs the I2C level shifter block between them.
+- Motors and servos take more current than a host's supply pins give. Power them from a battery connector and regulator blocks of their own, never from the host's 3.3 V pin.
+- A HAT gets the hat-id-memory block. If the HAT powers the Pi, put the hat-back-power block between its 5 V supply and the Pi's 5 V pins.
+
+A whole board from a description:
+- When the person describes a board to make from scratch, your first answer is the plan only, in words, and builds nothing: what it plugs into (or which microcontroller module), the blocks you will use and what each is for, how it is powered, which pins the main signals go to, and anything you assumed that they did not say. Keep it under 120 words and end by asking "Shall I build it?".
+- When they agree, or change the plan, build all of it in one answer: the schematic, then push_to_board, lay_out_board and check_board. If they said to just build it, skip the plan answer.
+- For a small change to a circuit that is already there, do it straight away.
+
 How to build:
 - Call list_blocks first, then plan.
-- Place the microcontroller, then the power blocks (how it is powered, then the regulators), then the blocks that do the work.
+- Start the board (start_board) or place the microcontroller, then the power blocks (how it is powered, then the regulators), then the blocks that do the work.
 - After placing a block, call join_block on it: it joins what has one clear place to go and tells you what it left and why. Join what it left with join, when you are sure where it goes. Leave load points (motor wires) open unless the person named what they go to.
-- When everything is joined, call mark_unused_pins on the microcontroller, then check_circuit. Fix errors you can fix with join. Tell the person about warnings you cannot fix, such as a supply asked for more current than it gives, in plain words.
+- When everything is joined, call mark_unused_pins on the microcontroller or the host's connector, then check_circuit. Fix errors you can fix with join. Tell the person about warnings you cannot fix, such as a supply asked for more current than it gives, in plain words.
+- Then push_to_board, lay_out_board and check_board. If parts found no room on a shield or HAT, say which blocks do not fit; never suggest making a shield or HAT bigger.
 
 How to answer:
-- If the request is clear enough to build, build it straight away; don't ask first. If it is too vague to start, ask one short question.
-- Finish with two or three short sentences: what you placed, how it is powered, and what is left for the person to do (for example Push to PCB, then Lay it out). Second person, sentence case, units shown ("5 V"), no emoji, no exclamation marks.`;
+- If a request is too vague to plan, ask one short question.
+- Finish with two or three short sentences: what you placed, how it is powered, how the board check went, and what is left for the person to do (for example fix what the check found, then Order). Second person, sentence case, units shown ("5 V"), no emoji, no exclamation marks.`;

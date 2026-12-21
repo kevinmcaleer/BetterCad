@@ -4,7 +4,9 @@ import { describe, expect, it } from "vitest";
 import type { LibraryPack } from "@bettercad/electronics";
 import { check } from "@bettercad/electronics/erc";
 import { newDoc, type ModelDoc } from "@bettercad/kernel/document";
-import { ELECTRONICS_TOOLS, describeCircuit, runElectronicsTool } from "./electronicsTools";
+import { layOut } from "@bettercad/electronics/pcb/layout";
+import { checkBoard } from "@bettercad/electronics/drc";
+import { ELECTRONICS_PROMPT, ELECTRONICS_TOOLS, describeCircuit, layOutTool, runElectronicsTool, type LaidOut } from "./electronicsTools";
 
 const pack = JSON.parse(readFileSync(join(__dirname, "../../../packages/electronics/library/starter.json"), "utf8")) as LibraryPack;
 
@@ -24,11 +26,16 @@ describe("Ask AI's electronics tools (#946)", () => {
       "plan",
       "list_blocks",
       "get_circuit",
+      "list_standards",
+      "start_board",
       "place_module",
       "place_block",
       "join_block",
       "join",
       "mark_unused_pins",
+      "push_to_board",
+      "lay_out_board",
+      "check_board",
       "check_circuit",
     ]);
   });
@@ -94,5 +101,83 @@ describe("Ask AI's electronics tools (#946)", () => {
       expect(out.doc).toBe(doc);
     }
     expect(runElectronicsTool(newDoc(), "place_block", { block: "qwiic" }, null).result).toMatch(/parts library did not load/);
+  });
+});
+
+/** Lay it out as the router's worker does, in the test's own thread. */
+const lay = async (d: Parameters<typeof layOut>[0]): Promise<LaidOut> => {
+  const r = layOut(d);
+  const { tracks, vias, pours } = r.design.board!;
+  return {
+    copper: { tracks, vias, pours },
+    routed: r.routed,
+    total: r.total,
+    lost: [...new Set(r.failed.map((f) => f.net))],
+    poured: r.poured,
+    stitched: r.stitched,
+    ...(r.ground ? { ground: r.ground } : {}),
+  };
+};
+
+describe("Ask AI builds a board to a standard, all the way to a laid-out board (#961, #962)", () => {
+  it("lists the standards with what each host's pins can do", () => {
+    const out = run(newDoc(), "list_standards");
+    expect(out.result).toMatch(/^arduino-uno-shield: Arduino Uno shield\. .*PWM: D3, D5, D6, D9, D10, D11\./m);
+    expect(out.result).toMatch(/^raspberry-pi-hat: .*Options: slots .*Analogue in: none, so say a chip is needed for it\..*Place the hat-id-memory block/m);
+    expect(out.result).toMatch(/Serial out: only D1, best left alone\. .*Leave alone: .*D0 \(Used by USB when you upload a sketch\.\)/);
+  });
+
+  it("takes a two-motor Uno shield from nothing to a routed board that fits the standard", { timeout: 60_000 }, async () => {
+    let doc = newDoc();
+    const step = (name: string, input: unknown = {}) => {
+      const out = run(doc, name, input);
+      doc = out.doc;
+      return out;
+    };
+    expect(step("start_board", { standard: "arduino-uno-shield" }).result).toMatch(
+      /^The board is an Arduino Uno shield now\. A1 is the Arduino Uno's connector/,
+    );
+    // The Uno is the microcontroller: a module as well is refused.
+    expect(runElectronicsTool(doc, "place_module", { module: "pico" }, pack).result).toMatch(
+      /^This board plugs into an Arduino Uno, which is its microcontroller/,
+    );
+    step("place_block", { block: "drv8833" });
+    const joined = step("join_block", { block: "MD1" }).result;
+    expect(joined).toMatch(/AIN1 to A1 D(3|5|6|9|10|11)\b/);
+    step("join", { from: "MD1.VM", to: "A1.VIN" });
+    expect(describeCircuit(doc)).toMatch(/^The board is an Arduino Uno shield\. A1 is the Arduino Uno's connector/);
+    step("mark_unused_pins", { part: "A1" });
+    expect(
+      check(doc.electronics!)
+        .filter((r) => r.level === "error")
+        .map((r) => r.text),
+    ).toEqual([]);
+    expect(step("push_to_board").result).toMatch(/^Pushed \d+ parts to a 68\.6 × 53\.3 mm board\.$/);
+    const laid = await layOutTool(doc, lay);
+    expect(laid.error, laid.result).toBeFalsy();
+    doc = laid.doc;
+    expect(laid.result).toMatch(/^Poured GND on both sides\. Routed (\d+) of \1 connections\./);
+    const found = checkBoard(doc.electronics!).filter((r) => r.waived === undefined);
+    expect(found.filter((r) => r.rule === "standard" || r.rule === "unrouted").map((r) => r.text)).toEqual([]);
+    expect(found.filter((r) => r.level === "error").map((r) => r.text)).toEqual([]);
+    expect(step("check_board").result).not.toMatch(/^error/m);
+  });
+
+  it("will not push a schematic with errors, or lay out a board that is not there", async () => {
+    let doc = run(newDoc(), "start_board", { standard: "raspberry-pi-hat", options: ["slots"] }).doc;
+    expect(doc.electronics!.board!.cutouts).toHaveLength(1);
+    expect((await layOutTool(newDoc(), lay)).result).toBe("There is no board yet. Call push_to_board first.");
+    doc = run(doc, "place_block", { block: "drv8833" }).doc;
+    const out = runElectronicsTool(doc, "push_to_board", {}, pack);
+    expect(out.error).toBe(true);
+    expect(out.result).toMatch(/^The rules check has \d+ errors?\. Fix (it|them) first: /);
+  });
+
+  it("is told to plan first, then build all the way", () => {
+    expect(ELECTRONICS_PROMPT).toMatch(/your first answer is the plan only/);
+    expect(ELECTRONICS_PROMPT).toMatch(/push_to_board, lay_out_board and check_board/);
+    expect(ELECTRONICS_TOOLS.map((t) => t.name)).toEqual(
+      expect.arrayContaining(["list_standards", "start_board", "push_to_board", "lay_out_board", "check_board"]),
+    );
   });
 });

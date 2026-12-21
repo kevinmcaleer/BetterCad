@@ -1,5 +1,5 @@
 import { arrange, type Piece } from "./arrange";
-import { emptyBox, grow, type Box } from "./geom";
+import { emptyBox, grow, placeOnBoard, type Box } from "./geom";
 import {
   emptyBoard,
   isPower,
@@ -269,9 +269,19 @@ const round = (n: number) => Math.round(n * 100) / 100;
 function takenBoxes(d: ElectronicsDesign, board: Board): Box[] {
   const out: Box[] = [];
   const parts = new Map(d.parts.map((p) => [p.id, p]));
+  const host = board.standard?.host;
   for (const at of board.placements) {
     const part = parts.get(at.part);
     const pkg = part && packageOf(d, part);
+    if (pkg && at.part === host) {
+      // The host's connector is drawn as big as the board under it: only its pins are in the way (#954).
+      for (const pad of pkg.footprint.pads) {
+        const [x, y] = placeOnBoard([pad.x, pad.y], at);
+        const r = Math.max(pad.w, pad.h) / 2 + 0.25;
+        out.push({ x1: x - r, y1: y - r, x2: x + r, y2: y + r });
+      }
+      continue;
+    }
     const b = turnedBox(pkg ? footprintBox(pkg.footprint) : { x1: -1, y1: -1, x2: 1, y2: 1 }, at.rot);
     out.push({ x1: at.x + b.x1, y1: at.y + b.y1, x2: at.x + b.x2, y2: at.y + b.y2 });
   }

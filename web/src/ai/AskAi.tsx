@@ -7,6 +7,8 @@
  *
  * Loaded on first use: nothing here is in the shell.
  */
+import type { ElectronicsDesign } from "@bettercad/electronics";
+import type { LaidOut } from "./electronicsTools";
 import { useEffect, useRef, useState, type ClipboardEvent, type KeyboardEvent } from "react";
 import { Button, ESC, Icon, IconButton, useEscape } from "@bettercad/ui";
 import type { ModelDoc } from "@bettercad/kernel/document";
@@ -108,6 +110,18 @@ async function readPicture(file: File): Promise<Picture> {
 export function answerLabel(question: string): string {
   const words = question.trim().replace(/\s+/g, " ");
   return `Ask AI: ${words.length > 40 ? `${words.slice(0, 40).trimEnd()}…` : words || "picture"}`;
+}
+
+/** Lay it out, in the router's worker (#961). Null when it could not run or the person stopped the answer. */
+async function layOutInWorker(design: ElectronicsDesign, signal: AbortSignal): Promise<LaidOut | null> {
+  const { startRouting } = await import("../electronics/autorouteJob");
+  return new Promise((resolve) => {
+    const job = startRouting(design, {}, { progress: () => {}, done: (laid) => resolve(laid ?? null), fail: () => resolve(null) }, undefined, true);
+    signal.addEventListener("abort", () => {
+      job.stop();
+      resolve(null);
+    });
+  });
 }
 
 export function AskAi(p: AskAiProps) {
@@ -242,10 +256,17 @@ export function AskAi(p: AskAiProps) {
           setWaitFrom(Date.now());
           setNow(Date.now());
         },
-        onTool: (name, input) => {
+        onTool: async (name, input) => {
           if (controller.signal.aborted) return { result: "Stopped by the person.", error: true };
           const d = p.getDoc();
-          const out = board ? board.runElectronicsTool(d, name, input, pack) : runTool(d, name, input, solver);
+          // Laying a board out runs in the router's worker and takes a while (#961).
+          const laying = !!board && name === "lay_out_board";
+          if (laying) add({ kind: "step", text: "Laying the board out. This can take half a minute." });
+          const out = laying
+            ? await board.layOutTool(d, (design) => layOutInWorker(design, controller.signal))
+            : board
+              ? board.runElectronicsTool(d, name, input, pack)
+              : runTool(d, name, input, solver);
           if (out.doc !== d) {
             p.apply(() => out.doc, label, key);
             changed = true;

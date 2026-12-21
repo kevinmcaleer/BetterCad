@@ -1,4 +1,4 @@
-import { act, fireEvent, render, screen, within } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { BASICS, addWire, emptyDesign, netlist, placePart, pushToBoard, type ElectronicsDesign } from "@bettercad/electronics";
@@ -68,6 +68,21 @@ describe("the electronics workspace", () => {
     expect(eui.get().placing?.name).toBe("LED");
     expect(eui.get().placing?.packages[eui.get().placingPkg]?.footprint.name).toBe("LED_D5.0mm");
     expect(screen.getByRole("status", { name: "Electronics status" })).toHaveTextContent("Placing LED. Click to place, Esc to stop.");
+  });
+
+  it("starts a shield from the empty schematic, with the Uno's headers placed and the outline locked (#957)", async () => {
+    act(() => showView("schematic"));
+    const s = setup();
+    await userEvent.click(screen.getByRole("button", { name: "Start a shield or HAT" }));
+    const card = await screen.findByRole("group", { name: "Start a shield or HAT options" });
+    const pick = within(card).getByLabelText("What the board plugs into");
+    await waitFor(() => expect(within(pick).getByRole("option", { name: "An Arduino Uno (a shield)" })).toBeEnabled());
+    await userEvent.selectOptions(pick, "An Arduino Uno (a shield)");
+    expect(s.labels).toContain("Make the board an Arduino Uno shield");
+    expect(s.design()?.parts.map((p) => p.value)).toEqual(["Arduino Uno headers"]);
+    expect(s.design()?.board?.standard?.id).toBe("arduino-uno-shield");
+    expect(within(card).getByRole("status")).toHaveTextContent("locked to the standard");
+    expect(within(card).getByRole("button", { name: "See the board" })).toBeInTheDocument();
   });
 
   it("says what is not connected, and lists what Push to PCB will do before it does it", async () => {

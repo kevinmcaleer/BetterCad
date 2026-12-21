@@ -122,6 +122,8 @@ export function boardSolid(d: ElectronicsDesign, minDrill = MIN_DRILL, drawn = t
     const name = pkg.footprint.name;
     const m = pkg.model;
     if (!m && /MountingHole|Fiducial|TestPoint|SolderJumper/.test(name)) continue;
+    // A shield's host connector with no body of its own is only pins: the host under the board shows its sockets (#960).
+    if (!m && at.part === board.standard?.host) continue;
     const box = bodyBox(pkg.footprint);
     const src = m?.source;
     const off = m?.offset ?? [(box.x1 + box.x2) / 2, (box.y1 + box.y2) / 2, 0];
@@ -175,6 +177,20 @@ export function boardSolid(d: ElectronicsDesign, minDrill = MIN_DRILL, drawn = t
     if (fits) drills.push(h);
   }
   const flat = loops.slice(1).reduce((a, l) => a - Math.abs(area(l)), Math.abs(area(edge))) - drills.reduce((a, h) => a + Math.PI * h.r * h.r, 0);
+  // The board a shield or HAT plugs into, under it (#960).
+  const under = board.standard?.under;
+  if (under)
+    bodies.push({
+      part: "host",
+      ref: under.part.name,
+      kind: "catalogue",
+      size: under.size,
+      catalogue: { part: under.part, lift: 0, rotate: [0, 0, 0] },
+      at: under.at,
+      rot: 0,
+      flip: false,
+      colour: BODY_COLOURS["plastic-green"],
+    });
   return {
     thickness: board.thickness,
     outline: edges(board.outline, "edge"),

@@ -13,12 +13,14 @@ import {
 import { addRule, areaRect, changeRule, removeRule } from "@bettercad/electronics/pcb/customRules";
 import { plainBoard, setBoardBox } from "@bettercad/electronics/pcb/resize";
 import { outlineRadius, roundedOutline, setBoard } from "@bettercad/electronics/pcb/route";
+import { standardLocked, standardOf } from "@bettercad/electronics/standards";
 import { STACKS, buildOf, layerName, setStack, stackLoses, stackOf } from "@bettercad/electronics/pcb/stack";
 import { PRESETS, RULE_FIELDS, applyPreset, keepRules, matchesPreset, presetChanges, presetOf, setRule } from "@bettercad/electronics/pcb/rules";
 import type { Sketch } from "@bettercad/sketch";
 import { Button, ESC, FeaturePanel, FeatureRow, NumberField, PanelNote, useEscape } from "@bettercad/ui";
 import type { EEdit } from "./actions";
 import { boardFaces, type ModelFaces } from "./faceOutline";
+import PlugsInto, { type PartLookup } from "./PlugsInto";
 import { textOf } from "./fileText";
 import { sketchShape } from "./follow";
 
@@ -50,6 +52,7 @@ export default function BoardSetup({
   model,
   inModel,
   onAddBoard,
+  parts,
 }: {
   design: ElectronicsDesign;
   edit: EEdit;
@@ -62,12 +65,16 @@ export default function BoardSetup({
   /** Whether the model has its Board step, and how to add it. */
   inModel?: boolean;
   onAddBoard?: () => void;
+  /** Stands in for the starter library in tests. */
+  parts?: PartLookup;
 }) {
   const id = useId();
   const board = design.board!;
   const size = boardSize(board);
   const radius = outlineRadius(board.outline);
   const plain = radius > 0 || (board.outline.length === 4 && board.outline.every((c) => !c.bulge));
+  // A shield or HAT keeps the size its standard gives it (#957).
+  const fixed = standardLocked(board) ? standardOf(board) : undefined;
   const preset = presetOf(board.rules);
   const newer = presetChanges(board.rules);
   const own = !newer && !matchesPreset(board.rules);
@@ -133,9 +140,15 @@ export default function BoardSetup({
       className="bc-ec-card bc-ec-setup"
       cancel={{ label: "Close", title: "Close board setup (Esc)", onClick: onClose }}
     >
+      <PlugsInto design={design} edit={edit} readOnly={readOnly} parts={parts} />
       <fieldset className="bc-ec-set" disabled={readOnly}>
         <legend>Size</legend>
-        {(shapes.length > 0 || followed) && (
+        {fixed && (
+          <PanelNote>
+            {size.w} × {size.h} mm, set by {fixed.name}. Unlock the standard to change it.
+          </PanelNote>
+        )}
+        {!fixed && (shapes.length > 0 || followed) && (
           <FeatureRow label="Shape">
             <select
               className="bc-select"
@@ -157,7 +170,7 @@ export default function BoardSetup({
             </select>
           </FeatureRow>
         )}
-        {followed ? (
+        {fixed ? null : followed ? (
           <>
             <PanelNote>
               {source
@@ -216,6 +229,7 @@ export default function BoardSetup({
         <Button
           size="dense"
           variant="secondary"
+          disabled={!!fixed}
           label="Shape from a DXF file"
           title="Take the board's edge and cut-outs from a drawing's closed shapes"
           onClick={() => dxfFile.current?.click()}

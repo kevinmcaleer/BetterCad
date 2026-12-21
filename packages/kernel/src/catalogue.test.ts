@@ -25,6 +25,7 @@ describe("robot parts catalogue (#186)", () => {
       "raspberry-pi-zero-2w",
       "pi-4",
       "pi-5",
+      "arduino-uno-r3",
       "hc-sr04",
       "608",
       "623",
