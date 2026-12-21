@@ -6,11 +6,12 @@ import { addNoConnect } from "./edit";
 import type { CheckResult } from "./erc";
 import type { ElectronicsDesign, Id } from "./model";
 import { applyChanges, type Change } from "./sync";
+import { widenForAmps } from "./pcb/robot";
 
 type Result = CheckResult<string>;
 
 /** A fix the card can make for a whole cause. "route" opens Autoroute; the others change the design in one step. */
-export type FixId = "route" | "move-on" | "widen" | "not-connected";
+export type FixId = "route" | "move-on" | "widen" | "widen-amps" | "not-connected";
 
 export interface CheckGroup {
   rule: string;
@@ -45,6 +46,11 @@ const MANY: Record<string, (n: number) => string> = {
   "length-match": (n) => `${n} sets of matched nets have drifted apart`,
   "silk-size": (n) => `${n} pieces of silkscreen text are too small`,
   "silk-pad": (n) => `Silkscreen is printed over ${n} pads`,
+  "track-amps": (n) => `Tracks on ${n} nets are thin for their current`,
+  "cap-far": (n) => `${n} decoupling capacitors are far from their chips`,
+  "connector-inside": (n) => `${n} sockets are not at the board's edge`,
+  "block-amps": (n) => `${n} supplies are asked for more current than they give`,
+  "pwm-pin": (n) => `${n} motor or servo signals are on pins that cannot pulse`,
   "pin-open": (n) => `${n} pins are not connected`,
   "output-clash": (n) => `Outputs clash on ${n} nets`,
   "pin-conflict": (n) => `Pins that should not meet share ${n} nets`,
@@ -67,6 +73,7 @@ export const FIXES: Record<FixId, { label: string; title: string; step: string }
   route: { label: "Route it for me", title: "Open Autoroute, which lays the tracks for you", step: "" },
   "move-on": { label: "Move onto the board", title: "Put these parts in clear space on the board", step: "Move parts onto the board" },
   widen: { label: "Widen them", title: "Make each track as wide as the rules' narrowest", step: "Widen narrow tracks" },
+  "widen-amps": { label: "Widen them", title: "Make each track as wide as its current needs, where there is room", step: "Widen tracks for their current" },
   "not-connected": {
     label: "Mark not connected",
     title: "Mark every one of these pins Not connected. Only for pins you are leaving open on purpose",
@@ -81,9 +88,11 @@ const fixOf = (rule: string, results: Result[]): FixId | undefined =>
       ? "move-on"
       : rule === "track-width" && results.some((r) => /^A track /.test(r.text))
         ? "widen"
-        : rule === "pin-open"
-          ? "not-connected"
-          : undefined;
+        : rule === "track-amps"
+          ? "widen-amps"
+          : rule === "pin-open"
+            ? "not-connected"
+            : undefined;
 
 /**
  * Results that are not waived, one group for each rule, errors first and in the order the rules came. `label` gives a
@@ -135,6 +144,10 @@ export function fixGroup(d: ElectronicsDesign, group: CheckGroup): ElectronicsDe
     const min = board.rules.minTrackWidth;
     const tracks = board.tracks.map((t) => (t.width < min - 1e-6 ? { ...t, width: min } : t));
     return { ...d, board: { ...board, tracks } };
+  }
+  if (group.fix === "widen-amps") {
+    const done = widenForAmps(d);
+    return done.widened ? done.design : "There is no room to widen them where they run. Move the tracks beside them away first, or route these nets again.";
   }
   if (group.fix === "move-on") {
     const ids = new Set<Id>(group.results.flatMap((r) => r.parts));

@@ -381,6 +381,11 @@ export interface BlockPoint {
   note?: string;
   /** The block does not work until this is joined. */
   required?: boolean;
+  /**
+   * Amps, as the block's datasheet states them (#945): the most a supply point gives, the most a power-in point's
+   * block draws with everything running, and the most a load point carries.
+   */
+  amps?: number;
 }
 
 /** A placed circuit block: which block, which version, and its points. */

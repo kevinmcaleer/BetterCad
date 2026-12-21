@@ -1,6 +1,7 @@
 import { PIN_TYPES, isPower, type CheckLevel, type ElectronicsDesign, type Id, type P2, type PinType } from "./model";
 import { byRef, netAt, netlist, type NetPin, type Netlist } from "./nets";
 import { isJoined, pointsJoined, voltRange, voltsOf } from "./points";
+import { ampsText, overBudget } from "./amps";
 import { entryEnd } from "./bus";
 import { key } from "./geom";
 
@@ -23,7 +24,9 @@ export type RuleId =
   | "block-point-open"
   | "block-volts"
   | "block-two-outputs"
-  | "i2c-pullups";
+  | "i2c-pullups"
+  | "block-amps"
+  | "pwm-pin";
 
 export interface Rule {
   id: RuleId;
@@ -43,6 +46,8 @@ export const RULES: Rule[] = [
   { id: "block-volts", label: "A block gets the wrong voltage", level: "error" },
   { id: "block-two-outputs", label: "Two power outputs are joined", level: "error" },
   { id: "i2c-pullups", label: "An I2C bus has no pull-ups, or too many", level: "warning" },
+  { id: "block-amps", label: "A supply is asked for more current than it gives", level: "warning" },
+  { id: "pwm-pin", label: "A motor or servo signal is on a pin that cannot pulse", level: "warning" },
   { id: "power-undriven", label: "A power pin has no power source", level: "warning" },
   { id: "wire-open", label: "A wire ends in mid air", level: "warning" },
   { id: "net-one-pin", label: "A net has only one pin", level: "warning" },
@@ -395,8 +400,40 @@ function checkBlocks(d: ElectronicsDesign, nl: Netlist, add: Add): void {
           if (range) ins.push({ block, point: p.name, range, text: p.volts!, net, key, ...where });
         }
         if (p.kind === "i2c-sda" || p.kind === "i2c-scl") buses.add(net);
+        // A motor or servo signal is pulsed (PWM). On a microcontroller module only its GPIO pins can do that (#945).
+        if (p.kind === "signal-in" && /PWM|servo|speed/i.test(`${p.name} ${p.note ?? ""}`)) {
+          const dead = nets
+            .get(net)
+            ?.pins.find(
+              (pin) =>
+                !parts.includes(pin.part) &&
+                /pico|rp2040|rp2350/i.test(d.defs[d.parts.find((x) => x.id === pin.part)?.def ?? ""]?.name ?? "") &&
+                !/^GP(?:IO)?\d+/i.test(pin.name),
+            );
+          if (dead)
+            add(
+              "pwm-pin",
+              key,
+              `${block}'s ${p.name} needs a pin that can pulse (PWM), but ${dead.ref}'s ${dead.name} pin cannot.`,
+              `Join it to one of ${dead.ref}'s GP pins instead. Every GP pin can pulse.`,
+              where,
+            );
+        }
       }
     }
+
+  for (const b of overBudget(d, nl)) {
+    const first = b.supplies[0]!;
+    add(
+      "block-amps",
+      `${b.net}|${b.supplies.map((s) => `${s.block}.${s.point}`).join("|")}`,
+      `${list(b.supplies.map((s) => s.name))} ${b.supplies.length > 1 ? "give" : "gives"} about ${ampsText(b.gives)}, but ${list(
+        b.draws.map((x) => `${x.name} at ${ampsText(x.amps)}`),
+      )} can ask for ${ampsText(b.asked)} with everything running at once.`,
+      "Give the motors and servos a supply of their own that gives enough, or expect the voltage to dip when they all move.",
+      { sheet: first.sheet, at: first.at, parts: [...new Set([...b.supplies, ...b.draws].flatMap((x) => x.parts))] },
+    );
+  }
 
   for (const [net, list] of outs)
     if (list.length > 1)

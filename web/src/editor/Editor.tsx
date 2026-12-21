@@ -1175,7 +1175,8 @@ export function Editor({ active = true, model, share: shareToken, sample, frame 
     tool === "extend" ||
     tool === "untrim" ||
     tool === "mergeFaces" ||
-    tool === "ruled"
+    tool === "ruled" ||
+    tool === "boundaryFill"
       ? tool
       : null;
   const surfaceApi = useRef<{ done(): void } | null>(null);
@@ -3283,6 +3284,7 @@ export function Editor({ active = true, model, share: shareToken, sample, frame 
             "untrim",
             "mergeFaces",
             "ruled",
+            "boundaryFill",
             "construct",
           ].includes(live.current.tool),
       },
@@ -4647,8 +4649,8 @@ export function Editor({ active = true, model, share: shareToken, sample, frame 
       case "thicken":
       case "extend":
         setEditingStep(f.id);
-        // An unstitch has nothing to change.
-        if (f.type === "surface" && f.how === "unstitch") return;
+        // An unstitch has nothing to change, and a boundary fill is made again from its walls.
+        if (f.type === "surface" && (f.how === "unstitch" || f.how === "fill")) return;
         setTool(f.type !== "surface" ? f.type : f.how === "patch" ? "patch" : f.how === "ruled" ? "ruled" : "offsetSurface");
         return setSurfaceEdit(f);
       case "joint":

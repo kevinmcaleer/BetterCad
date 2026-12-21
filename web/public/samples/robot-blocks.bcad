@@ -12851,6 +12851,7 @@
                 },
                 "points": [
                   {
+                    "amps": 3,
                     "kind": "power-out",
                     "label": "lb22",
                     "name": "5V",
@@ -13138,9 +13139,11 @@
                 },
                 "points": [
                   {
+                    "amps": 1,
                     "kind": "power-out",
                     "label": "lbbe",
                     "name": "5V",
+                    "note": "About 1 A from one cell",
                     "volts": "5 V"
                   },
                   {
@@ -13242,6 +13245,7 @@
                 },
                 "points": [
                   {
+                    "amps": 0.8,
                     "kind": "power-out",
                     "label": "lbcp",
                     "name": "3V3",
@@ -13461,30 +13465,35 @@
                     "note": "Goes low on a fault (optional)"
                   },
                   {
+                    "amps": 1.2,
                     "kind": "load",
                     "label": "lbi0",
                     "name": "A+",
                     "note": "Motor A"
                   },
                   {
+                    "amps": 1.2,
                     "kind": "load",
                     "label": "lbi1",
                     "name": "A-",
                     "note": "Motor A"
                   },
                   {
+                    "amps": 1.2,
                     "kind": "load",
                     "label": "lbi2",
                     "name": "B+",
                     "note": "Motor B"
                   },
                   {
+                    "amps": 1.2,
                     "kind": "load",
                     "label": "lbi3",
                     "name": "B-",
                     "note": "Motor B"
                   },
                   {
+                    "amps": 2.4,
                     "kind": "power-in",
                     "label": "lbi4",
                     "name": "VM",
@@ -13614,6 +13623,7 @@
                     "note": "Servo 4 PWM"
                   },
                   {
+                    "amps": 4,
                     "kind": "power-in",
                     "label": "lbkl",
                     "name": "V+",

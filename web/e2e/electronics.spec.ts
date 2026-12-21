@@ -1200,7 +1200,7 @@ test.describe("on a wide screen", () => {
     await expect(dialog.getByRole("region", { name: "Preview of the files" }).getByRole("img", { name: /seen from the top/ })).toBeVisible();
   });
 
-  test("open the robot board from blocks: eight blocks round a Pico, clean in the rules check, on a board (#776)", { tag: "@journey" }, async ({ page }) => {
+  test("open the robot board from blocks: eight blocks round a Pico, one warning in the check, on a board (#776)", { tag: "@journey" }, async ({ page }) => {
     test.setTimeout(90_000);
     await page.goto("/");
     await page.getByRole("group", { name: "View cube" }).waitFor();
@@ -1215,7 +1215,10 @@ test.describe("on a wide screen", () => {
     await expect(page.getByText("Start with a part.")).toBeHidden();
     await page.keyboard.press("e");
     const checks = page.getByRole("group", { name: "Rules check options" });
-    await expect(checks.getByRole("status")).toHaveText("No problems found.");
+    // Nothing is wrong with the wiring. The one warning is a robot check (#945): the blocks' currents, added up.
+    await expect(checks.getByRole("status")).toHaveText("1 warning to look at.");
+    await expect(checks.getByRole("list", { name: "Results" })).toContainText("5 V boost from a LiPo gives about 1 A");
+    await expect(checks.getByRole("list", { name: "Results" })).toContainText("can ask for 6.4 A with everything running at once.");
     await checks.getByRole("button", { name: "Close" }).click();
     await page.keyboard.press("2");
     await expect(page.getByRole("img", { name: /^PCB: 44 parts/ })).toBeVisible();

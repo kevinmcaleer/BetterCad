@@ -51,5 +51,8 @@ describe.skipIf(!process.env.NIGHTLY)("nightly: the robot board lays itself out 
     expect(r.failed).toEqual([]);
     expect(left(r.design)).toBe(0);
     expect(errors(r.design)).toEqual([]);
+    // The motor and supply nets were routed as wide as their current needs (#945).
+    expect(checkBoard(r.design).filter((x) => x.rule === "track-amps")).toEqual([]);
+    expect(r.design.board!.classes.map((c) => [c.name, c.trackWidth])).toEqual([["Power", 0.4]]);
   }, 300_000);
 });

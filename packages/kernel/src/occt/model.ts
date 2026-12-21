@@ -36,6 +36,7 @@ import { tessellate, type Quality } from "./tessellate";
 import { NAMING_LIMIT, Namer, edgeNames, resolveNames } from "./naming";
 import { plug } from "./plug";
 import {
+  boundaryFill,
   extend,
   isSurface,
   mergeFaces,
@@ -484,11 +485,13 @@ export class ModelBuilder {
         const src = this.solid(p.sheet.body, quality);
         let refs = p.sheet.refs;
         if (p.sheet.names?.length && src.faces) refs = resolveNames(p.sheet.names, p.sheet.edges ? edgeNames(oc, src.shape, src.faces) : src.faces, refs).refs;
-        const made = p.sheet.ruled
-          ? ruledFrom(oc, src.shape, refs, p.sheet.offset, p.sheet.ruled.how, p.sheet.ruled.angle)
-          : p.sheet.edges
-            ? patch(oc, src.shape, refs, p.sheet.tangent)
-            : sheetOf(oc, src.shape, refs, p.sheet.offset);
+        const made = p.sheet.fill
+          ? boundaryFill(oc, [src.shape, ...p.sheet.fill.walls.map((w) => this.solid(w, quality).shape)], p.sheet.fill.drop)
+          : p.sheet.ruled
+            ? ruledFrom(oc, src.shape, refs, p.sheet.offset, p.sheet.ruled.how, p.sheet.ruled.angle)
+            : p.sheet.edges
+              ? patch(oc, src.shape, refs, p.sheet.tangent)
+              : sheetOf(oc, src.shape, refs, p.sheet.offset);
         local = unplace(oc, made, p.sheet.at);
         open = isSurface(oc, local);
         namer.prefix = "";

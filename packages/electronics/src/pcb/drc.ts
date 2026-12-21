@@ -8,6 +8,7 @@ import { LINE_GAP, REF_SIZE, boardTextLook, textWidth } from "../fab/font";
 import { clearanceBetween, widestClearance, edgeGap, edgeLoops, gap, padSolid, type Copper, type Solid } from "./copper";
 import { layerName, layersOf, viaKind, viaLayers } from "./stack";
 import { boardState } from "./state";
+import { robotChecks } from "./robot";
 
 /**
  * The design rule check (#644): what would stop the board being made, or working, in plain words with what to do
@@ -34,7 +35,11 @@ export type BoardRuleId =
   | "silk-size"
   | "layer-gone"
   | "via-span"
-  | "length-match";
+  | "length-match"
+  | "track-amps"
+  | "cap-far"
+  | "connector-inside"
+  | "no-holes";
 
 export interface BoardRule {
   id: BoardRuleId;
@@ -63,6 +68,10 @@ export const BOARD_RULES: BoardRule[] = [
   { id: "length-match", label: "Nets matched in length have drifted apart", level: "warning" },
   { id: "silk-size", label: "Silkscreen text is too small", level: "warning" },
   { id: "silk-pad", label: "Silkscreen is printed over a pad", level: "warning" },
+  { id: "track-amps", label: "A track is thin for its current", level: "warning" },
+  { id: "cap-far", label: "A decoupling capacitor is far from its chip", level: "warning" },
+  { id: "connector-inside", label: "A socket is not at the board's edge", level: "warning" },
+  { id: "no-holes", label: "The board has no mounting holes", level: "warning" },
 ];
 
 export type BoardResult = CheckResult<BoardRuleId>;
@@ -607,6 +616,10 @@ export function checkBoard(d: ElectronicsDesign, nl: Netlist = netlist(d)): Boar
           [pic.x, pic.y],
         );
     }
+
+  // The robot checks (#945).
+  if (on("track-amps") || on("cap-far") || on("connector-inside") || on("no-holes"))
+    for (const f of robotChecks(d, nl, pads, yards, loops)) add(f.rule, f.key, f.text, f.fix, f.at, f.parts);
 
   const rank = (r: BoardResult) => (r.waived !== undefined ? 2 : r.level === "error" ? 0 : 1);
   const order = (r: BoardResult) => BOARD_RULES.findIndex((x) => x.id === r.rule);

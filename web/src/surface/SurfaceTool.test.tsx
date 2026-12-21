@@ -189,3 +189,24 @@ describe("Ruled surface panel (#872)", () => {
     expect(x.done).toHaveBeenCalledWith(-3);
   });
 });
+
+describe("Boundary fill panel (#875)", () => {
+  it("counts the walls and needs two before it can fill", () => {
+    const one = session({ tool: "boundaryFill", part: "b", partName: "Box 1", others: [] });
+    const { unmount } = render(<SurfacePanel x={one} onCancel={() => {}} />);
+    expect(screen.getByRole("button", { name: "OK" })).toHaveAttribute("aria-disabled", "true");
+    unmount();
+    const x = session({ tool: "boundaryFill", part: "b", partName: "Box 1", others: ["s"] });
+    render(
+      <SurfacePanel
+        x={x}
+        preview={{ bodies: null, busy: false, error: "These don't close off a space. Extend or move them until they meet all the way round." }}
+        onCancel={() => {}}
+      />,
+    );
+    expect(screen.getByText(/each space the walls close off/)).toBeInTheDocument();
+    expect(screen.getByRole("alert")).toHaveTextContent("These don't close off a space");
+    fireEvent.click(screen.getByRole("button", { name: "OK" }));
+    expect(x.done).toHaveBeenCalled();
+  });
+});
