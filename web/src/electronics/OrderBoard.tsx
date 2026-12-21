@@ -1,4 +1,5 @@
 import { lazy, Suspense, useId, useMemo, useState } from "react";
+import ReadyMeter from "./ReadyMeter";
 import type { ElectronicsDesign } from "@bettercad/electronics";
 import { HOUSES, orderPack, pinOnes } from "@bettercad/electronics/fab/pack";
 import { PANEL, type Panel } from "@bettercad/electronics/fab/panel";
@@ -132,6 +133,7 @@ export default function OrderBoard({ design, name, onClose, onParts }: { design:
       }
     >
       <div className="bc-ec-order-body">
+        <ReadyMeter design={design} inCard onGo={onClose} />
         <span className="bc-field-label" id={`${id}h`}>
           Board house
         </span>

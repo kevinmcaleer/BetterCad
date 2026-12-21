@@ -44,6 +44,9 @@ Raspberry Pi Pico with two servo headers, routed and ready to order. The lesson
 6. **Check it.** Press E for the rules check. It lists pins left unconnected, outputs wired together, nets with one
    pin and more, each with a way to fix it. Click a line to go to the spot. Choose the rules shows a table of which
    pin types may meet; click a cell to make that pair fine, a warning or an error.
+   Each cause is one line: ten open pins are "10 pins are not connected", and the line opens to show each one.
+   Some lines have a button that fixes them, such as Mark not connected for pins you are leaving open. If a result
+   is fine as it is, choose More, then Waive it, with a note.
 
 ![The rules check, open over the schematic](images/electronics-check.png)
 
@@ -153,7 +156,10 @@ design. Wire it on the schematic to give its pads nets.
    Ctrl+V. They are laid out and routed the same way, on their own nets.
 6. **Check it.** Press E for the board check. It finds shorts, gaps that are too small, connections left to route,
    copper too close to the edge, holes too small or too close together and text too small to print, against the
-   rules you picked.
+   rules you picked. One line for each cause, worst first: a board that is not routed is one line with Route it
+   for me, parts off the board have Move onto the board, and tracks that are too narrow have Widen them.
+   The status strip says where the whole design stands: how many things there are to fix before you order, or
+   Ready to order. Click it to go to the check with the first thing to fix. The order card leads with the same line.
 
 Layers, bottom right, shows and hides each layer and sets the grid. Pours are drawn light so tracks over them stand
 out, and the side you are not working on is dimmed; turn on Pours as outlines to see only their edges. Text on the
