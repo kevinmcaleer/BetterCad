@@ -80,7 +80,7 @@ describe("the electronics workspace", () => {
       within(card)
         .getAllByRole("listitem")
         .map((li) => li.textContent),
-    ).toEqual(["Make a 2-layer board, 1.6 mm thick", "Add D1 beside the board", "Add R1 beside the board"]);
+    ).toEqual(["Make a 2-layer board, 1.6 mm thick", "Add D1 to the board", "Add R1 to the board"]);
     await userEvent.click(within(card).getByRole("button", { name: "Make the board" }));
     expect(s.labels).toEqual(["Push to PCB"]);
     expect(s.design()?.board?.placements).toHaveLength(2);
@@ -98,7 +98,7 @@ describe("the electronics workspace", () => {
     setup(more);
     expect(within(screen.getByRole("tab", { name: /^PCB/ })).getByRole("img", { name: "1 change behind the schematic" })).toBeInTheDocument();
     await userEvent.click(screen.getByRole("button", { name: "PCB is 1 change behind" }));
-    expect(within(screen.getByRole("group", { name: "Update the board options" })).getByRole("listitem")).toHaveTextContent("Add C1 beside the board");
+    expect(within(screen.getByRole("group", { name: "Update the board options" })).getByRole("listitem")).toHaveTextContent("Add C1 to the board");
   });
 
   it("carries the selected part from the schematic to the board and back", () => {

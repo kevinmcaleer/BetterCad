@@ -50,7 +50,7 @@ test.describe("on a wide screen", () => {
       .getByRole("button", { name: /^Push to PCB/ })
       .click();
     const card = page.getByRole("group", { name: "Push to PCB options" });
-    await expect(card.getByRole("listitem")).toHaveText(["Make a 2-layer board, 1.6 mm thick", "Add D1 beside the board", "Add R1 beside the board"]);
+    await expect(card.getByRole("listitem")).toHaveText(["Make a 2-layer board, 1.6 mm thick", "Add D1 to the board", "Add R1 to the board"]);
     await card.getByRole("button", { name: "Make the board" }).click();
     await expect(page.getByRole("tab", { name: "PCB" })).toHaveAttribute("aria-selected", "true");
     await expect(page.getByRole("img", { name: /^PCB: 2 parts/ })).toBeVisible();
@@ -815,7 +815,7 @@ test.describe("on a wide screen", () => {
     await page.getByRole("group", { name: "Push to PCB options" }).getByRole("button", { name: "Make the board" }).click();
     const canvas = page.getByRole("img", { name: /^PCB: 2 parts/ });
     await expect(canvas).toBeVisible();
-    // The parts start beside the board: each is put on it by typing its place.
+    // Each part is put where the test wants it by typing its place.
     for (const [x, to] of [
       [-10 * PITCH, 15],
       [0, 30],
@@ -1496,10 +1496,10 @@ test.describe("on a phone", () => {
       .click();
     const bar = page.getByRole("group", { name: "Tool options" });
     await expect(bar.getByRole("status")).toHaveText("Click a pad to start a track.");
-    await press(page, 61.64, 38.27, true);
+    await press(page, 24.655, 21.73, true);
     await expect(bar.getByRole("status")).toContainText("Routing Net-(D1-1)");
-    // The parts are still parked beside the board, where no track may go.
-    await press(page, 58, 30, true);
+    // A tap right at the board's edge, where no track may go.
+    await press(page, 0.1, 21.73, true);
     await expect(bar.getByRole("status")).toContainText("Too close to the board's edge");
     const at = (await bar.boundingBox())!;
     expect(at.x).toBeGreaterThanOrEqual(0);
@@ -1518,8 +1518,9 @@ test.describe("on a phone", () => {
       .getByRole("button", { name: /^Board check/ })
       .click();
     const board = page.getByRole("group", { name: "Board check options" });
-    await expect(board.getByRole("button", { name: /D1 is off the board/ })).toBeVisible();
-    await expect(board.getByRole("button", { name: /The pour on Net-\(D1-1\)/ })).toBeVisible();
+    // The pour joins the two pads, on the board since the push, so nothing is left to route.
+    await expect(board).toBeVisible();
+    await expect(page.getByRole("status", { name: "Electronics status" })).toContainText("Every connection is routed");
     expect((await board.boundingBox())!.x + (await board.boundingBox())!.width).toBeLessThanOrEqual(390);
     await board.getByRole("button", { name: "Close" }).tap();
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);

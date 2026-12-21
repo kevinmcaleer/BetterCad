@@ -99,14 +99,14 @@ describe("nets", () => {
 });
 
 describe("pushing the schematic to the board", () => {
-  it("makes a board and sets the parts out beside it", () => {
+  it("makes a board and sets the parts out on it", () => {
     const { d } = divider();
     const { design, changes } = pushToBoard(d);
-    expect(changes.map(describeChange)).toEqual(["Make a 2-layer board, 1.6 mm thick", "Add C1 beside the board", "Add R1 beside the board"]);
+    expect(changes.map(describeChange)).toEqual(["Make a 2-layer board, 1.6 mm thick", "Add C1 to the board", "Add R1 to the board"]);
     const board = design.board!;
     expect(board.placements.map((p) => p.ref)).toEqual(["C1", "R1"]);
-    expect(board.placements.every((p) => p.x > 50)).toBe(true); // to the right of the 50 mm board
-    expect(board.placements[0]!.x).not.toBe(board.placements[1]!.x);
+    expect(board.placements.every((p) => p.x > 3 && p.x < 47 && p.y > 3 && p.y < 37)).toBe(true); // inside the 50 × 40 mm board
+    expect([board.placements[0]!.x, board.placements[0]!.y]).not.toEqual([board.placements[1]!.x, board.placements[1]!.y]);
     expect(boardChanges(design)).toEqual([]);
     expect(d.board).toBeUndefined(); // the design passed in is untouched
   });
@@ -122,7 +122,7 @@ describe("pushing the schematic to the board", () => {
       sheets: design.sheets.map((s) => ({ ...s, symbols: s.symbols.filter((y) => y.part !== c1) })),
     };
     const changes = boardChanges(design);
-    expect(changes.map(describeChange)).toEqual(["Add R2 beside the board", "Remove C1 from the board"]);
+    expect(changes.map(describeChange)).toEqual(["Add R2 to the board", "Remove C1 from the board"]);
     const after = applyChanges(design, changes).board!;
     expect(after.placements.map((p) => [p.ref, p.x])).toEqual([
       ["R1", 10],

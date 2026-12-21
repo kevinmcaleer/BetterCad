@@ -46,50 +46,6 @@ Nothing.
 Nothing.
 
 ## Board check
-error off-board: A1 is off the board.
-error off-board: C1 is off the board.
-error off-board: C10 is off the board.
-error off-board: C11 is off the board.
-error off-board: C2 is off the board.
-error off-board: C3 is off the board.
-error off-board: C4 is off the board.
-error off-board: C5 is off the board.
-error off-board: C6 is off the board.
-error off-board: C7 is off the board.
-error off-board: C8 is off the board.
-error off-board: C9 is off the board.
-error off-board: D1 is off the board.
-error off-board: D2 is off the board.
-error off-board: D3 is off the board.
-error off-board: J1 is off the board.
-error off-board: J2 is off the board.
-error off-board: J3 is off the board.
-error off-board: L1 is off the board.
-error off-board: M1 is off the board.
-error off-board: M2 is off the board.
-error off-board: M3 is off the board.
-error off-board: M4 is off the board.
-error off-board: M5 is off the board.
-error off-board: M6 is off the board.
-error off-board: Q1 is off the board.
-error off-board: Q2 is off the board.
-error off-board: R1 is off the board.
-error off-board: R10 is off the board.
-error off-board: R11 is off the board.
-error off-board: R12 is off the board.
-error off-board: R2 is off the board.
-error off-board: R3 is off the board.
-error off-board: R4 is off the board.
-error off-board: R5 is off the board.
-error off-board: R6 is off the board.
-error off-board: R7 is off the board.
-error off-board: R8 is off the board.
-error off-board: R9 is off the board.
-error off-board: U1 is off the board.
-error off-board: U2 is off the board.
-error off-board: U3 is off the board.
-error off-board: U4 is off the board.
-error off-board: U5 is off the board.
 error unrouted: BOOST1.5V still has 13 connections to route.
 error unrouted: BOOST1.FB still has 2 connections to route.
 error unrouted: BOOST1.SW still has 2 connections to route.
