@@ -10,7 +10,7 @@ import { answers } from "./problems";
 const box = { id: "b", name: "Box 1" } as Part;
 const sound: GeometryReport = { triangles: 12, shells: 1, closed: true, oriented: true, outward: true, volume: 8000, problems: [] };
 const broken: GeometryReport = {
-  tidied: { flipped: 3, insideOut: 1 },
+  tidied: { flipped: 3, insideOut: 1, flat: 0, repeated: 2 },
   triangles: 1200,
   shells: 1,
   closed: false,
@@ -60,10 +60,10 @@ describe("Check geometry card (#861)", () => {
     expect(screen.queryByRole("list", { name: "Problems found" })).not.toBeInTheDocument();
   });
   it("says when an import with no gaps is still not a solid, and does not call it sound", async () => {
-    open({ ...sound, unsewn: { flat: 1, repeated: 0 } });
+    open({ ...sound, unsewn: true });
     expect(
       await screen.findByText(
-        "This import has no gaps, but it did not join into one solid, so it can't be combined or cut. The file has 1 triangle with no area, which does that. Clean the file in a slicer and import it again.",
+        "This import has no gaps, but it did not join into one solid, so it can't be combined or cut. Clean the file in a slicer and import it again.",
       ),
     ).toBeInTheDocument();
     expect(screen.queryByText(/Nothing wrong found/)).not.toBeInTheDocument();
@@ -77,7 +77,9 @@ describe("Check geometry card (#861)", () => {
     expect(screen.getByText("No, it is open")).toBeInTheDocument();
     expect(screen.getByText(/2 kinds of problem found\./)).toBeInTheDocument();
     expect(
-      screen.getByText("Importing already turned 3 faces that pointed inwards and turned the part the right way out. The file itself still has those faults."),
+      screen.getByText(
+        "Importing already turned 3 faces that pointed inwards, turned the part the right way out and left out 2 repeated triangles. The file itself still has those faults.",
+      ),
     ).toBeInTheDocument();
     const holes = screen.getByRole("button", { name: /^2 holes/ });
     expect(holes).toHaveAttribute("aria-pressed", "false");

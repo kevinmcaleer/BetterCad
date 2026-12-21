@@ -6,7 +6,7 @@ import type { ModelDoc, Part } from "../state/document";
 import type { KernelView } from "../kernel/useKernel";
 import type { View3DHandle } from "../viewport/View3D";
 import { CheckOverlay } from "./overlay";
-import { answers, CHECKED, PROBLEMS, tidiedNote, unsewnNote } from "./problems";
+import { answers, CHECKED, PROBLEMS, tidiedNote, UNSEWN } from "./problems";
 
 export interface CheckToolProps {
   doc: ModelDoc;
@@ -168,7 +168,7 @@ export function CheckTool({ doc, at, parts, first, call, view, onHelp, onClose }
               </ul>
             </>
           )}
-          {report.unsewn && <PanelNote tone="error">{unsewnNote(report.unsewn)}</PanelNote>}
+          {report.unsewn && <PanelNote tone="error">{UNSEWN}</PanelNote>}
           {report.tidied && <PanelNote>{tidiedNote(report.tidied)}</PanelNote>}
         </>
       )}

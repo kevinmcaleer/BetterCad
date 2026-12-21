@@ -58,19 +58,16 @@ export function tidiedNote(t: NonNullable<GeometryReport["tidied"]>): string {
   const did = [
     ...(t.flipped ? [`turned ${n(t.flipped, "face", "faces")} that pointed inwards`] : []),
     ...(t.insideOut ? ["turned the part the right way out"] : []),
+    ...(t.repeated ? [`left out ${n(t.repeated, "repeated triangle", "repeated triangles")}`] : []),
+    ...(t.flat ? [`left out ${n(t.flat, "triangle with no area", "triangles with no area")}`] : []),
   ];
-  return `Importing already ${list(did)}. The file itself still has ${t.flipped + t.insideOut === 1 ? "that fault" : "those faults"}.`;
+  const one = t.flipped + t.insideOut + t.repeated + t.flat === 1;
+  return `Importing already ${list(did)}. The file itself still has ${one ? "that fault" : "those faults"}.`;
 }
 
-/** Why an import with no gaps is still not a solid. */
-export function unsewnNote(u: NonNullable<GeometryReport["unsewn"]>): string {
-  const has = [
-    ...(u.repeated ? [n(u.repeated, "triangle twice", "triangles twice")] : []),
-    ...(u.flat ? [n(u.flat, "triangle with no area", "triangles with no area")] : []),
-  ];
-  const cause = has.length ? ` The file has ${list(has)}, which does that.` : "";
-  return `This import has no gaps, but it did not join into one solid, so it can't be combined or cut.${cause} Clean the file in a slicer and import it again.`;
-}
+/** An import with no gaps that is still not a solid. */
+export const UNSEWN =
+  "This import has no gaps, but it did not join into one solid, so it can't be combined or cut. Clean the file in a slicer and import it again.";
 
 export function answers(r: MeshReport): { label: string; ok: boolean; text: string; title: string }[] {
   const count = (kind: MeshProblemKind) => r.problems.find((p: MeshProblem) => p.kind === kind)?.count ?? 0;

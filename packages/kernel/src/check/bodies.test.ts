@@ -82,7 +82,7 @@ describe("Check geometry on the app's bodies (#859)", () => {
     for (let k = 0; k < 3; k++) [soup[3 + k], soup[6 + k]] = [soup[6 + k]!, soup[3 + k]!];
     const r = check(imported(soup), "c");
     expect(r).toMatchObject({ closed: true, oriented: true, outward: true, problems: [] });
-    expect(r.tidied).toEqual({ flipped: 1, insideOut: 0 });
+    expect(r.tidied).toEqual({ flipped: 1, insideOut: 0, flat: 0, repeated: 0 });
     expect(r.unsewn).toBeUndefined();
   });
   it("says an inside-out file was turned the right way out", () => {
@@ -90,17 +90,21 @@ describe("Check geometry on the app's bodies (#859)", () => {
     for (let t = 0; t < 12; t++) for (let k = 0; k < 3; k++) [soup[t * 9 + 3 + k], soup[t * 9 + 6 + k]] = [soup[t * 9 + 6 + k]!, soup[t * 9 + 3 + k]!];
     const r = check(imported(soup), "c");
     expect(r).toMatchObject({ outward: true, problems: [] });
-    expect(r.tidied).toEqual({ flipped: 0, insideOut: 1 });
+    expect(r.tidied).toEqual({ flipped: 0, insideOut: 1, flat: 0, repeated: 0 });
   });
-  it("says when a repeated triangle kept the import from sewing into a solid", () => {
-    const r = check(imported([...cube(), ...cube().slice(9, 18)]), "c");
-    expect(r.unsewn).toEqual({ flat: 0, repeated: 1 });
-    expect(r.problems.map((p) => p.kind)).toEqual(["duplicate"]);
+  it("brings a file with a repeated triangle in as a sound solid, and says the repeat was left out (#865)", () => {
+    const doc = imported([...cube(), ...cube().slice(9, 18)]);
+    const r = check(doc, "c");
+    expect(r).toMatchObject({ closed: true, outward: true, problems: [] });
+    expect(r.tidied).toEqual({ flipped: 0, insideOut: 0, flat: 0, repeated: 1 });
+    expect(r.unsewn).toBeUndefined();
+    expect(m.build(doc).bodies.find((b) => b.id === "c")!.mesh.open).toBeFalsy();
   });
-  it("says the same of a flat triangle, which the drawn body no longer shows", () => {
+  it("does the same for a triangle with no area", () => {
     const r = check(imported([...cube(), 0, 0, 0, 5, 0, 0, 10, 0, 0]), "c");
-    expect(r.unsewn).toEqual({ flat: 1, repeated: 0 });
-    expect(r.problems).toEqual([]);
+    expect(r).toMatchObject({ closed: true, outward: true, problems: [] });
+    expect(r.tidied).toEqual({ flipped: 0, insideOut: 0, flat: 1, repeated: 0 });
+    expect(r.unsewn).toBeUndefined();
   });
   it("checks the body alone once a step has changed it", () => {
     const doc = addSurface(imported(cube()), { part: "c", refs: [0], distance: 0, how: "unstitch" }, "u", "lid");
