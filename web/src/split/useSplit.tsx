@@ -5,8 +5,8 @@ import type { View3DHandle } from "../viewport/View3D";
 import type { Engine } from "../viewport/engine";
 
 /**
- * The Split body tool (#406): click a body, then the plane to split it along: a flat face, a construction plane or an
- * origin plane. The step is on the timeline from the first click and the model follows each change; Enter keeps it
+ * The Split body tool (#406): click a body, then what to split it along: a flat face, a construction plane, an origin
+ * plane, or a surface (#882). The step is on the timeline from the first click and the model follows each change; Enter keeps it
  * as one undo step, Esc takes it back.
  */
 export interface SplitDeps {
@@ -19,6 +19,8 @@ export interface SplitDeps {
   record: (fn: (d: ModelDoc, at: number | undefined) => ModelDoc, label: string, coalesceKey?: string) => void;
   doc: ModelDoc;
   parts: Part[];
+  /** Whether a body is a surface: one can be clicked to split along (#882). */
+  isSurface?: (id: string) => boolean;
   view: RefObject<View3DHandle>;
   onClose: () => void;
   say: (text: string, error?: boolean) => void;
@@ -112,7 +114,7 @@ export function useSplit(d: SplitDeps) {
       const f = live.current.feature;
       if (!f) return;
       setPickingPlane(false);
-      change({ plane, offset: middle(f.part, plane), face: undefined, step: undefined });
+      change({ plane, offset: middle(f.part, plane), face: undefined, step: undefined, tool: undefined, extend: undefined });
     },
     [change, middle],
   );
@@ -126,9 +128,14 @@ export function useSplit(d: SplitDeps) {
       type Target =
         | { kind: "face"; hit: NonNullable<ReturnType<Engine["pick"]>>; info: NonNullable<ReturnType<Engine["faceInfo"]>> }
         | { kind: "step"; step: string }
-        | { kind: "plane"; plane: MirrorPlane };
+        | { kind: "plane"; plane: MirrorPlane }
+        | { kind: "tool"; hit: NonNullable<ReturnType<Engine["pick"]>> };
       const target = (x: number, y: number): Target | null => {
         const hit = eng.pick(x, y, "face");
+        // A surface is split along as it is, curves and all; its flat faces are not taken for planes.
+        const f = live.current.feature;
+        if (hit && deps.current.isSurface?.(hit.body) && hit.body !== f?.part && hit.body !== f?.body.id)
+          return { kind: "tool", hit: { ...hit, kind: "body" } };
         const info = hit && eng.faceInfo(hit.body, hit.index);
         if (hit && info?.flat) return { kind: "face", hit, info };
         const step = eng.constructAt(x, y, PLANES_ONLY);
@@ -140,20 +147,27 @@ export function useSplit(d: SplitDeps) {
         move: (p, _m, pressed) => {
           if (pressed) return;
           const t = target(p.x, p.y);
-          eng.showHover(t?.kind === "face" ? t.hit : null);
+          eng.showHover(t?.kind === "face" || t?.kind === "tool" ? t.hit : null);
           eng.hoverPlane(t?.kind === "plane" ? t.plane : null);
         },
         down: (p) => {
           const t = target(p.x, p.y);
           if (!t) return false;
           if (t.kind === "plane") setPlane(t.plane);
-          else if (t.kind === "step") change({ step: t.step, face: undefined, offset: 0 });
+          else if (t.kind === "tool") change({ tool: t.hit.body, face: undefined, step: undefined, offset: 0 });
+          else if (t.kind === "step") change({ step: t.step, face: undefined, tool: undefined, extend: undefined, offset: 0 });
           else {
             const part = deps.current.parts.find((q) => q.id === t.hit.body);
             if (!part) return true;
             const [x, y, z] = t.info.centroid;
             const [nx, ny, nz] = t.info.normal;
-            change({ face: mirrorFace(part, t.hit.index, { x, y, z }, { x: nx, y: ny, z: nz }), step: undefined, offset: 0 });
+            change({
+              face: mirrorFace(part, t.hit.index, { x, y, z }, { x: nx, y: ny, z: nz }),
+              step: undefined,
+              tool: undefined,
+              extend: undefined,
+              offset: 0,
+            });
           }
           setPickingPlane(false);
           return true;
@@ -224,7 +238,7 @@ export function useSplit(d: SplitDeps) {
   const help = !feature
     ? "Click the body to split."
     : pickingPlane
-      ? "Click a flat face, a construction plane or an origin plane to split along."
+      ? "Click a flat face, a plane or a surface to split along."
       : "Pick which halves to keep. Enter keeps the split, Esc cancels it.";
 
   return {
@@ -236,6 +250,7 @@ export function useSplit(d: SplitDeps) {
     setPlane,
     setOffset: (offset: number) => change({ offset }),
     setKeep: (keep: SplitFeature["keep"]) => change({ keep }),
+    setExtend: (extend: boolean) => change({ extend: extend || undefined }),
     done,
     cancel,
     edit,

@@ -1,13 +1,13 @@
 import { useEffect, type MutableRefObject } from "react";
-import { Button, FeaturePanel, FeatureRow, NumberField, PanelNote } from "@bettercad/ui";
+import { Button, FeatureCheck, FeaturePanel, FeatureRow, NumberField, PanelNote } from "@bettercad/ui";
 import type { MirrorPlane, SplitKeep } from "../state/document";
 import { useSplit, type SplitDeps, type SplitSession } from "./useSplit";
 
 const PLANES: MirrorPlane[] = ["XY", "XZ", "YZ"];
 const KEEPS: { id: SplitKeep; label: string; title: string }[] = [
   { id: "both", label: "Both", title: "Keep both halves, each a body" },
-  { id: "front", label: "Front", title: "Keep the half the plane faces, and throw the other away" },
-  { id: "back", label: "Back", title: "Keep the half behind the plane, and throw the other away" },
+  { id: "front", label: "Front", title: "Keep the half the plane or surface faces, and throw the other away" },
+  { id: "back", label: "Back", title: "Keep the half behind the plane or surface, and throw the other away" },
 ];
 
 /**
@@ -48,7 +48,7 @@ export function SplitTool({
   return <SplitPanel x={x} names={new Map(deps.parts.map((p) => [p.id, p.name]))} error={x.session ? error?.(x.session.id) : undefined} />;
 }
 
-/** Split's settings: the body, the plane it splits along, and which halves stay. */
+/** Split's settings: the body, the plane or surface it splits along, and which halves stay. */
 export function SplitPanel({ x, names, error }: { x: SplitSession; names: Map<string, string>; error?: string }) {
   const f = x.feature;
   if (!f) {
@@ -58,7 +58,7 @@ export function SplitPanel({ x, names, error }: { x: SplitSession; names: Map<st
       </FeaturePanel>
     );
   }
-  const custom = !!f.face || !!f.step;
+  const custom = !!f.face || !!f.step || !!f.tool;
   return (
     <FeaturePanel
       title="Split body"
@@ -76,13 +76,27 @@ export function SplitPanel({ x, names, error }: { x: SplitSession; names: Map<st
           ))}
           <Button
             label="Face"
-            title="Click a flat face, a construction plane or an origin plane in the view, to split along"
+            title="Click a flat face, a plane or a surface in the view, to split along"
             on={custom || x.pickingPlane}
             onClick={() => x.setPickingPlane(!x.pickingPlane)}
           />
         </span>
       </FeatureRow>
-      <NumberField label="Offset" unit="mm" value={f.offset} onCommit={x.setOffset} />
+      {f.tool ? (
+        <>
+          <FeatureRow label="Along">
+            <span title="The body is split where this surface crosses it. The surface stays.">{names.get(f.tool) ?? "A gone surface"}</span>
+          </FeatureRow>
+          <FeatureCheck
+            label="Extend the surface"
+            title="Carry the surface on past its edges for the split, when it stops short of the body's sides"
+            on={!!f.extend}
+            onChange={x.setExtend}
+          />
+        </>
+      ) : (
+        <NumberField label="Offset" unit="mm" value={f.offset} onCommit={x.setOffset} />
+      )}
       <FeatureRow label="Keep">
         <span role="group" aria-label="Halves to keep" className="bc-segmented">
           {KEEPS.map((k) => (

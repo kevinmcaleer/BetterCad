@@ -2,7 +2,7 @@ import type { TopoDS_Shape } from "replicad-opencascadejs";
 import { beforeAll, describe, expect, it } from "vitest";
 import { loadOCCT, type OC } from "./oc";
 import { boundingBox, box, count, cylinder, elements, measure, place } from "./shapes";
-import { extend, isSurface, mergeFaces, openEdges, sheetOf, trim, untrim, withoutFaces } from "./surfaces";
+import { extend, isSurface, mergeFaces, openEdges, ruledFrom, sheetOf, trim, untrim, withoutFaces } from "./surfaces";
 
 let oc: OC;
 beforeAll(async () => {
@@ -152,5 +152,49 @@ describe("Untrim (#878) and Merge faces (#881)", () => {
     expect(count(oc, one, "face")).toBe(1);
     expect(measure(oc, one).area).toBeCloseTo(800, 4);
     expect(() => mergeFaces(oc, box(oc, { x: 40, y: 20, z: 20 }))).toThrow(/nothing to merge/);
+  });
+});
+
+describe("Ruled surface (#872)", () => {
+  /** The number of the box edge whose middle is at a point. */
+  const edgeAt = (shape: TopoDS_Shape, near: [number, number, number]) =>
+    elements(oc, shape, "edge").findIndex((e) => {
+      const b = boundingBox(oc, e);
+      return Math.hypot((b.min[0] + b.max[0]) / 2 - near[0], (b.min[1] + b.max[1]) / 2 - near[1], (b.min[2] + b.max[2]) / 2 - near[2]) < 1e-6;
+    });
+
+  it("stands a strip square to a face, or carries on along it, from a solid's edge", () => {
+    const b = box(oc, { x: 40, y: 20, z: 20 });
+    const up = ruledFrom(oc, b, [edgeAt(b, [20, 0, 20])], 5, "normal");
+    expect(isSurface(oc, up)).toBe(true);
+    expect(measure(oc, up).area).toBeCloseTo(100, 4);
+    const bu = boundingBox(oc, up);
+    const along = boundingBox(oc, ruledFrom(oc, b, [edgeAt(b, [20, 0, 20])], 5, "tangent"));
+    // One is a wall 5 mm tall or wide at x = 20; the other lies flat, 5 mm beyond the edge.
+    const spans = [bu, along].map((x) => [x.max[0] - x.min[0], x.max[2] - x.min[2]].map((v) => Math.round(v * 1e4) / 1e4));
+    expect(spans).toEqual(
+      expect.arrayContaining([
+        [0, 5],
+        [5, 0],
+      ]),
+    );
+  });
+  it("leans by an angle", () => {
+    const b = box(oc, { x: 40, y: 20, z: 20 });
+    const s = boundingBox(oc, ruledFrom(oc, b, [edgeAt(b, [20, 0, 20])], 10, "normal", 30));
+    const spans = [s.max[0] - s.min[0], s.max[2] - s.min[2]].sort((p, q) => p - q);
+    expect(spans[0]).toBeCloseTo(5, 4);
+    expect(spans[1]).toBeCloseTo(10 * Math.cos(Math.PI / 6), 4);
+  });
+  it("joins the strips of edges round a rim into one surface", () => {
+    const c = cylinder(oc, { x: 20, y: 20, z: 30 });
+    const out = ruledFrom(oc, c, [edgeAt(c, [0, 0, 30])], 4, "tangent");
+    expect(measure(oc, out).area).toBeCloseTo(2 * Math.PI * 10 * 4, 2);
+    // Leaning 30° it is the side of a cone: slant 4 mm, from 10 mm radius to 12 mm.
+    const cone = ruledFrom(oc, c, [edgeAt(c, [0, 0, 30])], 4, "tangent", 30);
+    expect(measure(oc, cone).area / (Math.PI * 22 * 4)).toBeCloseTo(1, 3);
+    expect(openEdges(oc, cone)).toHaveLength(4);
+    expect(() => ruledFrom(oc, c, [0], 0)).toThrow(/needs a distance/);
+    expect(() => ruledFrom(oc, c, [], 4)).toThrow(/at least one edge/);
   });
 });

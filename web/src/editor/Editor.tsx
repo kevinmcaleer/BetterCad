@@ -1174,7 +1174,8 @@ export function Editor({ active = true, model, share: shareToken, sample, frame 
     tool === "trim" ||
     tool === "extend" ||
     tool === "untrim" ||
-    tool === "mergeFaces"
+    tool === "mergeFaces" ||
+    tool === "ruled"
       ? tool
       : null;
   const surfaceApi = useRef<{ done(): void } | null>(null);
@@ -3281,6 +3282,7 @@ export function Editor({ active = true, model, share: shareToken, sample, frame 
             "extend",
             "untrim",
             "mergeFaces",
+            "ruled",
             "construct",
           ].includes(live.current.tool),
       },
@@ -4647,7 +4649,7 @@ export function Editor({ active = true, model, share: shareToken, sample, frame 
         setEditingStep(f.id);
         // An unstitch has nothing to change.
         if (f.type === "surface" && f.how === "unstitch") return;
-        setTool(f.type !== "surface" ? f.type : f.how === "patch" ? "patch" : "offsetSurface");
+        setTool(f.type !== "surface" ? f.type : f.how === "patch" ? "patch" : f.how === "ruled" ? "ruled" : "offsetSurface");
         return setSurfaceEdit(f);
       case "joint":
         // Opens the joint's panel with every field: both components and their snaps, how it moves and lines up.
@@ -5375,7 +5377,16 @@ export function Editor({ active = true, model, share: shareToken, sample, frame 
               {tool === "split" && (
                 <Suspense fallback={null}>
                   <SplitTool
-                    deps={{ store, record, doc, parts, view: vp.ref, onClose: () => setTool("select"), say }}
+                    deps={{
+                      store,
+                      record,
+                      doc,
+                      parts,
+                      isSurface: (id) => !!kernel.bodies.get(id)?.mesh.open,
+                      view: vp.ref,
+                      onClose: () => setTool("select"),
+                      say,
+                    }}
                     edit={splitEdit}
                     onEdited={splitEdited}
                     onHelp={setSplitHelp}

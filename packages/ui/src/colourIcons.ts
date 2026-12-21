@@ -192,6 +192,8 @@ const DRAW: Record<string, () => string> = {
   mergeFaces: () =>
     poly([P(-7, -6, 0), P(7, -6, 0), P(7, 6, 0), P(-7, 6, 0)], TOP) +
     `<path d="${path([P(0, -6, 0), P(0, 6, 0)], false)}" fill="none" stroke="${HI}" stroke-width="1.4"${dashed}/>`,
+  // A strip standing up from a body's edge.
+  ruled: () => box(-6, -6, -6, 12, 12, 6) + sheet([P(6, -6, 0), P(6, 6, 0), P(6, 6, 6), P(6, -6, 6)]),
   // A sheet given a wall: the slab in the accent, the sheet it grew from dashed under it.
   thicken: () =>
     box(-6, -6, -1, 12, 12, 4, "all") +

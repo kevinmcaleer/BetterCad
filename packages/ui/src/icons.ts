@@ -156,6 +156,7 @@ export const trimSurface = "M3 14l6-3v6l-6 3zM21 10l-6 3v6l6-3zM12 3v18M10 9l4 4
 export const extendSurface = "M3 9l8-4v12l-8 4zM11 5l6-3M11 17l6-3M17 2v12M19 8h3M20.5 6.5 22 8l-1.5 1.5";
 export const untrim = "M3 12l9-5 9 5-9 5zM12 10.2a2.6 1.5 0 1 0 0 3.6 2.6 1.5 0 1 0 0-3.6M12 2v4M10.5 4.5 12 6l1.5-1.5";
 export const mergeFaces = "M3 12l9-5 9 5-9 5zM7.5 9.5l9 5M9 13h2M13 11h2";
+export const ruled = "M3 18l9-4 9 4M3 18V8M12 14V4M21 18V8M3 8l9-4 9 4M7.5 16V6M16.5 16V6";
 export const thicken = "M3 9l9-4 9 4-9 4zM3 9v6l9 4 9-4V9M12 13v6";
 export const shell = "M3 7l9-4 9 4v10l-9 4-9-4zM6.5 8.5 12 6l5.5 2.5L12 11zM12 11v10";
 export const wedge = "M3 20h12L3 8zM8 4v12h12M3 8l5-4M15 20l5-4M3 20l5-4";
@@ -369,6 +370,7 @@ export const ICONS = {
   extendSurface,
   untrim,
   mergeFaces,
+  ruled,
   canvas,
   drawing,
   schematic,

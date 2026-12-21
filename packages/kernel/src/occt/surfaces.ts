@@ -1,7 +1,8 @@
 import type { TopoDS_Shape, TopoDS_Face } from "replicad-opencascadejs";
 import type { OC } from "./oc";
 import { KernelError, mm } from "../errors";
-import { boolean, boundingBox, count, edgeNumbering, elements, guard, shapesOfList, valid, type Tracker } from "./shapes";
+import { boolean, boundingBox, count, edgeNumbering, elements, frontOf, guard, shapesOfList, together, valid, type Tracker } from "./shapes";
+import type { Plane } from "../pattern";
 
 /**
  * Surface bodies (epic #842): bodies with no inside, one face or many joined at their edges. A surface is taken off
@@ -570,7 +571,8 @@ function curveThrough(oc: OC, points: V3[]): TopoDS_Shape | null {
 }
 
 /** The strip that carries a surface `distance` mm on past one of its open edges. */
-function strip(oc: OC, face: TopoDS_Face, edge: TopoDS_Shape, distance: number, how: ExtendHow): TopoDS_Shape | null {
+function strip(oc: OC, face: TopoDS_Face, edge: TopoDS_Shape, distance: number, how: ExtendHow, angle = 0): TopoDS_Shape | null {
+  const [ca, sa] = [Math.cos((angle * Math.PI) / 180), Math.sin((angle * Math.PI) / 180)];
   // The edge as its face walks it: the face is on the left, looking down its normal.
   const own = elements(oc, face, "edge").find((e) => e.IsSame(edge)) ?? edge;
   const back = own.Orientation() === oc.TopAbs_Orientation.TopAbs_REVERSED;
@@ -601,7 +603,12 @@ function strip(oc: OC, face: TopoDS_Face, edge: TopoDS_Shape, distance: number, 
       let n = unit(cross(s.du, s.dv));
       if (turned) n = [-n[0], -n[1], -n[2]];
       // Away from the face, in the surface.
-      let out = how === "perpendicular" ? n : unit(cross(along, n));
+      // A ruled strip can lean: from square to the face towards lying along it, or the other way about.
+      const flatOut = unit(cross(along, n));
+      let out =
+        how === "perpendicular"
+          ? unit(add([n[0] * ca, n[1] * ca, n[2] * ca], flatOut, sa))
+          : unit(add([flatOut[0] * ca, flatOut[1] * ca, flatOut[2] * ca], n, sa));
       outs.push(out);
       const row: V3[] = [at];
       if (how === "natural" && !flat) {
@@ -654,6 +661,26 @@ function strip(oc: OC, face: TopoDS_Face, edge: TopoDS_Shape, distance: number, 
       vec.delete();
       mk.delete();
     }
+  }
+  // An edge that closes on itself (a rim) is ruled in two halves: one closed strip can twist on the way round.
+  if (near(rows[0]![0]!, rows[N]![0]!)) {
+    const halves = [rows.slice(0, N / 2 + 1), rows.slice(N / 2)].map((half) => {
+      const a = curveThrough(
+        oc,
+        half.map((r) => r[0]!),
+      );
+      const b = curveThrough(
+        oc,
+        half.map((r) => r[1]!),
+      );
+      return a && b ? ruled(oc, a, b) : null;
+    });
+    if (halves.some((h) => !h)) return null;
+    return sew(
+      oc,
+      halves.flatMap((h) => elements(oc, h!, "face")),
+      1e-3,
+    );
   }
   const far = curveThrough(
     oc,
@@ -761,5 +788,213 @@ export function mergeFaces(oc: OC, shape: TopoDS_Shape): TopoDS_Shape {
     } finally {
       unify.delete();
     }
+  });
+}
+
+/** Which way a ruled strip leaves its edge: square to the face beside it, or carrying on along that face. */
+export type RuledHow = "normal" | "tangent";
+
+/**
+ * Ruled surface (#872): a straight-sided strip `distance` mm wide out from edges of `source` (numbered as `elements`
+ * lists them), on a solid or a surface. `normal` stands square to the face beside each edge, `tangent` carries on along
+ * it; `angle` leans the strip from that, in degrees. The strips of edges that meet in line are joined into one surface.
+ */
+export function ruledFrom(oc: OC, source: TopoDS_Shape, edgeIndices: number[], distance: number, how: RuledHow = "normal", angle = 0): TopoDS_Shape {
+  if (!(Math.abs(distance) > 1e-9)) throw new KernelError("invalid-size", "A ruled surface needs a distance. A minus distance goes the other way.");
+  if (!edgeIndices.length) throw new KernelError("reference-missing", "Pick at least one edge to rule a surface from.");
+  if (!(Math.abs(angle) < 90)) throw new KernelError("invalid-size", "The angle must be between -90° and 90°.");
+  const all = elements(oc, source, "edge");
+  const sides = edgeFaces(oc, source);
+  const why = `A ruled surface ${mm(Math.abs(distance))} wide could not be made from there. Try a smaller distance.`;
+  return guard(oc, "failed", why, () => {
+    const strips: TopoDS_Shape[] = [];
+    for (const i of [...new Set(edgeIndices)]) {
+      const edge = all[i];
+      if (!edge) throw new KernelError("reference-missing", "An edge picked for the ruled surface is not there any more. Pick it again.");
+      const face = sides.find((e) => e.edge.IsSame(edge))?.faces[0];
+      if (!face) throw new KernelError("failed", "That edge has no face beside it to rule a surface from.");
+      const s = strip(oc, face, edge, distance, how === "normal" ? "perpendicular" : "tangent", angle);
+      if (!s) throw new KernelError("failed", why);
+      strips.push(...elements(oc, s, "face"));
+    }
+    return sew(oc, strips, 1e-3);
+  });
+}
+
+/** Which side of a splitting surface a piece is kept from: the side its normal points to, or the other. */
+export type SplitSide = "front" | "back";
+
+/** A splitting surface grown past its open edges by `by`, so it reaches right through what it cuts. */
+function reaching(oc: OC, tool: TopoDS_Shape, by: number): TopoDS_Shape {
+  const faces = elements(oc, tool, "face");
+  if (faces.length === 1) {
+    const out = new oc.TopoDS_Face();
+    try {
+      oc.BRepLib.ExtendFace(oc.TopoDS.Face(faces[0]!), by, true, true, true, true, out);
+      if (!out.IsNull()) return out;
+    } catch {
+      // Grown edge by edge below.
+    }
+  }
+  const all = elements(oc, tool, "edge");
+  const free = openEdges(oc, tool).map((e) => all.findIndex((x) => x.IsSame(e)));
+  return free.length ? extend(oc, tool, free, by, "natural") : tool;
+}
+
+/** A point inside a piece: the middle of its mass, or of its area for a surface. */
+function middleOf(oc: OC, piece: TopoDS_Shape, solid: boolean): V3 {
+  const props = new oc.GProp_GProps();
+  if (solid) oc.BRepGProp.VolumeProperties(piece, props, false, false, false);
+  else oc.BRepGProp.SurfaceProperties(piece, props, false, false);
+  const c = props.CentreOfMass();
+  const out: V3 = [c.X(), c.Y(), c.Z()];
+  for (const x of [props, c]) x.delete();
+  return out;
+}
+
+/** A point on a face: its surface at the middle of the face's own stretch of it. */
+function onFace(oc: OC, face: TopoDS_Shape): V3 {
+  const surf = new oc.BRepAdaptor_Surface(oc.TopoDS.Face(face), true);
+  const p = surf.Value((surf.FirstUParameter() + surf.LastUParameter()) / 2, (surf.FirstVParameter() + surf.LastVParameter()) / 2);
+  const out: V3 = [p.X(), p.Y(), p.Z()];
+  for (const x of [surf, p]) x.delete();
+  return out;
+}
+
+/** The splitting surface's normal at the point of it nearest `at`. */
+function toolNormal(oc: OC, tool: TopoDS_Shape, at: V3): V3 {
+  let face: TopoDS_Shape | null = null;
+  let off = Infinity;
+  for (const f of elements(oc, tool, "face")) {
+    const d = distanceTo(oc, at, f);
+    if (d < off) [face, off] = [f, d];
+  }
+  return face ? normalAt(oc, oc.TopoDS.Face(face), at) : [0, 0, 1];
+}
+
+/**
+ * Whether a piece cut off by `tool` is on the side the tool's normals point to. It is judged where the piece meets
+ * the tool: a solid's cut face looks back at the tool, and a surface leaves its cut edge heading away from it. The
+ * middle of the piece would not do: a ring's middle is in its hole.
+ */
+function inFront(oc: OC, piece: TopoDS_Shape, tool: TopoDS_Shape, solid: boolean): boolean {
+  const dot = (a: V3, b: V3) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+  const ON = 1e-4;
+  if (solid) {
+    for (const f of elements(oc, piece, "face")) {
+      const at = onFace(oc, f);
+      if (distanceTo(oc, at, tool) > ON) continue;
+      const d = dot(normalAt(oc, oc.TopoDS.Face(f), at), toolNormal(oc, tool, at));
+      if (Math.abs(d) > 0.5) return d < 0;
+    }
+  } else {
+    const { min, max } = boundingBox(oc, piece);
+    const step = Math.max(1e-3, Math.hypot(max[0] - min[0], max[1] - min[1], max[2] - min[2]) * 1e-3);
+    for (const { edge, faces } of edgeFaces(oc, piece)) {
+      if (faces.length !== 1) continue;
+      const { at, along } = edgeMiddle(oc, edge);
+      if (distanceTo(oc, at, tool) > ON) continue;
+      const side = unit(cross(normalAt(oc, faces[0]!, at), along));
+      const a = add(at, side, step);
+      const b = add(at, side, -step);
+      const into = distanceTo(oc, a, faces[0]!) <= distanceTo(oc, b, faces[0]!) ? side : ([-side[0], -side[1], -side[2]] as V3);
+      const d = dot(into, toolNormal(oc, tool, at));
+      if (Math.abs(d) > 1e-6) return d > 0;
+    }
+  }
+  // Nothing of it touches the tool: go by its middle.
+  const mid = middleOf(oc, piece, solid);
+  const p = new oc.gp_Pnt(...mid);
+  const mkv = new oc.BRepBuilderAPI_MakeVertex(p);
+  const dist = new oc.BRepExtrema_DistShapeShape();
+  try {
+    dist.LoadS1(mkv.Vertex());
+    dist.LoadS2(tool);
+    dist.Perform(range(oc));
+    if (!dist.IsDone() || dist.NbSolution() < 1) return true;
+    const q = dist.PointOnShape2(1);
+    const near: V3 = [q.X(), q.Y(), q.Z()];
+    q.delete();
+    return dot([mid[0] - near[0], mid[1] - near[1], mid[2] - near[2]], toolNormal(oc, tool, near)) >= 0;
+  } finally {
+    for (const x of [p, mkv, dist]) x.delete();
+  }
+}
+
+/** A flat surface along a plane, big enough to cut right through `shape`. Its normal is the plane's. */
+function planeSheet(oc: OC, shape: TopoDS_Shape, plane: Plane): TopoDS_Shape {
+  const len = Math.hypot(plane.normal.x, plane.normal.y, plane.normal.z) || 1;
+  const n: V3 = [plane.normal.x / len, plane.normal.y / len, plane.normal.z / len];
+  // The half in front of the plane is a box standing on it: the face it stands on is the plane.
+  for (const f of elements(oc, frontOf(oc, shape, plane), "face")) {
+    const m = normalAt(oc, oc.TopoDS.Face(f), middleOf(oc, f, false));
+    if (m[0] * n[0] + m[1] * n[1] + m[2] * n[2] < -0.99) return f.Reversed();
+  }
+  throw new KernelError("failed", "The plane has no direction");
+}
+
+/** Split body along a plane, for a surface: the part of `sheet` in front of the plane or behind it. */
+export function splitAlong(oc: OC, sheet: TopoDS_Shape, plane: Plane, side: SplitSide): TopoDS_Shape {
+  try {
+    return splitBy(oc, sheet, planeSheet(oc, sheet, plane), side);
+  } catch (e) {
+    if (e instanceof KernelError) throw new KernelError("failed", "The plane misses the body, so there is nothing on one side of it");
+    throw e;
+  }
+}
+
+/**
+ * Split body with a surface (#882): the part of `shape`, a solid or a surface, on one side of `tool`. The tool must
+ * cut right through; with `reach` it is grown past its open edges first, for one that stops short.
+ */
+export function splitBy(oc: OC, shape: TopoDS_Shape, tool: TopoDS_Shape, side: SplitSide, reach = false): TopoDS_Shape {
+  return guard(oc, "failed", "That split could not be worked out. Try moving the surface slightly.", () => {
+    const { min, max } = boundingBox(oc, shape);
+    const cutter = reach ? reaching(oc, tool, Math.hypot(max[0] - min[0], max[1] - min[1], max[2] - min[2]) + 10) : tool;
+    const solid = !isSurface(oc, shape);
+    let pieces: TopoDS_Shape[];
+    if (solid) {
+      const mk = new oc.BRepAlgoAPI_Splitter();
+      const args = new oc.NCollection_List_TopoDS_Shape();
+      const tools = new oc.NCollection_List_TopoDS_Shape();
+      try {
+        args.Append(shape);
+        tools.Append(cutter);
+        mk.SetArguments(args);
+        mk.SetTools(tools);
+        mk.SetNonDestructive(true);
+        mk.Build(range(oc));
+        if (!mk.IsDone()) throw new KernelError("failed", "That split could not be worked out. Try moving the surface slightly.");
+        pieces = elements(oc, mk.Shape(), "solid");
+      } finally {
+        for (const x of [mk, args, tools]) x.delete();
+      }
+    } else {
+      const cut = cutPieces(oc, shape, cutter);
+      const faces = elements(oc, cut.shape, "face");
+      pieces = cut.pieces.map((piece) =>
+        sew(
+          oc,
+          piece.map((i) => faces[i]!),
+        ),
+      );
+    }
+    if (pieces.length < 2)
+      throw new KernelError(
+        "failed",
+        reach
+          ? "The surface doesn't cut this body in two, even extended. Move it so it crosses the body."
+          : "The surface doesn't cut right through this body. Tick Extend the surface, or make it bigger.",
+      );
+    const kept = pieces.filter((piece) => inFront(oc, piece, cutter, solid) === (side === "front"));
+    if (!kept.length) throw new KernelError("failed", "The surface misses the body, so there is nothing on one side of it");
+    return kept.length === 1
+      ? kept[0]!
+      : solid
+        ? together(oc, kept)
+        : sew(
+            oc,
+            kept.flatMap((k) => elements(oc, k, "face")),
+          );
   });
 }

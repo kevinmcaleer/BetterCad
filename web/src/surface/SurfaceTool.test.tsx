@@ -28,6 +28,10 @@ const session = (c: Partial<SurfaceSession>) =>
     setReach: vi.fn(),
     how: "natural",
     setHow: vi.fn(),
+    rule: "normal",
+    setRule: vi.fn(),
+    angle: 0,
+    setAngle: vi.fn(),
     editing: false,
     done: vi.fn(),
     edit: vi.fn(),
@@ -168,5 +172,20 @@ describe("Untrim and Merge faces panels (#878, #881)", () => {
     render(<SurfacePanel x={x} preview={{ bodies: null, busy: false, error: why }} onCancel={() => {}} />);
     expect(screen.getByText("Box 1")).toBeInTheDocument();
     expect(screen.getByText(why)).toBeInTheDocument();
+  });
+});
+
+describe("Ruled surface panel (#872)", () => {
+  it("takes a distance, a type and an angle", () => {
+    const x = session({ tool: "ruled", part: "b", partName: "Box 1", refs: [3] });
+    render(<SurfacePanel x={x} onCancel={() => {}} />);
+    expect(screen.getByRole("group", { name: "Type" }).querySelector("[aria-pressed=true]")).toHaveTextContent("Square");
+    fireEvent.click(screen.getByRole("button", { name: "Along" }));
+    expect(x.setRule).toHaveBeenCalledWith("tangent");
+    expect(screen.getByRole("textbox", { name: /Angle/ })).toBeInTheDocument();
+    const d = screen.getByRole("textbox", { name: /Distance/ });
+    fireEvent.change(d, { target: { value: "-3" } });
+    fireEvent.keyDown(d, { key: "Enter" });
+    expect(x.done).toHaveBeenCalledWith(-3);
   });
 });
