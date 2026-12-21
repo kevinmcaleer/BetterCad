@@ -12,12 +12,13 @@ import { plainBoard, setBoardBox } from "./pcb/resize";
 import { widenForAmps } from "./pcb/robot";
 import type { BuiltBlock } from "./blocks";
 import { restoreStandard } from "./standards/checks";
-import { addIdBlock, idBlockOf, rehomeSignals } from "./standards/fixes";
+import { addGuard, addIdBlock, addShifter, blockForFix, rehomeSignals } from "./standards/fixes";
 
 type Result = CheckResult<string>;
 
 /** A fix the card can make for a whole cause. "route" opens Autoroute; the others change the design in one step. */
-export type FixId = "route" | "move-on" | "widen" | "widen-amps" | "not-connected" | "grow-board" | "pull-ups" | "put-back" | "re-home" | "add-id";
+export type FixId =
+  "route" | "move-on" | "widen" | "widen-amps" | "not-connected" | "grow-board" | "pull-ups" | "put-back" | "re-home" | "add-id" | "add-shifter" | "add-guard";
 
 export interface CheckGroup {
   rule: string;
@@ -92,6 +93,16 @@ export const FIXES: Record<FixId, { label: string; title: string; step: string }
     title: "Move each of these signals to a free pin of the host board that can do the job",
     step: "Move signals to pins that can do the job",
   },
+  "add-shifter": {
+    label: "Add a level shifter",
+    title: "Put the I2C level shifter block between this block and the host board, and wire both sides",
+    step: "Add an I2C level shifter",
+  },
+  "add-guard": {
+    label: "Add the protection",
+    title: "Put the HAT power protection block between your supply and the Pi's 5 V pins",
+    step: "Add the HAT power protection",
+  },
   "add-id": { label: "Add the ID memory", title: "Add the HAT ID memory block and join it to the two ID pins", step: "Add the HAT ID memory" },
   "not-connected": {
     label: "Mark not connected",
@@ -121,12 +132,19 @@ const fixOf = (rule: string, results: Result[]): FixId | undefined =>
                   ? "put-back"
                   : rule === "standard" && results.some((r) => r.key.startsWith(JOB))
                     ? "re-home"
-                    : rule === "standard-advice" && results.some((r) => r.key === "standard-advice:id")
-                      ? "add-id"
-                      : undefined;
+                    : rule === "standard" && results.some((r) => r.key.startsWith(VOLTS))
+                      ? "add-shifter"
+                      : rule === "standard" && results.some((r) => r.key.startsWith(FEED))
+                        ? "add-guard"
+                        : rule === "standard-advice" && results.some((r) => r.key === "standard-advice:id")
+                          ? "add-id"
+                          : undefined;
 
 /** How a signal on a host pin that cannot do its job is keyed, before the block and the point. */
 const JOB = "standard:job:";
+/** A block wired straight to a host of another voltage, and a supply feeding the host unprotected. */
+const VOLTS = "standard:volts:";
+const FEED = "standard:feed:";
 /** How an I2C line with no pull-up is keyed, before the line's name. */
 const NONE = "i2c-pullups:none|";
 
@@ -178,6 +196,9 @@ export function fixGroup(d: ElectronicsDesign, group: CheckGroup, parts: { resis
       group.results.filter((r) => r.key.startsWith(JOB)).map((r) => r.key.slice("standard:".length)),
     );
   if (group.fix === "add-id") return addIdBlock(d, parts.block);
+  const keys = (prefix: string) => group.results.filter((r) => r.key.startsWith(prefix)).map((r) => r.key.slice("standard:".length));
+  if (group.fix === "add-shifter") return addShifter(d, keys(VOLTS), parts.block);
+  if (group.fix === "add-guard") return addGuard(d, keys(FEED), parts.block);
   if (group.fix === "pull-ups")
     return addPullUps(
       d,
@@ -260,4 +281,4 @@ export function blockWords(d: ElectronicsDesign): (text: string) => string {
   return (text) => text.replace(find, (_, tag: string, net: string) => `${names.get(tag)}, ${net}`);
 }
 
-export { idBlockOf };
+export { blockForFix };
