@@ -8,9 +8,9 @@ import { CheckTool } from "./CheckTool";
 import { answers } from "./problems";
 
 const box = { id: "b", name: "Box 1" } as Part;
-const sound: GeometryReport = { from: "body", triangles: 12, shells: 1, closed: true, oriented: true, outward: true, volume: 8000, problems: [] };
+const sound: GeometryReport = { triangles: 12, shells: 1, closed: true, oriented: true, outward: true, volume: 8000, problems: [] };
 const broken: GeometryReport = {
-  from: "file",
+  tidied: { flipped: 3, insideOut: 1 },
   triangles: 1200,
   shells: 1,
   closed: false,
@@ -59,6 +59,15 @@ describe("Check geometry card (#861)", () => {
     expect(screen.getByText("Yes, 8,000 mm³")).toBeInTheDocument();
     expect(screen.queryByRole("list", { name: "Problems found" })).not.toBeInTheDocument();
   });
+  it("says when an import with no gaps is still not a solid, and does not call it sound", async () => {
+    open({ ...sound, unsewn: { flat: 1, repeated: 0 } });
+    expect(
+      await screen.findByText(
+        "This import has no gaps, but it did not join into one solid, so it can't be combined or cut. The file has 1 triangle with no area, which does that. Clean the file in a slicer and import it again.",
+      ),
+    ).toBeInTheDocument();
+    expect(screen.queryByText(/Nothing wrong found/)).not.toBeInTheDocument();
+  });
   it("lists each problem in plain words and steps the view through its places", async () => {
     const x = open(broken);
     const list = await screen.findByRole("list", { name: "Problems found" });
@@ -67,7 +76,9 @@ describe("Check geometry card (#861)", () => {
     expect(screen.getByText("No, 3 faces pointing inwards")).toBeInTheDocument();
     expect(screen.getByText("No, it is open")).toBeInTheDocument();
     expect(screen.getByText(/2 kinds of problem found\./)).toBeInTheDocument();
-    expect(screen.getByText(/Read from the file as it was imported/)).toBeInTheDocument();
+    expect(
+      screen.getByText("Importing already turned 3 faces that pointed inwards and turned the part the right way out. The file itself still has those faults."),
+    ).toBeInTheDocument();
     const holes = screen.getByRole("button", { name: /^2 holes/ });
     expect(holes).toHaveAttribute("aria-pressed", "false");
     fireEvent.click(holes);

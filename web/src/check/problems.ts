@@ -1,3 +1,4 @@
+import type { GeometryReport } from "@bettercad/kernel";
 import type { MeshProblem, MeshProblemKind, MeshReport } from "@bettercad/kernel/check";
 
 const n = (count: number, one: string, many: string) => (count === 1 ? `1 ${one}` : `${count.toLocaleString("en-GB")} ${many}`);
@@ -50,6 +51,27 @@ export const PROBLEMS: Record<MeshProblemKind, { name: (count: number) => string
 export const CHECKED = "holes, faces pointing inwards, edges shared by too many faces, pinched corners, flat and repeated triangles, and loose bits";
 
 /** The three quick answers, each with its plain reading. */
+const list = (parts: string[]) => (parts.length > 1 ? `${parts.slice(0, -1).join(", ")} and ${parts[parts.length - 1]}` : (parts[0] ?? ""));
+
+/** What importing already put right, so nobody hunts for a fault the body no longer has. */
+export function tidiedNote(t: NonNullable<GeometryReport["tidied"]>): string {
+  const did = [
+    ...(t.flipped ? [`turned ${n(t.flipped, "face", "faces")} that pointed inwards`] : []),
+    ...(t.insideOut ? ["turned the part the right way out"] : []),
+  ];
+  return `Importing already ${list(did)}. The file itself still has ${t.flipped + t.insideOut === 1 ? "that fault" : "those faults"}.`;
+}
+
+/** Why an import with no gaps is still not a solid. */
+export function unsewnNote(u: NonNullable<GeometryReport["unsewn"]>): string {
+  const has = [
+    ...(u.repeated ? [n(u.repeated, "triangle twice", "triangles twice")] : []),
+    ...(u.flat ? [n(u.flat, "triangle with no area", "triangles with no area")] : []),
+  ];
+  const cause = has.length ? ` The file has ${list(has)}, which does that.` : "";
+  return `This import has no gaps, but it did not join into one solid, so it can't be combined or cut.${cause} Clean the file in a slicer and import it again.`;
+}
+
 export function answers(r: MeshReport): { label: string; ok: boolean; text: string; title: string }[] {
   const count = (kind: MeshProblemKind) => r.problems.find((p: MeshProblem) => p.kind === kind)?.count ?? 0;
   const holes = count("hole");

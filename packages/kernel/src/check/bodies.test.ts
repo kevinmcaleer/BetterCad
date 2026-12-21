@@ -41,7 +41,7 @@ describe("Check geometry on the app's bodies (#859)", () => {
   it("finds nothing wrong with any library shape", () => {
     for (const kind of PRIMITIVES) {
       const r = check(addPart(newDoc(), kind, "p"), "p");
-      expect([kind, r.from, r.closed, r.oriented, r.outward, r.problems.map((p) => p.kind)]).toEqual([kind, "body", true, true, true, []]);
+      expect([kind, r.closed, r.oriented, r.outward, r.problems.map((p) => p.kind), r.tidied]).toEqual([kind, true, true, true, [], undefined]);
     }
   });
   it("finds nothing wrong with a filleted, shelled box", () => {
@@ -62,8 +62,11 @@ describe("Check geometry on the app's bodies (#859)", () => {
     expect(hole.box.min[0]).toBeCloseTo(40, 4);
     expect(hole.box.max[0]).toBeCloseTo(60, 4);
   });
-  it("finds nothing wrong with a sound imported mesh, read from its file", () => {
-    expect(check(imported(cube()), "c")).toMatchObject({ from: "file", triangles: 12, closed: true, oriented: true, outward: true, problems: [] });
+  it("finds nothing wrong with a sound imported mesh", () => {
+    const r = check(imported(cube()), "c");
+    expect(r).toMatchObject({ closed: true, oriented: true, outward: true, problems: [] });
+    expect(r.tidied).toBeUndefined();
+    expect(r.volume).toBeCloseTo(1000, 3);
   });
   it("finds the hole in an imported mesh with two triangles missing, where the body stands", () => {
     const r = check(imported(cube().slice(18)), "c");
@@ -74,20 +77,35 @@ describe("Check geometry on the app's bodies (#859)", () => {
     expect(hole.box.min[0]).toBeCloseTo(25, 4);
     expect(hole.box.max[0]).toBeCloseTo(35, 4);
   });
-  it("finds what sewing tidied away: a flipped triangle, a repeat and a flat one", () => {
+  it("says what importing put right: a flipped triangle is in the file, not the body", () => {
     const soup = cube();
     for (let k = 0; k < 3; k++) [soup[3 + k], soup[6 + k]] = [soup[6 + k]!, soup[3 + k]!];
-    soup.push(...cube().slice(9, 18), 0, 0, 0, 5, 0, 0, 10, 0, 0);
-    expect(check(imported(soup), "c").problems.map((p) => [p.kind, p.count])).toEqual([
-      ["flipped", 1],
-      ["sliver", 1],
-      ["duplicate", 1],
-    ]);
+    const r = check(imported(soup), "c");
+    expect(r).toMatchObject({ closed: true, oriented: true, outward: true, problems: [] });
+    expect(r.tidied).toEqual({ flipped: 1, insideOut: 0 });
+    expect(r.unsewn).toBeUndefined();
   });
-  it("reads an imported mesh as drawn once a step has changed it", () => {
+  it("says an inside-out file was turned the right way out", () => {
+    const soup = cube();
+    for (let t = 0; t < 12; t++) for (let k = 0; k < 3; k++) [soup[t * 9 + 3 + k], soup[t * 9 + 6 + k]] = [soup[t * 9 + 6 + k]!, soup[t * 9 + 3 + k]!];
+    const r = check(imported(soup), "c");
+    expect(r).toMatchObject({ outward: true, problems: [] });
+    expect(r.tidied).toEqual({ flipped: 0, insideOut: 1 });
+  });
+  it("says when a repeated triangle kept the import from sewing into a solid", () => {
+    const r = check(imported([...cube(), ...cube().slice(9, 18)]), "c");
+    expect(r.unsewn).toEqual({ flat: 0, repeated: 1 });
+    expect(r.problems.map((p) => p.kind)).toEqual(["duplicate"]);
+  });
+  it("says the same of a flat triangle, which the drawn body no longer shows", () => {
+    const r = check(imported([...cube(), 0, 0, 0, 5, 0, 0, 10, 0, 0]), "c");
+    expect(r.unsewn).toEqual({ flat: 1, repeated: 0 });
+    expect(r.problems).toEqual([]);
+  });
+  it("checks the body alone once a step has changed it", () => {
     const doc = addSurface(imported(cube()), { part: "c", refs: [0], distance: 0, how: "unstitch" }, "u", "lid");
     const r = check(doc, "c");
-    expect(r.from).toBe("body");
+    expect(r.tidied).toBeUndefined();
     expect(r.problems.map((p) => p.kind)).toEqual(["hole"]);
   });
 });
