@@ -42,8 +42,8 @@ describe("Eval: RP2350 robot board (#976)", () => {
     expect(why("routed")).toBe("Nothing is routed.");
   });
 
-  // With the fan-out rule Push to PCB puts round the RP2350's 0.4 mm QFN (#988), most of the board routes; the rest
-  // is two layers' worth of crowding. Everything else the board check finds is clean, the charger's footprint included
+  // With the fan-out rule Push to PCB puts round the RP2350's 0.4 mm QFN (#988) and its parts set out round it (#998),
+  // all but a few connections route (144 of 150); the rest are long ways from the chip's crowded side. Everything else the board check finds is clean, the charger's footprint included
   // (#984). Laying it out takes minutes of solid work, longer than Vitest lets a test hold its worker silent, so it
   // runs in a process of its own (scripts/eval-layout.ts).
   it.runIf(process.env.NIGHTLY)("lays the best build out, and the board check finds only unrouted connections", { timeout: 600_000 }, async () => {
@@ -56,7 +56,7 @@ describe("Eval: RP2350 robot board (#976)", () => {
       ),
     );
     const laid = JSON.parse(out.trim().split("\n").pop()!) as { routed: number; total: number; errors: string[] };
-    expect(laid.routed / laid.total).toBeGreaterThan(0.8);
+    expect(laid.routed / laid.total).toBeGreaterThan(0.93);
     expect(laid.errors).toEqual([]);
   });
 });
