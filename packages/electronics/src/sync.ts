@@ -1,6 +1,19 @@
+import { arrange, type Piece } from "./arrange";
 import { emptyBox, grow, type Box } from "./geom";
-import { emptyBoard, isPower, packageOf, type Board, type ElectronicsDesign, type FootprintDef, type Id, type Placement, type SchGroup } from "./model";
+import {
+  emptyBoard,
+  isPower,
+  packageOf,
+  rectOutline,
+  type Board,
+  type ElectronicsDesign,
+  type FootprintDef,
+  type Id,
+  type Placement,
+  type SchGroup,
+} from "./model";
 import { byRef, netlist, pinKey, type Netlist } from "./nets";
+import { outlinePoints, pointInPolygon } from "./outlineGeom";
 
 /**
  * The change list (#620): what has to happen to the board for it to match the schematic. Nothing here changes the
@@ -27,7 +40,7 @@ export function describeChange(c: Change): string {
     case "make-board":
       return "Make a 2-layer board, 1.6 mm thick";
     case "add-part":
-      return `Add ${c.ref} beside the board`;
+      return `Add ${c.ref} to the board`;
     case "remove-part":
       return `Remove ${c.ref} from the board`;
     case "change-footprint":
@@ -118,13 +131,85 @@ export function outlineBox(board: Pick<Board, "outline">): Box {
   return b;
 }
 
+/** Room left between the parts and the board's edge, and between one cluster and the next, mm. */
+const MARGIN = 3;
+const GAP = 2;
+
+/** How many nets each pair of clusters shares, leaving out the nets nearly everything is on (ground, the main rails). */
+function ties(nl: Netlist, cl: Cluster[]): Map<number, number>[] {
+  const of = new Map<Id, number>();
+  cl.forEach((c, i) => c.placements.forEach((p) => of.set(p.part, i)));
+  const out = cl.map(() => new Map<number, number>());
+  for (const n of nl.nets) {
+    const on = [...new Set(n.pins.flatMap((p) => (of.has(p.part) ? [of.get(p.part)!] : [])))];
+    if (on.length < 2 || on.length > Math.max(3, cl.length / 2)) continue;
+    for (const a of on) for (const b of on) if (a !== b) out[a]!.set(b, (out[a]!.get(b) ?? 0) + 1 / (on.length - 1));
+  }
+  return out;
+}
+
 /**
- * Applies a change list to the board. New parts are set out in rows to the right of the board, in reference order,
- * so nothing lands on top of work already done. Returns a new design; the one passed in is not touched.
+ * Applies a change list to the board. New parts go on the board (#933): on a board this push makes, every cluster is
+ * set out close to the ones it joins and the board grows to hold them; on a board already there, each cluster takes
+ * the first clear space inside the edge. Only what finds no room is set out in rows to the right of the board.
+ * Returns a new design; the one passed in is not touched.
  */
 export function applyChanges(d: ElectronicsDesign, changes: Change[], nl: Netlist = netlist(d)): ElectronicsDesign {
   if (changes.some(blocks)) return d;
+  const made = !d.board;
   const board: Board = d.board ? structuredClone(d.board) : emptyBoard();
+  // New parts of one schematic group land together, as one cluster (#774).
+  const adds = changes.flatMap((c) => (c.kind === "add-part" ? [c.part] : []));
+  const cl = clusters(d, adds);
+  const land = (item: Cluster, x1: number, y1: number) => {
+    for (const at of item.placements) board.placements.push({ ...at, x: round(at.x + x1 - item.box.x1), y: round(at.y + y1 - item.box.y1) });
+  };
+  const parked: Cluster[] = [];
+  if (made && cl.length) {
+    const t = ties(nl, cl);
+    const boxes = arrange(
+      cl.map((c, i): Piece => ({ w: c.box.x2 - c.box.x1, h: c.box.y2 - c.box.y1, ties: t[i]! })),
+      GAP,
+    );
+    const all = emptyBox();
+    for (const b of boxes) grow(grow(all, [b.x1, b.y1]), [b.x2, b.y2]);
+    const edge = outlineBox(board);
+    const w = Math.max(edge.x2 - edge.x1, Math.ceil(all.x2 - all.x1 + 2 * MARGIN));
+    const h = Math.max(edge.y2 - edge.y1, Math.ceil(all.y2 - all.y1 + 2 * MARGIN));
+    board.outline = rectOutline(w, h);
+    const dx = (w - (all.x2 - all.x1)) / 2 - all.x1;
+    const dy = (h - (all.y2 - all.y1)) / 2 - all.y1;
+    cl.forEach((c, i) => land(c, Math.round(boxes[i]!.x1 + dx), Math.round(boxes[i]!.y1 + dy)));
+  } else if (cl.length) {
+    const taken = takenBoxes(d, board);
+    const edge = outlineBox(board);
+    const poly = outlinePoints(board.outline);
+    const inside = (p: [number, number]) => pointInPolygon(p, poly);
+    for (const c of cl) {
+      const w = c.box.x2 - c.box.x1;
+      const h = c.box.y2 - c.box.y1;
+      let found = false;
+      // From the top left, a millimetre at a time.
+      for (let y = edge.y2 - MARGIN - h; y >= edge.y1 + MARGIN && !found; y -= 1)
+        for (let x = edge.x1 + MARGIN; x + w <= edge.x2 - MARGIN && !found; x += 1) {
+          const box = { x1: x - GAP / 2, y1: y - GAP / 2, x2: x + w + GAP / 2, y2: y + h + GAP / 2 };
+          if (taken.some((b) => box.x1 < b.x2 && b.x1 < box.x2 && box.y1 < b.y2 && b.y1 < box.y2)) continue;
+          if (
+            ![
+              [x, y],
+              [x + w, y],
+              [x + w, y + h],
+              [x, y + h],
+            ].every((p) => inside(p as [number, number]))
+          )
+            continue;
+          land(c, x, y);
+          taken.push({ x1: x, y1: y, x2: x + w, y2: y + h });
+          found = true;
+        }
+      if (!found) parked.push(c);
+    }
+  }
   const edge = outlineBox(board);
   // Rows start to the right of the board and of anything already parked there.
   let left = edge.x2 + 5;
@@ -133,9 +218,7 @@ export function applyChanges(d: ElectronicsDesign, changes: Change[], nl: Netlis
   let y = edge.y2;
   let rowH = 0;
   const wrap = Math.max(60, edge.x2 - edge.x1);
-  // New parts of one schematic group land together, as one cluster in the rows (#774).
-  const adds = changes.flatMap((c) => (c.kind === "add-part" ? [c.part] : []));
-  for (const item of clusters(d, adds)) {
+  for (const item of parked) {
     const w = item.box.x2 - item.box.x1 + 2;
     const h = item.box.y2 - item.box.y1 + 2;
     if (x + w > left + wrap && x > left) {
@@ -143,7 +226,7 @@ export function applyChanges(d: ElectronicsDesign, changes: Change[], nl: Netlis
       y -= rowH;
       rowH = 0;
     }
-    for (const at of item.placements) board.placements.push({ ...at, x: round(at.x + x - item.box.x1 + 1), y: round(at.y + y - item.box.y2 - 1) });
+    land(item, x + 1, y - 1 - (item.box.y2 - item.box.y1));
     x += w;
     rowH = Math.max(rowH, h);
   }
@@ -173,6 +256,37 @@ export function applyChanges(d: ElectronicsDesign, changes: Change[], nl: Netlis
 }
 
 const round = (n: number) => Math.round(n * 100) / 100;
+
+/** What is already on the board, as boxes a new part must keep off: parts, tracks, vias, holes and keep-outs. */
+function takenBoxes(d: ElectronicsDesign, board: Board): Box[] {
+  const out: Box[] = [];
+  const parts = new Map(d.parts.map((p) => [p.id, p]));
+  for (const at of board.placements) {
+    const part = parts.get(at.part);
+    const pkg = part && packageOf(d, part);
+    const b = turnedBox(pkg ? footprintBox(pkg.footprint) : { x1: -1, y1: -1, x2: 1, y2: 1 }, at.rot);
+    out.push({ x1: at.x + b.x1, y1: at.y + b.y1, x2: at.x + b.x2, y2: at.y + b.y2 });
+  }
+  for (const t of board.tracks)
+    for (let i = 1; i < t.pts.length; i += 1) {
+      const [a, b] = [t.pts[i - 1]!, t.pts[i]!];
+      out.push({
+        x1: Math.min(a[0], b[0]) - t.width / 2,
+        y1: Math.min(a[1], b[1]) - t.width / 2,
+        x2: Math.max(a[0], b[0]) + t.width / 2,
+        y2: Math.max(a[1], b[1]) + t.width / 2,
+      });
+    }
+  for (const v of board.vias) out.push({ x1: v.x - v.diameter / 2, y1: v.y - v.diameter / 2, x2: v.x + v.diameter / 2, y2: v.y + v.diameter / 2 });
+  for (const h of board.holes)
+    out.push({ x1: h.x - (h.pad ?? h.drill) / 2, y1: h.y - (h.pad ?? h.drill) / 2, x2: h.x + (h.pad ?? h.drill) / 2, y2: h.y + (h.pad ?? h.drill) / 2 });
+  for (const k of board.keepouts) {
+    const b = emptyBox();
+    for (const p of k.outline) grow(b, p);
+    out.push(b);
+  }
+  return out;
+}
 
 /** A footprint's space turned by `rot` degrees (a quarter turn at a time; other angles take the turned square). */
 export function turnedBox(b: Box, rot: number): Box {
@@ -205,8 +319,9 @@ export function pickGroups(d: ElectronicsDesign, ids: Id[]): Id[] {
 }
 
 /**
- * Outlines round groups' footprints on the board (#774): every group whose parts are all picked, and every group
- * still parked off the board, so a fresh push shows which cluster is which. A group needs two parts on the board.
+ * Outlines round groups' footprints on the board (#774): every group whose parts are all picked, and, so a fresh push
+ * shows which cluster is which, every group while the board has no track yet or the group is still parked beside it.
+ * A group needs two parts on the board.
  */
 export function boardGroups(d: ElectronicsDesign, selected: ReadonlySet<Id>): { id: Id; name: string; box: Box; picked: boolean }[] {
   const board = d.board;
@@ -231,7 +346,8 @@ export function boardGroups(d: ElectronicsDesign, selected: ReadonlySet<Id>): { 
     }
     const picked = at.every((p) => selected.has(p.part));
     const parked = box.x1 > edge.x2 || box.x2 < edge.x1 || box.y1 > edge.y2 || box.y2 < edge.y1;
-    if (picked || parked) out.push({ id: g.id, name: g.name, box: { x1: box.x1 - 0.5, y1: box.y1 - 0.5, x2: box.x2 + 0.5, y2: box.y2 + 0.5 }, picked });
+    if (picked || parked || !board.tracks.length)
+      out.push({ id: g.id, name: g.name, box: { x1: box.x1 - 0.5, y1: box.y1 - 0.5, x2: box.x2 + 0.5, y2: box.y2 + 0.5 }, picked });
   }
   return out;
 }

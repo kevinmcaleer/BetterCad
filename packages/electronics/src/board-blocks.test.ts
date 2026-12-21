@@ -42,26 +42,26 @@ describe("blocks on the board (#774)", () => {
     }
   });
 
-  it("pushes each group's footprints together, outside the board, apart from the others", () => {
+  it("pushes each group's footprints together, on the board, apart from the others", () => {
     let d = place(emptyDesign(), "reg-3v3-linear", [0, 0]);
     d = place(d, "i2c-level-shifter", [200, 0]);
     d = placePart(d, "sh1", lookup("resistor")!, { x: 0, y: 200 }).design;
     const { design } = pushToBoard(d);
     const board = design.board!;
-    const edge = Math.max(...board.outline.map((c) => c.x));
+    const edge = { x: Math.max(...board.outline.map((c) => c.x)), y: Math.max(...board.outline.map((c) => c.y)) };
     const groups = design.sheets[0]!.groups!;
     const boxes = groups.map((g) => {
       const parts = new Set(design.sheets[0]!.symbols.filter((y) => g.members.includes(y.id)).map((y) => y.part));
       return span(board.placements.filter((p) => parts.has(p.part)).map((at) => boxOf(design, at)));
     });
-    for (const b of boxes) expect(b.x1).toBeGreaterThan(edge);
+    for (const b of boxes) expect(b.x1 > 0 && b.y1 > 0 && b.x2 < edge.x && b.y2 < edge.y).toBe(true);
     // Each cluster stays compact, and the two clusters don't overlap.
     expect(boxes[1]!.x2 - boxes[1]!.x1).toBeLessThan(20);
     expect(overlap(boxes[0]!, boxes[1]!)).toBe(false);
     const all = board.placements.map((at) => boxOf(design, at));
     for (let i = 0; i < all.length; i += 1) for (let j = i + 1; j < all.length; j += 1) expect(overlap(all[i]!, all[j]!)).toBe(false);
     expect(board.placements).toHaveLength(design.parts.length);
-    // Parked off the board, each cluster shows its group's name.
+    // Until the first track is laid, each cluster shows its group's name.
     expect(boardGroups(design, new Set()).map((g) => g.name)).toEqual(groups.map((g) => g.name));
   });
 

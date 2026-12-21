@@ -699,6 +699,42 @@ export function autoroute(d: ElectronicsDesign, opts: AutorouteOptions = {}): Au
       });
     }
   }
+  // Any way round (#934): the two pads the nearest line joins may have no way between them when another pad of the net
+  // is in reach. Each end is tried to the nearest pads of the other side's copper.
+  if (out.failed.length) {
+    for (let turn = 0; turn < 2; turn += 1) {
+      const state = boardState(out.design);
+      const todo = wanted(state.pads, state.joined, opts);
+      if (!todo.length) break;
+      const router = new Router(out.design, state.pads, [...state.copper], opts);
+      let made = 0;
+      for (const w of todo) {
+        const ga = state.groups[state.pads.indexOf(w.a)]!;
+        const gb = state.groups[state.pads.indexOf(w.b)]!;
+        const reach = (from: BoardPad, group: string | number) =>
+          state.pads
+            .filter((p, i) => p.net === w.air.net && p.pad.kind !== "npth" && state.groups[i] === group)
+            .sort((x, y) => Math.hypot(x.at[0] - from.at[0], x.at[1] - from.at[1]) - Math.hypot(y.at[0] - from.at[0], y.at[1] - from.at[1]))
+            .slice(0, 6);
+        let route: Route | null = null;
+        for (const [from, others] of [
+          [w.a, reach(w.a, gb)],
+          [w.b, reach(w.b, ga)],
+        ] as const) {
+          for (const to of others) if ((route = from === to ? null : router.route(w.air.net, from, to))) break;
+          if (route) break;
+        }
+        if (!route) continue;
+        out.routes.push(route);
+        out.routed += 1;
+        out.design = applyRoutes(out.design, [route]);
+        made += 1;
+        break;
+      }
+      if (!made) break;
+      turn -= 1;
+    }
+  }
   // A connection that failed and was then made another way round is no longer one to report.
   if (out.failed.length) {
     const state = boardState(out.design);

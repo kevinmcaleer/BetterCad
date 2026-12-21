@@ -13,6 +13,7 @@ import { inflate, type LibraryPack } from "./library/pack";
 import starter from "../library/starter.json";
 import { emptyDesign, withFixedIds, type ElectronicsDesign, type Id, type P2 } from "./model";
 import { placedPins } from "./nets";
+import { applyPreset } from "./pcb/rules";
 import { pushToBoard } from "./sync";
 
 const pack = starter as unknown as LibraryPack;
@@ -111,7 +112,8 @@ export function robotBlocksBoard(): ElectronicsDesign {
     const joined = (at: P2) => d.sheets[0]!.wires.some((w) => (w.a[0] === at[0] && w.a[1] === at[1]) || (w.b[0] === at[0] && w.b[1] === at[1]));
     for (const p of placedPins(d).filter((x) => x.part === pico.part.id && !x.hidden && x.name !== "GND"))
       if (!joined(p.at)) d = addNoConnect(d, sheet, p.at[0], p.at[1]);
-    return pushToBoard(slim(d)).design;
+    // PCBWay's rules: the board house this sample is made for, and its 0.2 mm drill suits the charger's thermal vias.
+    return applyPreset(pushToBoard(slim(d)).design, "pcbway-2layer");
   });
 }
 

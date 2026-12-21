@@ -60,10 +60,10 @@ The status strip at the bottom says "Everything is connected" when no pin is lef
 ## Bring it onto the board
 
 The PCB tab now has a dot: the board is 2 changes behind the schematic. Choose
-[Push to PCB](bettercad:tool/electronics.push). The card lists what it will do: add D2 and R2 beside the board. Choose
+[Push to PCB](bettercad:tool/electronics.push). The card lists what it will do: add D2 and R2 to the board. Choose
 Update the board.
 
-You are now in the PCB view. The two new parts sit beside the board, with thin lines to the pads they must join.
+You are now in the PCB view. The two new parts sit in a clear space on the board, with thin lines to the pads they must join.
 
 <!-- done: board parts 15 -->
 

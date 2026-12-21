@@ -47,7 +47,7 @@ test.describe("naming a pin's net", () => {
     // Double-click R1's first pad: the inspector opens with its net's name, to change it on the board.
     await page.keyboard.press("Escape");
     await expect(page.getByLabel("Net on pin 1")).toHaveCount(0);
-    await page.mouse.dblclick(...(await onCanvas(page, 61.55, 38.3)));
+    await page.mouse.dblclick(...(await onCanvas(page, 24.655, 21.73)));
     await expect(page.getByLabel("Net on pin 1")).toBeFocused();
     await expect(page.getByLabel("Net on pin 1")).toHaveValue("LAMP");
   });

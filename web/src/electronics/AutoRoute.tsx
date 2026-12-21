@@ -4,7 +4,7 @@ import type { RouteProgress } from "@bettercad/electronics/pcb/autoroute";
 import { applyRoutes, clearRoutes, type Route } from "@bettercad/electronics/pcb/route";
 import { Button, ESC, FeaturePanel, FeatureRow, PanelNote, useEscape } from "@bettercad/ui";
 import type { EEdit } from "./actions";
-import { startRouting, type RouteJob } from "./autorouteJob";
+import { startRouting, type Laid, type RouteJob } from "./autorouteJob";
 import { useEui } from "./useEui";
 
 type Sides = "both" | "top" | "bottom";
@@ -12,6 +12,21 @@ type What = "all" | "parts" | "net";
 
 const list = (names: string[]) => (names.length < 2 ? names.join("") : `${names.slice(0, -1).join(", ")} and ${names[names.length - 1]}`);
 const connections = (n: number) => `${n} ${n === 1 ? "connection" : "connections"}`;
+
+/** How a layout went, in words. */
+export function laidWords(laid: Laid): string {
+  return [
+    laid.poured ? `Poured ${laid.ground} on ${laid.poured === 2 ? "both sides" : "the side that had none"}.` : "",
+    laid.total ? `Routed ${laid.routed} of ${connections(laid.total)}.` : "There was nothing to route.",
+    laid.stitched ? `${laid.stitched} ${laid.stitched === 1 ? "via joins" : "vias join"} the two pours.` : "",
+    laid.lost.length
+      ? `No way was found for ${list(laid.lost)}. Move ${laid.lost.length === 1 ? "its" : "their"} parts apart and lay it out again, or route ${laid.lost.length === 1 ? "it" : "them"} by hand.`
+      : "",
+    "Undo takes it all back in one step.",
+  ]
+    .filter(Boolean)
+    .join(" ");
+}
 
 /**
  * Autoroute (#647): lays tracks for the connections still to make, in a worker, with how far it has got and a
@@ -28,7 +43,9 @@ export default function AutoRoute({ design, edit, readOnly, onClose }: { design:
   const [corners, setCorners] = useState<"sharp" | "round">("sharp");
   const [progress, setProgress] = useState<RouteProgress | null>(null);
   const [said, setSaid] = useState("");
-  const job = useRef<{ job: RouteJob; design: ElectronicsDesign; routes: Route[]; last: RouteProgress | null; lost: Set<string> } | null>(null);
+  const job = useRef<{ job: RouteJob; design: ElectronicsDesign; routes: Route[]; last: RouteProgress | null; lost: Set<string>; layout?: boolean } | null>(
+    null,
+  );
   const now = useRef(design);
   now.current = design;
 
@@ -104,7 +121,46 @@ export default function AutoRoute({ design, edit, readOnly, onClose }: { design:
     );
   };
 
+  /** Lay it out (#934): ground poured on both sides, everything routed, the pours joined. One step, one undo. */
+  const layOut = () => {
+    setSaid("");
+    const run = { design, routes: [] as Route[], last: null as RouteProgress | null, lost: new Set<string>(), job: null as unknown as RouteJob, layout: true };
+    job.current = run;
+    setProgress({ done: 0, total: left, routed: 0, failed: 0, net: "" });
+    run.job = startRouting(
+      design,
+      {},
+      {
+        progress: (p) => job.current === run && setProgress(p),
+        done: (laid) => {
+          if (job.current !== run) return;
+          job.current = null;
+          setProgress(null);
+          if (!laid) return;
+          if (now.current !== run.design) return setSaid("The board changed while it was laid out, so nothing was laid. Try again.");
+          edit((d) => (d.board ? { ...d, board: { ...d.board, ...laid.copper } } : d), "Lay it out");
+          setSaid(laidWords(laid));
+        },
+        fail: () => {
+          if (job.current !== run) return;
+          job.current = null;
+          setProgress(null);
+          setSaid("The layout could not run. Try again.");
+        },
+      },
+      undefined,
+      true,
+    );
+  };
+
   const stop = () => {
+    if (job.current?.layout) {
+      // A layout is one piece of work: stopped part way, nothing of it is kept.
+      job.current.job.stop();
+      job.current = null;
+      setProgress(null);
+      return setSaid("Stopped. Nothing was laid.");
+    }
     job.current?.job.stop();
     finish(true);
   };
@@ -120,8 +176,8 @@ export default function AutoRoute({ design, edit, readOnly, onClose }: { design:
   return (
     <FeaturePanel title="Autoroute" icon="route" className="bc-ec-card bc-ec-setup" cancel={{ label: "Close", title: "Close", onClick: close }}>
       <PanelNote>
-        Lays tracks for the connections still to make, the short ones first. Tracks already on the board stay where they are. Best for simple boards and for
-        finishing off.
+        Lay it out pours ground on both sides and routes the whole board for you. Route only lays tracks, the short ones first, with the choices below. Tracks
+        already on the board stay where they are.
       </PanelNote>
       <fieldset className="bc-ec-set" disabled={readOnly || busy}>
         <FeatureRow label="Route">
@@ -151,12 +207,26 @@ export default function AutoRoute({ design, edit, readOnly, onClose }: { design:
           <PanelNote live>
             {progress.done ? `Tried ${progress.done} of ${connections(progress.total)}, routed ${progress.routed}.` : "Reading the board."}
           </PanelNote>
-          <Button variant="secondary" icon="stop" label="Stop" title="Stop, and keep what is routed so far" onClick={stop} />
+          <Button
+            variant="secondary"
+            icon="stop"
+            label="Stop"
+            title={job.current?.layout ? "Stop. Nothing is laid" : "Stop, and keep what is routed so far"}
+            onClick={stop}
+          />
         </>
       ) : (
         <>
           <PanelNote live>{said || (left ? `${connections(left)} still to route on the board.` : "Every connection on the board is routed.")}</PanelNote>
-          <Button variant="primary" icon="route" label="Route" title="Start routing" disabled={readOnly || !left} onClick={start} />
+          <Button
+            variant="primary"
+            icon="route"
+            label="Lay it out"
+            title="Pour ground on both sides, route every connection and join the pours, in one step"
+            disabled={readOnly || !left}
+            onClick={layOut}
+          />
+          <Button variant="secondary" icon="route" label="Route" title="Only lay tracks, with the choices above" disabled={readOnly || !left} onClick={start} />
           <Button
             variant="secondary"
             icon="clearRoutes"

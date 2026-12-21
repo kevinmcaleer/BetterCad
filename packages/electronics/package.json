@@ -45,6 +45,7 @@
     "./pcb/push": "./src/pcb/push.ts",
     "./pcb/dxf": "./src/pcb/dxf.ts",
     "./pcb/autoroute": "./src/pcb/autoroute.ts",
+    "./pcb/layout": "./src/pcb/layout.ts",
     "./pcb/netclass": "./src/pcb/netclass.ts",
     "./pcb/customRules": "./src/pcb/customRules.ts",
     "./drc": "./src/pcb/drc.ts",
