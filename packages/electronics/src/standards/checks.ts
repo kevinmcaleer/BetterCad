@@ -231,7 +231,7 @@ export function standardChecks(d: ElectronicsDesign, nl: Netlist = netlist(d)): 
       else if (!rail.takes)
         out.push({
           rule: "standard",
-          key: `feed:${rail.name}`,
+          key: `backfeed:${rail.name}`,
           text: `${who} feeds the ${std.host}'s ${rail.name} pin, which is an output. Two supplies will fight, and one can be damaged.`,
           fix: "Take that wire off. Power the block from the pin; do not power the pin from the block.",
           at: feeds[0]?.at,

@@ -2,7 +2,7 @@ import { useEffect, useId, useMemo, useRef, useState } from "react";
 import { inflate, type CheckLevel, type ElectronicsDesign } from "@bettercad/electronics";
 import { RULES, check, levelOf, setLevel, tally, tallyText, waive, type CheckResult } from "@bettercad/electronics/erc";
 import type { ReactNode } from "react";
-import { FIXES, blockWords, fixGroup, groupChecks, idBlockOf, type CheckGroup } from "@bettercad/electronics/checkGroups";
+import { FIXES, blockWords, fixGroup, groupChecks, blockForFix, type CheckGroup } from "@bettercad/electronics/checkGroups";
 import { Button, ESC, FeaturePanel, MenuButton, PanelNote, cx, useEscape } from "@bettercad/ui";
 import type { EEdit } from "./actions";
 import { PinTable } from "./PinTable";
@@ -135,7 +135,8 @@ export function ChecksPanel({ design, edit, readOnly, onClose, title, results, r
         .then((resistor) => done(fixGroup(now.current, g, resistor ? { resistor } : {})));
       return;
     }
-    if (g.fix === "add-id") {
+    if (g.fix === "add-id" || g.fix === "add-shifter" || g.fix === "add-guard") {
+      const fix = g.fix;
       // The block and its parts load the first time they are asked for.
       void Promise.all([
         import("./starter").then((m) => m.loadStarter()),
@@ -144,7 +145,7 @@ export function ChecksPanel({ design, edit, readOnly, onClose, title, results, r
       ])
         .then(
           ([pack, lib, blocks]) => {
-            const spec = lib.STARTER_BLOCKS.find((b) => b.id === idBlockOf(now.current));
+            const spec = lib.STARTER_BLOCKS.find((b) => b.id === blockForFix(now.current, fix));
             return (
               spec &&
               blocks.buildBlock(spec, (id) => {
