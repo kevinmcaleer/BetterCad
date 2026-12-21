@@ -84,7 +84,10 @@ describe("Ask AI's electronics tools (#946)", () => {
     const found = check(doc.electronics!).filter((r) => r.level === "error");
     // What is left is what the person has to choose, such as the motor wires.
     expect(found.map((r) => `${r.rule}: ${r.text}`).filter((r) => !r.startsWith("block-point-open"))).toEqual([]);
-    expect(step("check_circuit").note).toBe("Ran the rules check: no problems found.");
+    expect(step("check_circuit").note).toBe("Ran the rules check: no problems found. Laid the schematic out tidily.");
+    // The check lays the sheet out as a person would (#1000): the blocks the Pico drives hang off a bus.
+    expect(doc.electronics!.sheets[0]!.buses?.length).toBeGreaterThan(0);
+    expect(check(doc.electronics!).filter((r) => r.level === "error").length).toBe(found.length);
     // Every call changed only the circuit: no timeline step was made.
     expect(doc.features).toEqual([]);
   });

@@ -56,6 +56,8 @@ export default function SchMenu(p: SchMenuProps) {
       }
       case "selectAll":
         return act?.selectAll();
+      case "tidy":
+        return act?.tidy?.();
       case "fit":
         return act?.fit();
       case "inspect":

@@ -265,6 +265,21 @@ export function SchematicCanvas({ design, sheet, edit, readOnly, onAskLabel }: S
       paste: () => paste(false),
       duplicate: () => paste(true),
       renumber: () => !readOnly && edit(renumber, "Renumber"),
+      tidy: () => {
+        if (readOnly) return;
+        void import("@bettercad/electronics/schematicLayout").then(({ layOutSchematic }) =>
+          edit((d) => {
+            const r = layOutSchematic(d, sheet.id);
+            queueMicrotask(() => {
+              const said = r.done ? "Laid out: supplies along the top, inputs left and outputs right of the microcontroller." : (r.why ?? null);
+              eui.set({ said });
+              window.setTimeout(() => eui.get().said === said && eui.set({ said: null }), 8000);
+              if (r.done) requestAnimationFrame(() => eactions.current?.fit());
+            });
+            return r.done ? r.design : d;
+          }, "Tidy up"),
+        );
+      },
       fit: () => doFit(),
       rotate: () => {
         if (eui.get().placing) return setTurnBy((r) => ((r + 90) % 360) as Rot);
