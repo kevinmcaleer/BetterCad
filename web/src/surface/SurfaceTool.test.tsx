@@ -18,6 +18,8 @@ const session = (c: Partial<SurfaceSession>) =>
     setSide: vi.fn(),
     tangent: false,
     setTangent: vi.fn(),
+    heal: true,
+    setHeal: vi.fn(),
     tolerance: 0.01,
     setTolerance: vi.fn(),
     others: [],
@@ -206,6 +208,25 @@ describe("Boundary fill panel (#875)", () => {
     );
     expect(screen.getByText(/each space the walls close off/)).toBeInTheDocument();
     expect(screen.getByRole("alert")).toHaveTextContent("These don't close off a space");
+    fireEvent.click(screen.getByRole("button", { name: "OK" }));
+    expect(x.done).toHaveBeenCalled();
+  });
+});
+
+describe("Delete face panel (#884)", () => {
+  it("needs a face, heals unless told not to, and shows why a gap can't close", () => {
+    const none = session({ tool: "deleteFace" });
+    const { unmount } = render(<SurfacePanel x={none} onCancel={() => {}} />);
+    expect(screen.getByRole("button", { name: "OK" })).toHaveAttribute("aria-disabled", "true");
+    unmount();
+    const x = session({ tool: "deleteFace", part: "b", partName: "Box 1", refs: [2] });
+    const why = "The faces round these can't close the gap. Delete more of the feature's faces, or untick Heal to leave it open.";
+    render(<SurfacePanel x={x} preview={{ bodies: null, busy: false, error: why }} onCancel={() => {}} />);
+    expect(screen.getByText(why)).toBeInTheDocument();
+    const heal = screen.getByRole("checkbox", { name: "Heal" });
+    expect(heal).toBeChecked();
+    fireEvent.click(heal);
+    expect(x.setHeal).toHaveBeenCalledWith(false);
     fireEvent.click(screen.getByRole("button", { name: "OK" }));
     expect(x.done).toHaveBeenCalled();
   });
