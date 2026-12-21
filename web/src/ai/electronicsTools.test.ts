@@ -28,6 +28,7 @@ describe("Ask AI's electronics tools (#946)", () => {
       "place_block",
       "join_block",
       "join",
+      "mark_unused_pins",
       "check_circuit",
     ]);
   });
@@ -57,15 +58,22 @@ describe("Ask AI's electronics tools (#946)", () => {
     const motors = step("join_block", { block: "MD1" });
     expect(motors.result).toMatch(/AIN1 to A1 GPIO\d+/);
     step("join", { from: "MD1.VM", to: "usb1.5v" });
-    step("join", { from: "USB1.5V", to: "A1.VBUS" });
+    // The Pico has no supply yet, and marking its pins open now would hide that.
+    expect(runElectronicsTool(doc, "mark_unused_pins", { part: "A1" }, pack).result).toMatch(
+      /^A1 has no power yet\. Join a supply to one of its supply pins first \(VSYS, VBUS, 3V3\)/,
+    );
+    step("join", { from: "USB1.5V", to: "A1.VSYS" });
     const circuit = step("get_circuit").result;
     expect(circuit).toMatch(/^Part A1 \(Raspberry Pi Pico\)\. Free pins: /m);
     expect(circuit).toMatch(/Block MD1 \(Two DC motors \(DRV8833\)\): .*VM joined to MD1\.VM; GND joined to GND\./);
     expect(circuit).toMatch(/Block USB1 .*5V joined to MD1\.VM/);
+    expect(step("mark_unused_pins", { part: "A1" }).result).toMatch(/^Marked \d+ unused pins of A1 Not connected\.$/);
+    // The Pico's grounds joined the blocks' ground by name.
+    expect(circuit).not.toMatch(/Free pins: .*\bGND\b/);
     const found = check(doc.electronics!).filter((r) => r.level === "error");
-    // What is left is the motor wires, which are the person's to choose, and the Pico's unused pins.
-    expect(found.filter((r) => !/^(pin-open|block-point-open)$/.test(r.rule)).map((r) => r.text)).toEqual([]);
-    expect(step("check_circuit").note).toMatch(/^Ran the rules check: \d+ errors? and \d+ warnings?\.$/);
+    // What is left is what the person has to choose, such as the motor wires.
+    expect(found.map((r) => `${r.rule}: ${r.text}`).filter((r) => !r.startsWith("block-point-open"))).toEqual([]);
+    expect(step("check_circuit").note).toBe("Ran the rules check: no problems found.");
     // Every call changed only the circuit: no timeline step was made.
     expect(doc.features).toEqual([]);
   });

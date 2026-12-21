@@ -9,6 +9,8 @@
  * Pure, like `tools.ts`: `runElectronicsTool(doc, name, input, pack)` returns the next document and a short result.
  */
 import {
+  addLabel,
+  addNoConnect,
   emptyDesign,
   inflate,
   netAt,
@@ -95,6 +97,17 @@ export const ELECTRONICS_TOOLS: AiTool[] = [
         to: { type: "string", description: "Another block point, or a pin as REF.PIN." },
       },
       required: ["from", "to"],
+      additionalProperties: false,
+    },
+  },
+  {
+    name: "mark_unused_pins",
+    description:
+      "Mark every pin of a microcontroller module that nothing is joined to as Not connected, so the rules check knows they are open on purpose. Call it once, after all the joining is done and before check_circuit.",
+    input_schema: {
+      type: "object",
+      properties: { part: { type: "string", description: "The module's reference, such as A1." } },
+      required: ["part"],
       additionalProperties: false,
     },
   },
@@ -228,7 +241,12 @@ function run(doc: ModelDoc, name: string, a: Record<string, unknown>, pack: Libr
       const def = lookup(id);
       if (!def) throw new ToolError(`The parts library has no ${id}.`);
       const at = freeSpot(d);
-      const placed = placePart(d, sheet.id, def, { x: at[0], y: at[1] });
+      const put = placePart(d, sheet.id, def, { x: at[0], y: at[1] });
+      // Its ground pins join the blocks' ground by name, as a block's own do.
+      let grounded = put.design;
+      for (const pin of placedPins(grounded).filter((x) => x.part === put.part.id && x.name === "GND"))
+        grounded = addLabel(grounded, sheet.id, "GND", pin.at[0], pin.at[1]);
+      const placed = { ...put, design: grounded };
       return done(
         placed.design,
         `Placed ${placed.part.ref} (${MODULES[id]}). Its pins are named ${placed.part.ref}.GPIO0 and so on: call get_circuit for the list.`,
@@ -270,6 +288,23 @@ function run(doc: ModelDoc, name: string, a: Record<string, unknown>, pack: Libr
       if (next === d) throw new ToolError(`${from.text} and ${to.text} could not be joined.`);
       return done(next, `Joined ${from.text} to ${to.text}.`, `Joined ${from.text} to ${to.text}.`);
     }
+    case "mark_unused_pins": {
+      const ref = String(a.part ?? "");
+      const part = d.parts.find((x) => x.ref.toLowerCase() === ref.toLowerCase());
+      if (!part) throw new ToolError(`There is no part called ${ref}. Call get_circuit for the names.`);
+      const nl = netlist(d);
+      const open = placedPins(d).filter((x) => x.part === part.id && !x.hidden && !nl.of.has(`${x.part}:${x.pin}`) && !nl.noConnect.has(`${x.part}:${x.pin}`));
+      // A module with no supply joined is not finished: marking its supply pins open would hide that from the check.
+      const supply = placedPins(d).filter((x) => x.part === part.id && /^(VSYS|VBUS|VIN|5V|3V3)$/i.test(x.name));
+      if (supply.length && !supply.some((x) => nl.of.has(`${x.part}:${x.pin}`)))
+        throw new ToolError(
+          `${part.ref} has no power yet. Join a supply to one of its supply pins first (${supply.map((x) => x.name).join(", ")}), then call this again.`,
+        );
+      let next = d;
+      for (const pin of open) next = addNoConnect(next, sheet.id, pin.at[0], pin.at[1]);
+      const n = `${open.length} unused ${open.length === 1 ? "pin" : "pins"}`;
+      return done(next, `Marked ${n} of ${part.ref} Not connected.`, `Marked ${part.ref}'s ${n} Not connected.`);
+    }
     case "check_circuit": {
       const found = check(d).filter((r) => r.waived === undefined);
       if (!found.length) return { doc, result: "No problems found.", note: "Ran the rules check: no problems found." };
@@ -291,13 +326,14 @@ export const ELECTRONICS_PROMPT = `You are Ask AI inside BetterCad's Electronics
 How it works:
 - You can only place blocks from list_blocks and the microcontroller modules place_module offers. You cannot add loose parts or draw wires of your own. If the request needs something no block gives, build what you can and say plainly what is missing.
 - Each block has a tag (MD1) and connection points (MD1.VM). Ground joins by itself.
+- Power the microcontroller: on a Raspberry Pi Pico join a 5 V supply to its VSYS pin, never to 3V3.
 - Never join a point that gives more than 3.3 V to a Raspberry Pi Pico GPIO pin. Supplies go to supplies: a 5 V point to a 5 V supply.
 
 How to build:
 - Call list_blocks first, then plan.
 - Place the microcontroller, then the power blocks (how it is powered, then the regulators), then the blocks that do the work.
 - After placing a block, call join_block on it: it joins what has one clear place to go and tells you what it left and why. Join what it left with join, when you are sure where it goes. Leave load points (motor wires) open unless the person named what they go to.
-- When everything is joined, call check_circuit. Fix errors you can fix with join. Tell the person about warnings you cannot fix, such as a supply asked for more current than it gives, in plain words.
+- When everything is joined, call mark_unused_pins on the microcontroller, then check_circuit. Fix errors you can fix with join. Tell the person about warnings you cannot fix, such as a supply asked for more current than it gives, in plain words.
 
 How to answer:
 - If the request is clear enough to build, build it straight away; don't ask first. If it is too vague to start, ask one short question.

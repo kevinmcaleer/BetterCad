@@ -110,6 +110,7 @@ test.describe("on a wide screen", () => {
       "place_block",
       "join_block",
       "join",
+      "mark_unused_pins",
       "check_circuit",
     ]);
     expect(sent[0]!.body.system[0]!.text).toContain("Electronics workspace");

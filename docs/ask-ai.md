@@ -71,7 +71,7 @@ points, and runs the rules check.
 - The conversation there is separate from the one about your model.
 
 The tools are `ELECTRONICS_TOOLS` in `web/src/ai/electronicsTools.ts`: list blocks, place a module, place a block,
-join a block, join two points, describe the circuit and run the rules check. They and the parts library load only
+join a block, join two points, mark unused pins, describe the circuit and run the rules check. They and the parts library load only
 when Ask AI is used in Electronics.
 
 ## For developers
