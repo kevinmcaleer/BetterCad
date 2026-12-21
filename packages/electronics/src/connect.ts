@@ -137,16 +137,50 @@ export function joinPoint(d: ElectronicsDesign, sheetId: Id, from: P2, to: P2): 
   const segment = (p: P2, r: P2) => !nodes.some((n) => !ends.has(key(n[0], n[1])) && onSegment(n, p, r));
   const clear = (pts: P2[]): boolean =>
     pts.every((p, i) => i === 0 || segment(pts[i - 1]!, p)) && pts.slice(1, -1).every((c) => !sheet.wires.some((w) => onSegment(c, w.a, w.b)));
-  if (a[1] === b[1] && clear([a, b])) return addWires(d, sheetId, [a, b]);
+  // The wire may join the two ends' nets and nothing else: a path that picks up a third net is a short (#946).
+  const before = netlist(d);
+  const pinsOn = (nl: Netlist, at: P2) => nl.nets.find((n) => n.name === netAt(nl, sheetId, at))?.pins.length ?? 0;
+  const same = netAt(before, sheetId, a) !== undefined && netAt(before, sheetId, a) === netAt(before, sheetId, b);
+  const most = same ? pinsOn(before, a) : pinsOn(before, a) + pinsOn(before, b) + 1;
+  const wired = (path: P2[], looked = true): ElectronicsDesign | null => {
+    if (looked && !clear(path)) return null;
+    const next = addWires(d, sheetId, path);
+    const after = netlist(next);
+    // Its own net gains no stranger's pins, and no two other nets become one where the wire crosses them.
+    return pinsOn(after, a) <= most && after.nets.length >= before.nets.length - (same ? 0 : 1) ? next : null;
+  };
+  const straight = a[1] === b[1] ? wired([a, b]) : null;
+  if (straight) return straight;
   const G = 2.54;
   const mid = Math.round((a[0] + b[0]) / 2 / G) * G;
   for (let step = 0; step < 60; step += 1) {
     const mx = q(mid + (step % 2 ? 1 : -1) * Math.ceil(step / 2) * G);
     const pts: P2[] = [a, [mx, a[1]], [mx, b[1]], b];
     const path = pts.filter((p, i) => i === 0 || key(p[0], p[1]) !== key(pts[i - 1]![0], pts[i - 1]![1]));
-    if (clear(path)) return addWires(d, sheetId, path);
+    const next = wired(path);
+    if (next) return next;
   }
-  return addWires(d, sheetId, [a, [q(mid), a[1]], [q(mid), b[1]], b]);
+  // The plain path, even where it runs close to something, as long as the nets say it joins nothing else.
+  const plain = wired([a, [q(mid), a[1]], [q(mid), b[1]], b], false);
+  if (plain) return plain;
+  // No way straight across: something is in between, such as the other side of the part the pin is on. Go round it,
+  // leaving each end on either side and crossing above or below everything on the sheet.
+  const ys = nodes.map((n) => n[1]);
+  const [low, high] = [Math.min(...ys, a[1], b[1]), Math.max(...ys, a[1], b[1])];
+  for (let out = 2; out <= 12; out += 1)
+    for (const my of [q(Math.round((high + out * G) / G) * G), q(Math.round((low - out * G) / G) * G)])
+      for (let k = 0; k <= 8; k += 1)
+        for (const sa of [1, -1])
+          for (const sb of [1, -1]) {
+            const ax = q(a[0] + sa * k * G);
+            const bx = q(b[0] + sb * k * G);
+            // k = 0 leaves an end straight up or down, as a pin on the top or bottom of a part needs.
+            const pts: P2[] = [a, [ax, a[1]], [ax, my], [bx, my], [bx, b[1]], b];
+            const next = wired(pts.filter((p, i) => i === 0 || key(p[0], p[1]) !== key(pts[i - 1]![0], pts[i - 1]![1])));
+            if (next) return next;
+          }
+  // Better no wire than one that shorts two nets: the caller says it found no way.
+  return d;
 }
 
 /**
@@ -175,12 +209,14 @@ export function joinI2c(d: ElectronicsDesign, sheetId: Id, groupId: Id): { desig
     if (pair) tScl = [pair];
   }
   if (sda && tSda) {
+    const was = next;
     next = joinPoint(next, sheetId, sda.at, tSda.at);
-    joined.push(`${sda.point.name} to ${tSda.text}`);
+    if (next !== was) joined.push(`${sda.point.name} to ${tSda.text}`);
   }
   if (scl && tScl?.[0]) {
+    const was = next;
     next = joinPoint(next, sheetId, scl.at, tScl[0].at);
-    joined.push(`${scl.point.name} to ${tScl[0].text}`);
+    if (next !== was) joined.push(`${scl.point.name} to ${tScl[0].text}`);
   }
   return { design: next, joined };
 }
@@ -192,6 +228,8 @@ const PICO_ADC = new Set([26, 27, 28]);
 // The Pico family's UART pins (same tables): UART0 and UART1 transmit on these, and receive on the pin after each.
 const PICO_UART_TX = new Set([0, 4, 8, 12, 16]);
 const PICO_UART_RX = new Set([1, 5, 9, 13, 17]);
+
+const NO_WAY = "I found no clear way for a wire. Move the block closer to what it joins and try again.";
 
 /**
  * Join it for me (#943): joins every open point of a block that has one clear place to go. I2C goes to a bus as a
@@ -255,8 +293,10 @@ export function joinAll(
         leave(`Nothing on the sheet supplies ${point.volts ?? "the voltage it needs"} yet.`);
         continue;
       }
+      const was = next;
       next = joinPoint(next, sheetId, open.at, fits.at);
-      joined.push(`${point.name} to ${fits.text}`);
+      if (next === was) leave(NO_WAY);
+      else joined.push(`${point.name} to ${fits.text}`);
       continue;
     }
     // A signal: a free pin of a microcontroller that can do the job.
@@ -298,8 +338,10 @@ export function joinAll(
       );
       continue;
     }
+    const was = next;
     next = joinPoint(next, sheetId, open.at, pin.at);
-    joined.push(`${point.name} to ${pin.text}`);
+    if (next === was) leave(NO_WAY);
+    else joined.push(`${point.name} to ${pin.text}`);
   }
   return { design: next, joined, left };
 }

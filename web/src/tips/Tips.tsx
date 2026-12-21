@@ -75,6 +75,11 @@ export function tips(): Tip[] {
       text: "In Components, choose Blocks for ready-made circuits: a motor driver, a LiPo charger, a regulator. Place one, then use Connect to… on its card to join its points.",
     },
     {
+      id: "electronics-ask-ai",
+      title: "Describe a circuit",
+      text: "On the Electronics tab, press Ask AI and describe a circuit. It places blocks, joins them and runs the rules check.",
+    },
+    {
       id: "electronics-group",
       title: "Group parts on a schematic",
       text: `Pick some parts and press ${formatCombo("mod+g")} to put them in an outline that moves as one.`,
