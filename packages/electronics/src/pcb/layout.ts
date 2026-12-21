@@ -61,6 +61,21 @@ export function layOut(d: ElectronicsDesign, opts: AutorouteOptions = {}): Layou
     early.unshift(...more);
     shut.push(...cut);
   }
+  // A wide track cannot always reach a fine-pitch pin (a 1 mm track to a motor driver's 0.4 mm lead). Nets it found no
+  // way for, that were put in the Power class only for their current, go once more at the board's own width; they are
+  // widened below where there is room, and the board check says where they are still thin (#961).
+  const before = new Set((d.board.classes ?? []).flatMap((c) => c.nets));
+  const stuck = [...new Set(best!.failed.map((f) => f.net))].filter(
+    (n) => n !== ground && !before.has(n) && design.board!.classes.some((c) => c.nets.includes(n)),
+  );
+  if (stuck.length) {
+    const narrow = {
+      ...design,
+      board: { ...design.board!, classes: design.board!.classes.map((c) => ({ ...c, nets: c.nets.filter((n) => !stuck.includes(n)) })) },
+    };
+    const got = oneGo(narrow, nl, ground, [...stuck, ...early], shut, opts);
+    if (got.failed.length < best!.failed.length) best = got;
+  }
   let out = best!;
   // Vias every few millimetres join the two pours, so a piece a track has cut off on one side is joined on the other.
   let stitched = 0;

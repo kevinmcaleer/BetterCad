@@ -78,12 +78,18 @@ export interface Picture {
   name: string;
 }
 
+/** What a tool tells the AI. */
+export interface ToolSaid {
+  result: string;
+  error?: boolean;
+}
+
 /** What one round of the loop reports to the panel. */
 export interface AgentEvents {
   /** Words from the AI, as each reply arrives. */
   onText: (text: string) => void;
   /** Runs a tool against the model and returns what to tell the AI. */
-  onTool: (name: string, input: unknown) => { result: string; error?: boolean };
+  onTool: (name: string, input: unknown) => ToolSaid | Promise<ToolSaid>;
   /** A request to the AI is about to go out: the wait for its reply starts. */
   onRound?: (round: number) => void;
 }
@@ -236,13 +242,13 @@ async function askClaude(args: AskArgs): Promise<void> {
       if (body.stop_reason === "max_tokens") throw new AiError("The answer ran too long. Ask for a smaller step.");
       return;
     }
-    history.push({
-      role: "user",
-      content: calls.map((c) => {
-        const out = args.onTool(c.name ?? "", c.input ?? {});
-        return { type: "tool_result", tool_use_id: c.id, content: out.result, ...(out.error ? { is_error: true } : {}) };
-      }),
-    });
+    // One at a time, in order: a tool may take a while (laying a board out), and the next works on what it left.
+    const results = [];
+    for (const c of calls) {
+      const out = await args.onTool(c.name ?? "", c.input ?? {});
+      results.push({ type: "tool_result", tool_use_id: c.id, content: out.result, ...(out.error ? { is_error: true } : {}) });
+    }
+    history.push({ role: "user", content: results });
   }
   throw new AiError(`The AI took more than ${MAX_ROUNDS} rounds, so it was stopped. What it made so far is in the model.`);
 }
@@ -302,7 +308,7 @@ async function askOpenAi(args: AskArgs): Promise<void> {
     if (!msg.tool_calls?.length) return;
     for (const c of msg.tool_calls) {
       const input = parseArgs(c.function.arguments);
-      const out = input === null ? { result: "The arguments weren't valid JSON. Send them again.", error: true } : args.onTool(c.function.name, input);
+      const out = input === null ? { result: "The arguments weren't valid JSON. Send them again.", error: true } : await args.onTool(c.function.name, input);
       history.push({ role: "tool", tool_call_id: c.id, content: out.error ? `Error: ${out.result}` : out.result });
     }
   }
@@ -359,13 +365,12 @@ async function askGemini(args: AskArgs): Promise<void> {
     for (const p of content.parts) if (p.text?.trim() && !p.thought) args.onText(p.text);
     const calls = content.parts.filter((p) => p.functionCall);
     if (!calls.length) return;
-    history.push({
-      role: "user",
-      parts: calls.map((p) => {
-        const out = args.onTool(p.functionCall!.name, p.functionCall!.args ?? {});
-        return { functionResponse: { name: p.functionCall!.name, response: out.error ? { error: out.result } : { result: out.result } } };
-      }),
-    });
+    const answers = [];
+    for (const p of calls) {
+      const out = await args.onTool(p.functionCall!.name, p.functionCall!.args ?? {});
+      answers.push({ functionResponse: { name: p.functionCall!.name, response: out.error ? { error: out.result } : { result: out.result } } });
+    }
+    history.push({ role: "user", parts: answers });
   }
   throw new AiError(`The AI took more than ${MAX_ROUNDS} rounds, so it was stopped. What it made so far is in the model.`);
 }

@@ -1,4 +1,5 @@
-import { placePart, freeSpotOnSheet } from "../edit";
+import { addLabel, placePart, freeSpotOnSheet } from "../edit";
+import { placedPins } from "../nets";
 import { q } from "../geom";
 import {
   emptyBoard,
@@ -108,6 +109,8 @@ export function applyStandard(
     const placed = placePart(next, sheet.id, def, freeSpotOnSheet(next, sheet, def), { value: std.connector.value, pkg: std.connector.pkg });
     next = placed.design;
     host = placed.part.id;
+    // Its ground pins join the blocks' ground by name, as a block's own do.
+    for (const pin of placedPins(next)) if (pin.part === host && pin.name === "GND") next = addLabel(next, sheet.id, "GND", pin.at[0], pin.at[1]);
     said.push(`Added ${std.connector.value}, with every pin named.`);
   }
   const board = next.board ?? emptyBoard();
