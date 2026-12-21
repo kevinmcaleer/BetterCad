@@ -1,0 +1,49 @@
+name: Ask AI evals
+
+# Runs the Ask AI evals (web/src/ai/evals) against a real AI, by hand only: each run costs money on the key in the
+# ANTHROPIC_API_KEY secret. The reports go on the run's summary page and in the ai-evals artifact, with a .bcad of
+# each result to open in BetterCad.
+on:
+  workflow_dispatch:
+    inputs:
+      case:
+        description: Eval to run (blank for all)
+        required: false
+        default: rp2350-robot
+      model:
+        description: Claude model
+        required: false
+        default: claude-opus-5-5
+      runs:
+        description: Runs of each eval (an AI answers differently each time)
+        required: false
+        default: "1"
+
+permissions:
+  contents: read
+
+jobs:
+  evals:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - run: npm ci
+      - run: npm run eval:ai -- --model "$MODEL" --runs "$RUNS" ${CASE:+--case "$CASE"}
+        env:
+          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+          MODEL: ${{ inputs.model }}
+          RUNS: ${{ inputs.runs }}
+          CASE: ${{ inputs.case }}
+      - if: always()
+        run: cat eval-results/*.md >> "$GITHUB_STEP_SUMMARY" || true
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: ai-evals
+          path: eval-results/
+          retention-days: 30

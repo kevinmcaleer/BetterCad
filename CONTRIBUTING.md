@@ -49,6 +49,22 @@ change is a bug, fix it. If it is deliberate (a better fillet, an OCCT upgrade):
 
 Fixtures work the same way, with `NIGHTLY=1 UPDATE_GOLDEN=1 npm run test:nightly`. See `fixtures/README.md`.
 
+## Ask AI evals
+
+An eval (`web/src/ai/evals`) is a request a person might type into Ask AI, their reply to its plan, and checks on what
+came out: each thing the request asks for, read from the circuit rather than from part names; the rules check, push,
+routing and board check; and how the AI answered (plan first, owns up to gaps, brand voice). It calls a real AI, so it
+never runs in CI:
+
+```sh
+ANTHROPIC_API_KEY=sk-ant-… npm run eval:ai -- --case rp2350-robot --runs 3
+```
+
+`--provider openai|gemini` takes `OPENAI_API_KEY` or `GEMINI_API_KEY`, and `--model` picks the model. Each run writes a
+report and a `.bcad` to `eval-results/` (ignored by git). The "Ask AI evals" workflow does the same by hand on GitHub
+with the `ANTHROPIC_API_KEY` secret. Each case's test scores a scripted best build with today's tools, so a change that
+lets the AI do more moves that test: update its list of passing checks in the same PR.
+
 ## The design-thinking check
 
 Every new feature or change passes this check before it is built, and the pull request answers it. It keeps BetterCad
