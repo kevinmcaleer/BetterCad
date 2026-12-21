@@ -276,6 +276,8 @@ export interface BodyOp {
     | "deleteFace"
     | "replaceFace"
     | "mergeFaces"
+    | "closeHoles"
+    | "removeLoose"
     | "hole"
     | "plug";
   /** Edges (fillet, chamfer) or faces left open (shell), numbered on the part as it was before this op. */
@@ -628,9 +630,22 @@ export interface FinishFeature extends FeatureBase {
    * Push/pull (#65) moves one flat face along its normal: out joins, in cuts. Offset face (#264) moves several faces,
    * flat or round, with their neighbours stretched to meet them. Both sizes are signed: out is positive.
    */
-  type: "fillet" | "chamfer" | "shell" | "pushpull" | "offsetFace" | "thicken" | "extend" | "untrim" | "mergeFaces" | "deleteFace" | "replaceFace";
+  type:
+    | "fillet"
+    | "chamfer"
+    | "shell"
+    | "pushpull"
+    | "offsetFace"
+    | "thicken"
+    | "extend"
+    | "untrim"
+    | "mergeFaces"
+    | "closeHoles"
+    | "removeLoose"
+    | "deleteFace"
+    | "replaceFace";
   part: string;
-  /** Edges for fillet, chamfer, extend and untrim (#878, an edge of each hole); faces to leave open for shell or to delete (#884); none for Merge faces (#881). */
+  /** Edges for fillet, chamfer, extend and untrim (#878, an edge of each hole); faces to leave open for shell or to delete (#884); none for Merge faces (#881) or Close holes (#864, where `size` is the biggest hole to close, 0 for all) or Remove loose bits (#865, where `size` is the biggest piece to remove, 0 for 2% of the body). */
   refs: number[];
   /**
    * The same edges or faces by their names (#47), so they are found again when an earlier step changes the body.
@@ -1188,6 +1203,8 @@ export const FEATURE_LABEL: Record<FeatureType, string> = {
   deleteFace: "Delete face",
   replaceFace: "Replace face",
   mergeFaces: "Merge faces",
+  closeHoles: "Close holes",
+  removeLoose: "Remove loose bits",
   surface: "Offset surface",
   revolve: "Revolve",
   loft: "Loft",
@@ -1340,6 +1357,8 @@ const BUILT = new Set<string>([
   "extend",
   "untrim",
   "mergeFaces",
+  "closeHoles",
+  "removeLoose",
   "deleteFace",
   "replaceFace",
   "surface",
@@ -2254,6 +2273,16 @@ export function build(doc: ModelDoc, upTo = doc.features.length): Build {
         t.ops = [...(t.ops ?? []), { op: f.type, refs: [...f.refs], ...(f.names ? { names: [...f.names] } : {}), feature: f.id }];
         break;
       }
+      case "closeHoles":
+      case "removeLoose": {
+        const t = parts[find(f.part)];
+        if (!t) {
+          failed.set(f.id, f.type === "closeHoles" ? "The body whose holes it closes is gone" : "The body it tidies is gone");
+          break;
+        }
+        t.ops = [...(t.ops ?? []), { op: f.type, refs: [], ...(f.size > 0 ? { size: f.size } : {}), feature: f.id }];
+        break;
+      }
       case "deleteFace": {
         const t = parts[find(f.part)];
         if (!t) {
@@ -2930,6 +2959,8 @@ export function featureParts(f: Feature): string[] {
     case "extend":
     case "untrim":
     case "mergeFaces":
+    case "closeHoles":
+    case "removeLoose":
     case "deleteFace":
     case "hole":
     case "mount":
@@ -3112,6 +3143,10 @@ export function featureSummary(doc: ModelDoc, f: Feature): string {
     }
     case "mergeFaces":
       return `Faces of ${who([f.part])} on the same surface`;
+    case "closeHoles":
+      return f.size > 0 ? `Holes of ${who([f.part])} up to ${f.size} mm across` : `Every hole of ${who([f.part])}`;
+    case "removeLoose":
+      return f.size > 0 ? `Pieces of ${who([f.part])} under ${f.size} mm across` : `Small separate pieces of ${who([f.part])}`;
     case "deleteFace": {
       const n = f.refs.length;
       return `${n === 1 ? "1 face" : `${n} faces`} off ${who([f.part])}, ${f.open ? "left open" : "healed"}`;
@@ -3264,6 +3299,8 @@ export function updateFinish(doc: ModelDoc, id: string, change: Partial<FinishPa
           f.type !== "extend" &&
           f.type !== "untrim" &&
           f.type !== "mergeFaces" &&
+          f.type !== "closeHoles" &&
+          f.type !== "removeLoose" &&
           f.type !== "deleteFace" &&
           f.type !== "replaceFace")
       )

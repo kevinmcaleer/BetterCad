@@ -41,6 +41,8 @@ import {
   extend,
   isSurface,
   mergeFaces,
+  closeHoles,
+  removeLoose,
   openEdges,
   patch,
   replaceFaces,
@@ -100,14 +102,11 @@ export interface BuiltBody {
 export interface GeometryReport extends MeshReport {
   /**
    * For an imported mesh: faults that were in the file and that importing put right, so the body no longer has them.
-   * Triangles facing the wrong way, and whole skins inside out.
+   * Triangles facing the wrong way, whole skins inside out, and triangles with no area or in the file twice (left out).
    */
-  tidied?: { flipped: number; insideOut: number };
-  /**
-   * For an imported mesh with no gaps that still did not sew into one solid: a triangle with no area or one in the
-   * file twice does that. How many of each the file has.
-   */
-  unsewn?: { flat: number; repeated: number };
+  tidied?: { flipped: number; insideOut: number; flat: number; repeated: number };
+  /** For an imported mesh with no gaps that still did not sew into one solid. */
+  unsewn?: true;
 }
 
 /** What a mesh body was made from (#437), in the world, and whether its mesh has gaps. */
@@ -413,7 +412,7 @@ export class ModelBuilder {
   /**
    * Check geometry (#859): what is wrong with a body's skin as it stands in the model, in the world, read from the
    * mesh it is drawn with. Importing a mesh sews its triangles, which turns flipped ones and an inside-out skin
-   * round, so for an import no step has changed the file is checked too: `tidied` says what was put right on the way
+   * round and leaves out flat and repeated ones, so for an import no step has changed the file is checked too: `tidied` says what was put right on the way
    * in, and `unsewn` why a mesh with no gaps still isn't a solid. `check` is loaded by the caller.
    */
   checkGeometry(doc: ModelDoc, upTo: number | undefined, body: string, check: typeof checkMesh): GeometryReport {
@@ -429,9 +428,9 @@ export class ModelBuilder {
       if (t) {
         const count = (kind: MeshProblemKind) => file.problems.find((x) => x.kind === kind)?.count ?? 0;
         const file = check(t);
-        const tidied = { flipped: count("flipped"), insideOut: count("insideOut") };
-        if (tidied.flipped || tidied.insideOut) report.tidied = tidied;
-        if (!m.open && !elements(this.oc, made.shape, "solid").length) report.unsewn = { flat: count("sliver"), repeated: count("duplicate") };
+        const tidied = { flipped: count("flipped"), insideOut: count("insideOut"), flat: count("sliver"), repeated: count("duplicate") };
+        if (tidied.flipped || tidied.insideOut || tidied.flat || tidied.repeated) report.tidied = tidied;
+        if (!m.open && !elements(this.oc, made.shape, "solid").length) report.unsewn = true;
       }
     }
     return report;
@@ -640,7 +639,13 @@ export class ModelBuilder {
           else if (o.op === "untrim") s = untrim(oc, s, refs);
           else if (o.op === "deleteFace") s = deleteFaces(oc, s, refs);
           else if (o.op === "mergeFaces") s = mergeFaces(oc, s);
-          else if (o.op === "unface") {
+          else if (o.op === "closeHoles") {
+            s = closeHoles(oc, s, o.size).shape;
+            open = isSurface(oc, s);
+          } else if (o.op === "removeLoose") {
+            s = removeLoose(oc, s, o.size).shape;
+            open = isSurface(oc, s);
+          } else if (o.op === "unface") {
             s = withoutFaces(oc, s, refs);
             open = true;
           } else if (o.op === "hole") s = holes(oc, s, o.holes!, namer);

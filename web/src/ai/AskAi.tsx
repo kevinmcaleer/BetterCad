@@ -51,6 +51,12 @@ export interface AskAiProps {
   account?: AccountKeys | null;
   /** Where the person is working: in Electronics the AI places and joins circuit blocks instead of building a part (#946). */
   workspace?: "model" | "electronics";
+  /**
+   * Shows the schematic, the board or the 3D model. A circuit board is built in that order (Kev, 2026-12-21): the
+   * schematic while blocks are placed and joined, the board while it is laid out, then the 3D model made from each
+   * part's own body.
+   */
+  onView?: (view: "schematic" | "pcb" | null) => void;
 }
 
 type Entry =
@@ -104,6 +110,18 @@ async function readPicture(file: File): Promise<Picture> {
     if (!types.includes(file.type)) throw new Error(`${file.name} isn't a picture this page can send. Try a PNG or JPEG.`);
   }
   return { mediaType, data, name: file.name };
+}
+
+/** Words that ask for a printed part to hold a board, not the board itself. */
+const HOLDER = /\b(case|enclosure|housing|mount|holder|bracket|stand|lid|cover|box|tray|shell|clip)(e?s)?\b/i;
+const BOARD = /\b(pcbs?|printed circuit|circuit ?boards?|schematics?|circuits?|perf ?boards?|strip ?boards?|hats?|shields?)\b/i;
+
+/**
+ * True when a question asks for a circuit or a circuit board to be designed, so it is built in Electronics from its
+ * schematic, whichever workspace it was asked in. A case or mount for a board is a printed part, so it stays. (pure)
+ */
+export function wantsBoard(question: string): boolean {
+  return BOARD.test(question) && !HOLDER.test(question);
 }
 
 /** The first few words of a question, for the undo label. (pure) */
@@ -219,6 +237,7 @@ export function AskAi(p: AskAiProps) {
     if (p.readOnly) return add({ kind: "problem", text: "This model can't be changed here. Open a copy to build on it." });
     const s = readSettings();
     if (!s.key) return setSetup(true);
+    const apiKey = s.key;
     const wrong = keyProblem(s.provider, s.key);
     if (wrong) {
       setNotice(`The saved key won't work. ${wrong}`);
@@ -226,12 +245,12 @@ export function AskAi(p: AskAiProps) {
     }
     // A different AI or model starts a new conversation: each keeps its history in its own form.
     // So does the other workspace, which has tools and instructions of its own.
-    const circuit = p.workspace === "electronics";
-    const talk = `${s.provider}:${s.model}${circuit ? ":electronics" : ""}`;
-    if (historyFor.current !== talk) {
+    const talkFor = (circuit: boolean) => `${s.provider}:${s.model}${circuit ? ":electronics" : ""}`;
+    const fresh = (circuit: boolean) => {
+      if (historyFor.current === talkFor(circuit)) return;
       history.current = [];
-      historyFor.current = talk;
-    }
+      historyFor.current = talkFor(circuit);
+    };
     const sent = pictures;
     setText("");
     setPictures([]);
@@ -244,49 +263,95 @@ export function AskAi(p: AskAiProps) {
     const label = answerLabel(question);
     const made = new Set<string>();
     let changed = false;
-    const before = p.getDoc();
+    let laidOut = false;
+
+    /** One conversation with the AI, with the model's tools or the circuit's. True when it handed over to Electronics. */
+    const talk = async (circuit: boolean): Promise<boolean> => {
+      fresh(circuit);
+      // Stopped by the person, or by the hand-over to Electronics.
+      const round = new AbortController();
+      const onStop = () => round.abort();
+      controller.signal.addEventListener("abort", onStop);
+      let handedOver = false;
+      try {
+        // The sketch solver, so the sketches the AI draws solve as the Sketch tool's do. Without it they still build.
+        const solver: SketchSolver | undefined = circuit ? undefined : await loadSolver().catch(() => undefined);
+        // The circuit tools and the parts library load only when Ask AI is used in Electronics.
+        const board = circuit ? await import("./electronicsTools") : null;
+        const pack = circuit ? await import("../electronics/starter").then((m) => m.loadStarter()).catch(() => null) : null;
+        const start = p.getDoc();
+        await ask(s.provider, {
+          ...(board ? { tools: board.ELECTRONICS_TOOLS, system: board.ELECTRONICS_PROMPT } : {}),
+          apiKey,
+          model: s.model,
+          history: history.current,
+          text: board
+            ? `The schematic now:\n${board.describeCircuit(start)}\n\n${question || "Build the circuit in the picture."}`
+            : `The model now:\n${describeModel(start)}\n\n${question || "Build the part in the picture."}`,
+          pictures: sent,
+          signal: round.signal,
+          onText: (t) => add({ kind: "ai", text: t.trim() }),
+          onRound: () => {
+            setWaitFrom(Date.now());
+            setNow(Date.now());
+          },
+          onTool: async (name, input) => {
+            if (round.signal.aborted) return { result: "Stopped by the person.", error: true };
+            const d = p.getDoc();
+            // Laying a board out runs in the router's worker and takes a while (#961).
+            const laying = !!board && name === "lay_out_board";
+            if (laying) add({ kind: "step", text: "Laying the board out. This can take half a minute." });
+            const out = laying
+              ? await board.layOutTool(d, (design) => layOutInWorker(design, controller.signal))
+              : board
+                ? board.runElectronicsTool(d, name, input, pack)
+                : runTool(d, name, input, solver);
+            if (out.doc !== d) {
+              p.apply(() => out.doc, label, key);
+              changed = true;
+            }
+            out.made?.forEach((id) => made.add(id));
+            // The board, once the schematic is on it; the 3D model once it is laid out.
+            if (board && !out.error && name === "push_to_board") p.onView?.("pcb");
+            if (board && !out.error && name === "lay_out_board") laidOut = true;
+            if (out.plan) showPlan(out.plan);
+            else if (name !== "get_model" && name !== "get_circuit") add({ kind: "step", text: out.note ?? out.result, error: out.error });
+            // A circuit board asked for in Model: stop here and ask again in Electronics, from the schematic.
+            if (!board && "electronics" in out && out.electronics) {
+              handedOver = true;
+              round.abort();
+            }
+            return out;
+          },
+        });
+      } catch (e) {
+        if (!handedOver) throw e;
+      } finally {
+        controller.signal.removeEventListener("abort", onStop);
+      }
+      return handedOver;
+    };
+
     try {
-      // The sketch solver, so the sketches the AI draws solve as the Sketch tool's do. Without it they still build.
-      const solver: SketchSolver | undefined = circuit ? undefined : await loadSolver().catch(() => undefined);
-      // The circuit tools and the parts library load only when Ask AI is used in Electronics.
-      const board = circuit ? await import("./electronicsTools") : null;
-      const pack = circuit ? await import("../electronics/starter").then((m) => m.loadStarter()).catch(() => null) : null;
-      await ask(s.provider, {
-        ...(board ? { tools: board.ELECTRONICS_TOOLS, system: board.ELECTRONICS_PROMPT } : {}),
-        apiKey: s.key,
-        model: s.model,
-        history: history.current,
-        text: board
-          ? `The schematic now:\n${board.describeCircuit(before)}\n\n${question || "Build the circuit in the picture."}`
-          : `The model now:\n${describeModel(before)}\n\n${question || "Build the part in the picture."}`,
-        pictures: sent,
-        signal: controller.signal,
-        onText: (t) => add({ kind: "ai", text: t.trim() }),
-        onRound: () => {
-          setWaitFrom(Date.now());
-          setNow(Date.now());
-        },
-        onTool: async (name, input) => {
-          if (controller.signal.aborted) return { result: "Stopped by the person.", error: true };
-          const d = p.getDoc();
-          // Laying a board out runs in the router's worker and takes a while (#961).
-          const laying = !!board && name === "lay_out_board";
-          if (laying) add({ kind: "step", text: "Laying the board out. This can take half a minute." });
-          const out = laying
-            ? await board.layOutTool(d, (design) => layOutInWorker(design, controller.signal))
-            : board
-              ? board.runElectronicsTool(d, name, input, pack)
-              : runTool(d, name, input, solver);
-          if (out.doc !== d) {
-            p.apply(() => out.doc, label, key);
-            changed = true;
-          }
-          out.made?.forEach((id) => made.add(id));
-          if (out.plan) showPlan(out.plan);
-          else if (name !== "get_model" && name !== "get_circuit") add({ kind: "step", text: out.note ?? out.result, error: out.error });
-          return out;
-        },
-      });
+      // A circuit board starts from its schematic. Asked for in Model, it goes straight to Electronics; failing that, the
+      // AI can hand it over itself (open_electronics).
+      const toBoard = p.workspace !== "electronics" && wantsBoard(question);
+      if (toBoard) {
+        add({ kind: "step", text: "A circuit board starts from its schematic, so this opens Electronics." });
+        p.onView?.("schematic");
+      }
+      if ((await talk(toBoard || p.workspace === "electronics")) && !controller.signal.aborted) {
+        // This conversation stopped part way, so the Model one starts afresh next time.
+        history.current = [];
+        historyFor.current = "";
+        p.onView?.("schematic");
+        await talk(true);
+      }
+      // Laid out: the board in 3D, each part as its own body.
+      if (laidOut && !controller.signal.aborted) {
+        p.onView?.(null);
+        p.show([]);
+      }
     } catch (e) {
       add({ kind: "problem", text: e instanceof Error ? e.message : String(e) });
       // A turned-down key: open the setup so it can be pasted again.

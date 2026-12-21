@@ -31,6 +31,7 @@ export type ToolId =
   | "deleteFace"
   | "replaceFace"
   | "checkGeometry"
+  | "closeHoles"
   | "hole"
   | "mount"
   | "gear"
@@ -206,6 +207,13 @@ export const TOOLS: Tool[] = [
   },
   { id: "untrim", label: "Untrim", icon: "untrim", title: "Take a hole out of a surface's face", help: "Click an edge of a hole in a surface." },
   {
+    id: "closeHoles",
+    label: "Close holes",
+    icon: "closeHoles",
+    title: "Fill every hole of a surface or an import with gaps",
+    help: "Click a body with holes.",
+  },
+  {
     id: "mergeFaces",
     label: "Merge faces",
     icon: "mergeFaces",
@@ -276,6 +284,7 @@ export const TOOL_GROUPS: { id: string; label: string; tools: Tool[] }[] = [
       "replaceFace",
       "boundaryFill",
       "checkGeometry",
+      "closeHoles",
     ]),
   },
 ];

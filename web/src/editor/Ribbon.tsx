@@ -247,8 +247,16 @@ export const RIBBON: Record<Exclude<RibbonTab, "sketch">, Group[]> = {
     {
       id: "check",
       label: "Check",
-      sections: [["", [{ id: "tool.checkGeometry", short: "Check" }]]],
-      pins: ["tool.checkGeometry"],
+      sections: [
+        [
+          "",
+          [
+            { id: "tool.checkGeometry", short: "Check" },
+            { id: "tool.closeHoles", short: "Close holes" },
+          ],
+        ],
+      ],
+      pins: ["tool.checkGeometry", "tool.closeHoles"],
     },
   ],
 };

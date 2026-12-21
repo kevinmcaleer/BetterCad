@@ -155,6 +155,7 @@ export const unstitch = "M2 8l7-3v12l-7 3zM22 8l-7-3v12l7 3zM11 11l2 2M13 11l-2 
 export const trimSurface = "M3 14l6-3v6l-6 3zM21 10l-6 3v6l6-3zM12 3v18M10 9l4 4M14 9l-4 4";
 export const extendSurface = "M3 9l8-4v12l-8 4zM11 5l6-3M11 17l6-3M17 2v12M19 8h3M20.5 6.5 22 8l-1.5 1.5";
 export const untrim = "M3 12l9-5 9 5-9 5zM12 10.2a2.6 1.5 0 1 0 0 3.6 2.6 1.5 0 1 0 0-3.6M12 2v4M10.5 4.5 12 6l1.5-1.5";
+export const closeHoles = "M3 12l9-5 9 5-9 5zM9.5 12l2.5-1.4 2.5 1.4-2.5 1.4zM12 3v4M10 5h4";
 export const mergeFaces = "M3 12l9-5 9 5-9 5zM7.5 9.5l9 5M9 13h2M13 11h2";
 /** A box drawn inside the open walls round it. */
 export const boundaryFill = "M3 8l9-4 9 4v10l-9 4-9-4zM3 8l9 4 9-4M12 12v10M8 12.5l4 1.8 4-1.8v3.4l-4 1.8-4-1.8z";
@@ -378,6 +379,7 @@ export const ICONS = {
   extendSurface,
   untrim,
   mergeFaces,
+  closeHoles,
   ruled,
   deleteFace,
   replaceFace,

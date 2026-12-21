@@ -2,7 +2,7 @@ import { createRef } from "react";
 import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 import type { GeometryReport } from "@bettercad/kernel";
-import { newDoc, type Part } from "../state/document";
+import { addPart, newDoc, type Part } from "../state/document";
 import type { View3DHandle } from "../viewport/View3D";
 import { CheckTool } from "./CheckTool";
 import { answers } from "./problems";
@@ -10,7 +10,7 @@ import { answers } from "./problems";
 const box = { id: "b", name: "Box 1" } as Part;
 const sound: GeometryReport = { triangles: 12, shells: 1, closed: true, oriented: true, outward: true, volume: 8000, problems: [] };
 const broken: GeometryReport = {
-  tidied: { flipped: 3, insideOut: 1 },
+  tidied: { flipped: 3, insideOut: 1, flat: 0, repeated: 2 },
   triangles: 1200,
   shells: 1,
   closed: false,
@@ -40,8 +40,9 @@ function open(report: GeometryReport | Error, first: string | null = "b") {
   const call = vi.fn(() => Object.assign(report instanceof Error ? Promise.reject(report) : Promise.resolve(report), { cancel: vi.fn() }));
   const onHelp = vi.fn();
   const onClose = vi.fn();
-  render(<CheckTool doc={newDoc()} at={0} parts={[box]} first={first} call={call as never} view={view} onHelp={onHelp} onClose={onClose} />);
-  return { fitBox, call, onHelp, onClose };
+  const record = vi.fn();
+  render(<CheckTool doc={newDoc()} at={0} parts={[box]} first={first} call={call as never} view={view} record={record} onHelp={onHelp} onClose={onClose} />);
+  return { fitBox, call, onHelp, onClose, record };
 }
 
 describe("Check geometry card (#861)", () => {
@@ -60,13 +61,36 @@ describe("Check geometry card (#861)", () => {
     expect(screen.queryByRole("list", { name: "Problems found" })).not.toBeInTheDocument();
   });
   it("says when an import with no gaps is still not a solid, and does not call it sound", async () => {
-    open({ ...sound, unsewn: { flat: 1, repeated: 0 } });
+    open({ ...sound, unsewn: true });
     expect(
       await screen.findByText(
-        "This import has no gaps, but it did not join into one solid, so it can't be combined or cut. The file has 1 triangle with no area, which does that. Clean the file in a slicer and import it again.",
+        "This import has no gaps, but it did not join into one solid, so it can't be combined or cut. Clean the file in a slicer and import it again.",
       ),
     ).toBeInTheDocument();
     expect(screen.queryByText(/Nothing wrong found/)).not.toBeInTheDocument();
+  });
+  it("offers Close holes where a hole is found, and records it as a step", async () => {
+    const x = open(broken);
+    fireEvent.click(await screen.findByRole("button", { name: "Close holes" }));
+    expect(x.record).toHaveBeenCalledWith(expect.any(Function), "Close holes");
+    const step = x.record.mock.calls[0]![0](addPart(newDoc(), "box", "b"), undefined).features.at(-1);
+    expect(step).toMatchObject({ type: "closeHoles", part: "b" });
+  });
+  it("offers Remove loose bits where the check finds some", async () => {
+    const x = open({
+      ...sound,
+      shells: 2,
+      problems: [{ kind: "loose", count: 1, groups: [{ box: { min: [20, 0, 0], max: [20.1, 0.1, 0.1] }, count: 4, tris: [], mesh: [] }] }],
+    });
+    fireEvent.click(await screen.findByRole("button", { name: "Remove loose bits" }));
+    const step = x.record.mock.calls[0]![0](addPart(newDoc(), "box", "b"), undefined).features.at(-1);
+    expect(step).toMatchObject({ type: "removeLoose", part: "b" });
+    expect(screen.queryByRole("button", { name: "Close holes" })).not.toBeInTheDocument();
+  });
+  it("offers no repair for a sound body", async () => {
+    open(sound);
+    await screen.findByText(/Nothing wrong found/);
+    expect(screen.queryByRole("button", { name: "Close holes" })).not.toBeInTheDocument();
   });
   it("lists each problem in plain words and steps the view through its places", async () => {
     const x = open(broken);
@@ -77,7 +101,9 @@ describe("Check geometry card (#861)", () => {
     expect(screen.getByText("No, it is open")).toBeInTheDocument();
     expect(screen.getByText(/2 kinds of problem found\./)).toBeInTheDocument();
     expect(
-      screen.getByText("Importing already turned 3 faces that pointed inwards and turned the part the right way out. The file itself still has those faults."),
+      screen.getByText(
+        "Importing already turned 3 faces that pointed inwards, turned the part the right way out and left out 2 repeated triangles. The file itself still has those faults.",
+      ),
     ).toBeInTheDocument();
     const holes = screen.getByRole("button", { name: /^2 holes/ });
     expect(holes).toHaveAttribute("aria-pressed", "false");

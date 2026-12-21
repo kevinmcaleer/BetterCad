@@ -39,6 +39,8 @@ import { meshSolid } from "./occt/imports";
 import { plug } from "./occt/plug";
 import {
   boundaryFill,
+  closeHoles,
+  removeLoose,
   deleteFaces,
   extend,
   mergeFaces,
@@ -757,6 +759,40 @@ const cases: Record<string, (oc: OC) => TopoDS_Shape> = {
       b,
       elements(oc, b, "face").flatMap((x, i) => (boundingBox(oc, x).max[2] > 20.01 ? [i] : [])),
     );
+  },
+  // Close holes (#864): a box with its top and one side taken off has one bent rim; a fan of triangles closes it.
+  "close-holes-bent": (oc) => {
+    const b = box(oc, { x: 20, y: 20, z: 20 });
+    const off = elements(oc, b, "face").flatMap((x, i) => {
+      const q = boundingBox(oc, x);
+      return q.min[2] > 9.99 || q.min[0] > 9.99 ? [i] : [];
+    });
+    return closeHoles(oc, withoutFaces(oc, b, off)).shape;
+  },
+  // Remove loose bits (#865): a cube sewn from triangles with a 0.1 mm speck beside it; the speck goes, a solid is left.
+  "remove-loose-speck": (oc) => {
+    const c = (i: number) => [i & 1 ? 10 : 0, i & 2 ? 10 : 0, i & 4 ? 10 : 0];
+    const cube = [
+      [0, 2, 3, 1],
+      [4, 5, 7, 6],
+      [0, 1, 5, 4],
+      [2, 6, 7, 3],
+      [0, 4, 6, 2],
+      [1, 3, 7, 5],
+    ].flatMap(([a, b, d, e]) => [a!, b!, d!, a!, d!, e!].flatMap(c));
+    const p = [
+      [20, 0, 0],
+      [20.1, 0, 0],
+      [20, 0.1, 0],
+      [20, 0, 0.1],
+    ];
+    const speck = [
+      [0, 2, 1],
+      [0, 1, 3],
+      [1, 2, 3],
+      [0, 3, 2],
+    ].flatMap((t) => t.flatMap((i) => p[i]!));
+    return removeLoose(oc, meshSolid(oc, Float32Array.from([...cube, ...speck])).shape).shape;
   },
   // Replace face (#884): a box's top gives way to the crest of a tube lying across it, 40 mm wide with its axis
   // 10 mm above the floor, so the sides grow up to meet it.

@@ -3,10 +3,17 @@ import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { build, newDoc, type ModelDoc } from "@bettercad/kernel/document";
 import { createStore } from "../state/store";
-import { AskAi, answerLabel } from "./AskAi";
+import { AskAi, answerLabel, wantsBoard } from "./AskAi";
 import { AiError, type AskArgs } from "./providers";
 
 const ask = vi.fn<(provider: string, a: AskArgs) => Promise<void>>();
+// The parts library, read from disk: the page would fetch it.
+vi.mock("../electronics/starter", async () => {
+  const { readFileSync } = await import("node:fs");
+  const { join } = await import("node:path");
+  const pack = JSON.parse(readFileSync(join(__dirname, "../../../packages/electronics/library/starter.json"), "utf8"));
+  return { loadStarter: async () => pack };
+});
 vi.mock("./providers", async (orig) => ({ ...(await orig<typeof import("./providers")>()), ask: (p: string, a: AskArgs) => ask(p, a) }));
 
 afterEach(() => {
@@ -229,6 +236,98 @@ describe("Ask AI", () => {
     await userEvent.click(screen.getByRole("button", { name: /New conversation/ }));
     expect(screen.queryByText("Made a base.")).toBeNull();
     expect(build(store.get()).parts).toHaveLength(1);
+  });
+
+  it("takes a circuit board the AI hands over from Model to Electronics, starting from the schematic", async () => {
+    localStorage.setItem("bettercad.ai.adult", "1");
+    sessionStorage.setItem("bettercad.ai.key.anthropic", "sk-ant-test");
+    const calls: AskArgs[] = [];
+    ask.mockImplementation(async (_p, a) => {
+      calls.push(a);
+      if (calls.length > 1) return a.onText("Here is the plan.");
+      await a.onTool("open_electronics", {});
+      // The next request goes out with the stopped signal, as the real loop's fetch would.
+      await a.onTool("add_shape", { shape: "box", name: "PCB" });
+      if (a.signal.aborted) throw new AiError("Stopped.");
+    });
+    const store = createStore<ModelDoc>(newDoc());
+    const onView = vi.fn();
+    render(
+      <AskAi
+        getDoc={store.get}
+        apply={(fn, label, key) => store.edit(fn, label, key)}
+        seal={store.seal}
+        undoLabel={store.undoLabel}
+        undo={store.undo}
+        show={vi.fn()}
+        onClose={vi.fn()}
+        workspace="model"
+        onView={onView}
+      />,
+    );
+    await userEvent.type(screen.getByLabelText("Describe what to build or change"), "a robot controller with an RP2350{Enter}");
+    expect(await screen.findByText("Here is the plan.")).toBeInTheDocument();
+    expect(onView.mock.calls).toEqual([["schematic"]]);
+    expect(calls).toHaveLength(2);
+    expect(calls[0].tools).toBeUndefined();
+    expect(calls[1].tools?.some((t) => t.name === "list_blocks")).toBe(true);
+    expect(calls[1].text).toMatch(/^The schematic now:[\s\S]*a robot controller with an RP2350$/);
+    expect(calls[1].history).toEqual([]);
+    expect(screen.getByText(/starts from its schematic/)).toBeInTheDocument();
+    expect(screen.queryByText(/Stopped/)).toBeNull();
+    // No box was built for the board.
+    expect(store.get().features).toHaveLength(0);
+  });
+
+  it("sends a board asked for in Model straight to the schematic, then shows the board once pushed", async () => {
+    localStorage.setItem("bettercad.ai.adult", "1");
+    sessionStorage.setItem("bettercad.ai.key.anthropic", "sk-ant-test");
+    const calls: AskArgs[] = [];
+    const onView = vi.fn();
+    ask.mockImplementation(async (_p, a) => {
+      calls.push(a);
+      expect(onView.mock.calls).toEqual([["schematic"]]);
+      await a.onTool("start_board", { standard: "arduino-uno-shield" });
+      await a.onTool("mark_unused_pins", { part: "A1" });
+      const pushed = await a.onTool("push_to_board", {});
+      expect(pushed.error, pushed.result).toBeFalsy();
+      expect(onView.mock.calls.at(-1)).toEqual(["pcb"]);
+      a.onText("Your board is laid out.");
+    });
+    const store = createStore<ModelDoc>(newDoc());
+    const show = vi.fn();
+    render(
+      <AskAi
+        getDoc={store.get}
+        apply={(fn, label, key) => store.edit(fn, label, key)}
+        seal={store.seal}
+        undoLabel={store.undoLabel}
+        undo={store.undo}
+        show={show}
+        onClose={vi.fn()}
+        workspace="model"
+        onView={onView}
+      />,
+    );
+    await userEvent.type(screen.getByLabelText("Describe what to build or change"), "Design a PCB for my robot{Enter}");
+    expect(await screen.findByText("Your board is laid out.")).toBeInTheDocument();
+    // Straight to the circuit tools: no round with the model's tools first.
+    expect(calls).toHaveLength(1);
+    expect(calls[0].tools?.some((t) => t.name === "push_to_board")).toBe(true);
+    expect(screen.getByText(/starts from its schematic/)).toBeInTheDocument();
+  });
+
+  it("tells a circuit board from a printed part that holds one", () => {
+    for (const q of [
+      "Design a PCB for my robot",
+      "an RP2350 circuit board with two motor drivers",
+      "a Raspberry Pi HAT with a servo driver",
+      "draw the schematic for an LED",
+      "a PCB with M3 mounting holes",
+    ])
+      expect(wantsBoard(q), q).toBe(true);
+    for (const q of ["a case for my PCB", "a mount for a circuit board", "an enclosure for my Arduino shield", "a phone stand", "a robot chassis"])
+      expect(wantsBoard(q), q).toBe(false);
   });
 
   it("labels an answer by its question", () => {

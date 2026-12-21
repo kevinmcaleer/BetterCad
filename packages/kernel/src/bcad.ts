@@ -82,6 +82,8 @@ const KNOWN: ReadonlySet<FeatureType> = new Set<FeatureType>([
   "deleteFace",
   "replaceFace",
   "mergeFaces",
+  "closeHoles",
+  "removeLoose",
   "surface",
   "hole",
   "decal",

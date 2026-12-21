@@ -188,6 +188,8 @@ const DRAW: Record<string, () => string> = {
     hiLine(path([P(1, -5, 0), P(1, 5, 0)], false), 1.2),
   // A sheet with its hole filled in: the fill in the accent.
   untrim: () => poly([P(-7, -6, 0), P(7, -6, 0), P(7, 6, 0), P(-7, 6, 0)], TOP) + sheet([P(-3, -3, 0), P(3, -3, 0), P(3, 3, 0), P(-3, 3, 0)]),
+  // A sheet with its hole filled in the accent.
+  closeHoles: () => poly([P(-7, -6, 0), P(7, -6, 0), P(7, 6, 0), P(-7, 6, 0)], TOP) + poly([P(-3, -3, 0), P(3, -3, 0), P(3, 3, 0), P(-3, 3, 0)], HI),
   // Two faces on one plane, the edge between them going (dashed).
   mergeFaces: () =>
     poly([P(-7, -6, 0), P(7, -6, 0), P(7, 6, 0), P(-7, 6, 0)], TOP) +

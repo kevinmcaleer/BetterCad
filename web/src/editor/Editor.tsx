@@ -1176,6 +1176,7 @@ export function Editor({ active = true, model, share: shareToken, sample, frame 
     tool === "extend" ||
     tool === "untrim" ||
     tool === "mergeFaces" ||
+    tool === "closeHoles" ||
     tool === "ruled" ||
     tool === "boundaryFill" ||
     tool === "deleteFace" ||
@@ -3289,6 +3290,7 @@ export function Editor({ active = true, model, share: shareToken, sample, frame 
             "extend",
             "untrim",
             "mergeFaces",
+            "closeHoles",
             "ruled",
             "boundaryFill",
             "deleteFace",
@@ -5059,6 +5061,7 @@ export function Editor({ active = true, model, share: shareToken, sample, frame 
                 <AskAi
                   start={ai.start}
                   workspace={eview ? "electronics" : "model"}
+                  onView={(view) => showView(view, store.get().electronics)}
                   getDoc={store.get}
                   apply={(fn, label, key) => store.edit(fn, label, key)}
                   seal={store.seal}
@@ -5468,6 +5471,7 @@ export function Editor({ active = true, model, share: shareToken, sample, frame 
                     first={parts.find((p) => selection.includes(p.id))?.id ?? null}
                     call={kernel.call}
                     view={vp.ref}
+                    record={record}
                     onHelp={setCheckHelp}
                     onClose={() => setTool("select")}
                   />

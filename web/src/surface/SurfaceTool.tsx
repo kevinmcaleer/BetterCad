@@ -284,6 +284,19 @@ export function SurfacePanel({ x, preview, onCancel }: { x: SurfaceSession; prev
       </FeaturePanel>
     );
   }
+  if (x.tool === "closeHoles") {
+    return (
+      <FeaturePanel title="Close holes" icon="closeHoles" cancel={cancel} ok={{ title: "Close the holes", disabled: !x.part, onClick: () => x.done() }}>
+        <FeatureRow label="Body">
+          <span>{x.partName ?? "Click a body"}</span>
+        </FeatureRow>
+        <PanelNote>
+          Every hole is filled: a flat one with one face, any other with flat triangles from its middle. When none is left, the body becomes a solid.
+        </PanelNote>
+        {error}
+      </FeaturePanel>
+    );
+  }
   if (x.tool === "mergeFaces") {
     return (
       <FeaturePanel title="Merge faces" icon="mergeFaces" cancel={cancel} ok={{ title: "Merge the faces", disabled: !x.part, onClick: () => x.done() }}>

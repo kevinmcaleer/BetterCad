@@ -11,8 +11,8 @@ async function click(page: Page, x: number, y: number, z: number) {
 }
 
 // Check geometry (#859, #861): a sound box has nothing wrong; with its top taken off it has one hole, which the card
-// lists in plain words and the view goes to.
-test("check a box, open it, and find the hole", async ({ page }) => {
+// lists in plain words and the view goes to. Close holes then makes it a solid again.
+test("check a box, open it, find the hole and close it", async ({ page }) => {
   await page.setViewportSize({ width: 1400, height: 900 });
   await page.addInitScript(() => localStorage.removeItem("bettercad.toolbar"));
   await page.goto("/");
@@ -53,4 +53,23 @@ test("check a box, open it, and find the hole", async ({ page }) => {
   // Esc puts the check away.
   await page.keyboard.press("Escape");
   await expect(card).toHaveCount(0);
+
+  // Close holes (#864) fills it, and the check then finds a solid again.
+  await page.getByRole("button", { name: /^Close holes/ }).click();
+  await expect(page.getByText("Click a body with holes: a surface, or an import with gaps.").first()).toBeVisible({ timeout: 20_000 });
+  await click(page, 10, 0, 10);
+  await page.keyboard.press("Enter");
+  await expect(page.getByText("Closed the holes of Box 1")).toBeVisible();
+  await expect(page.getByRole("button", { name: /^Close holes 1, Every hole of Box 1/ })).toBeVisible();
+  await page.getByRole("button", { name: /^Check geometry/ }).click();
+  await click(page, 10, 0, 10);
+  await expect(card.getByText(/Nothing wrong found\./)).toBeVisible({ timeout: 20_000 });
+  await expect(card.getByText("Yes, 8,000 mm³")).toBeVisible();
+
+  // Taken back, the hole is there again, and the card's own Close holes button fixes it without leaving the card.
+  await page.keyboard.press("ControlOrMeta+z");
+  await expect(card.getByText("No, 1 hole")).toBeVisible({ timeout: 20_000 });
+  await card.getByRole("button", { name: "Close holes", exact: true }).click();
+  await expect(card.getByText(/Nothing wrong found\./)).toBeVisible({ timeout: 20_000 });
+  await expect(page.getByRole("button", { name: /^Close holes 1, Every hole of Box 1/ })).toBeVisible();
 });
