@@ -165,6 +165,16 @@ export function AskAi(p: AskAiProps) {
   useEffect(() => {
     if (!setup) inputRef.current?.focus();
   }, [setup]);
+  // The Ask AI button opens the chat (Kev, 2026-12-21). Closing only puts the card away, so settings left open, or a
+  // key set in Settings meanwhile, would otherwise greet you with the setup. It stays only when the key needs fixing.
+  const noticeRef = useRef(notice);
+  noticeRef.current = notice;
+  useEffect(() => {
+    if (p.hidden) return;
+    const s = readSettings();
+    setSettings(s);
+    if (s.key && s.adult && !noticeRef.current && !keyProblem(s.provider, s.key)) setSetup(false);
+  }, [p.hidden]);
 
   const add = (e: Entry) => setEntries((list) => [...list, e]);
   /** Shows a new plan, or ticks steps off this answer's plan, in place. */
