@@ -142,6 +142,48 @@ describe("Ask AI", () => {
     expect(screen.queryByRole("status", { name: "Ask AI is building" })).toBeNull();
   });
 
+  it("opens on the chat, not the settings, when shown again", async () => {
+    localStorage.setItem("bettercad.ai.adult", "1");
+    sessionStorage.setItem("bettercad.ai.key.anthropic", "sk-ant-test");
+    const store = createStore<ModelDoc>(newDoc());
+    const props = {
+      getDoc: store.get,
+      apply: (fn: (d: ModelDoc) => ModelDoc, label: string, key: string) => store.edit(fn, label, key),
+      seal: store.seal,
+      undoLabel: store.undoLabel,
+      undo: store.undo,
+      show: vi.fn(),
+      onClose: vi.fn(),
+    };
+    const { rerender } = render(<AskAi {...props} />);
+    await userEvent.click(screen.getByRole("button", { name: "Ask AI settings" }));
+    expect(screen.getByRole("form", { name: "Set up Ask AI" })).toBeInTheDocument();
+    rerender(<AskAi {...props} hidden />);
+    rerender(<AskAi {...props} />);
+    expect(screen.queryByRole("form", { name: "Set up Ask AI" })).toBeNull();
+    expect(screen.getByLabelText("Describe what to build or change")).toBeInTheDocument();
+  });
+
+  it("opens on the chat once a key is set elsewhere, such as in Settings", () => {
+    const store = createStore<ModelDoc>(newDoc());
+    const props = {
+      getDoc: store.get,
+      apply: (fn: (d: ModelDoc) => ModelDoc, label: string, key: string) => store.edit(fn, label, key),
+      seal: store.seal,
+      undoLabel: store.undoLabel,
+      undo: store.undo,
+      show: vi.fn(),
+      onClose: vi.fn(),
+    };
+    const { rerender } = render(<AskAi {...props} />);
+    expect(screen.getByRole("form", { name: "Set up Ask AI" })).toBeInTheDocument();
+    rerender(<AskAi {...props} hidden />);
+    localStorage.setItem("bettercad.ai.adult", "1");
+    localStorage.setItem("bettercad.ai.key.anthropic", "sk-ant-test");
+    rerender(<AskAi {...props} />);
+    expect(screen.getByLabelText("Describe what to build or change")).toBeInTheDocument();
+  });
+
   it("shows the AI's plan and ticks it off as it builds", async () => {
     localStorage.setItem("bettercad.ai.adult", "1");
     sessionStorage.setItem("bettercad.ai.key.anthropic", "sk-ant-test");
