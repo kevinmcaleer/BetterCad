@@ -53,6 +53,23 @@ describe("hooking a block up (#770)", () => {
     const nl = netlist(joined);
     expect(nl.nets.find((n) => n.names.includes("QW1.3V3"))!.names).toContain("REG1.3V3");
   });
+  it("goes round the part to a pin on its far side, and never shorts two nets on the way (#946)", () => {
+    // The motor driver sits to the right of the Pico, and Join it for me picks pins on the Pico's left.
+    const { d, g, pico } = picoAnd("drv8833");
+    const before = netlist(d);
+    const q = joinAll(d, "sh1", g.id);
+    expect(q.joined.length).toBeGreaterThan(3);
+    const nl = netlist(q.design);
+    // Each signal has its own net with one Pico pin on it, and ground has gained nothing.
+    const ground = (n: typeof nl) => n.nets.find((x) => x.names.includes("GND"))!.pins.length;
+    expect(ground(nl)).toBe(ground(before));
+    for (const name of ["MD1.AIN1", "MD1.AIN2", "MD1.BIN1", "MD1.BIN2"]) {
+      const net = nl.nets.find((x) => x.names.includes(name))!;
+      expect(net.names, name).toEqual([name]);
+      expect(net.pins.filter((p) => p.part === pico)).toHaveLength(1);
+    }
+  });
+
   it("Join it for me: I2C as a pair, a single-voltage supply and the signals a block needs, each to a free pin (#943)", () => {
     const { d, g, pico } = picoAnd("qwiic");
     const ref = d.parts.find((p) => p.id === pico)!.ref;

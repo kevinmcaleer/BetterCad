@@ -5046,6 +5046,7 @@ export function Editor({ active = true, model, share: shareToken, sample, frame 
               <Suspense fallback={null}>
                 <AskAi
                   start={ai.start}
+                  workspace={eview ? "electronics" : "model"}
                   getDoc={store.get}
                   apply={(fn, label, key) => store.edit(fn, label, key)}
                   seal={store.seal}
