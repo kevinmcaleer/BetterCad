@@ -35,7 +35,23 @@ import {
 import { tessellate, type Quality } from "./tessellate";
 import { NAMING_LIMIT, Namer, edgeNames, resolveNames } from "./naming";
 import { plug } from "./plug";
-import { extend, isSurface, mergeFaces, openEdges, patch, ruledFrom, sheetOf, stitch, thicken, trim, uncapped, untrim, withoutFaces } from "./surfaces";
+import {
+  extend,
+  isSurface,
+  mergeFaces,
+  openEdges,
+  patch,
+  ruledFrom,
+  sheetOf,
+  splitAlong,
+  splitBy,
+  stitch,
+  thicken,
+  trim,
+  uncapped,
+  untrim,
+  withoutFaces,
+} from "./surfaces";
 import { fromPartLocal } from "../extrude";
 import type { Recognition, RecogniseOptions, V3 } from "../recognise";
 import { build, poseNesting, printed, type BodyOp, type ModelDoc, type Part } from "../document";
@@ -506,7 +522,8 @@ export class ModelBuilder {
           if (p.imported?.mesh && namer.off && MESH_REFUSAL[o.op]) throw new KernelError("failed", MESH_REFUSAL[o.op]!);
           if (open && o.op === "plug")
             throw new KernelError("failed", "This mesh has gaps, so it can't be converted. Repair it in your slicer and import it again.");
-          if (open && (o.op === "join" || o.op === "cut" || o.op === "intersect"))
+          // A surface can be split, along a plane or another surface (#882), but not joined or cut.
+          if (open && (o.op === "join" || o.op === "cut" || o.op === "intersect") && !(surfaced && (o.along || o.half)))
             throw new KernelError(
               "failed",
               surfaced ? "This is a surface, so it can't be combined. Thicken it first." : "This mesh has holes, so it can't be combined",
@@ -612,6 +629,8 @@ export class ModelBuilder {
                 s = stitch(oc, s, tool, o.size);
                 open = isSurface(oc, s);
               } else if (o.op === "trim") s = trim(oc, s, tool, o.drop ?? []);
+              else if (o.along) s = splitBy(oc, s, tool, o.op === "intersect" ? "front" : "back", !!o.extend);
+              else if (o.half && open) s = splitAlong(oc, s, o.half, o.op === "intersect" ? "front" : "back");
               else s = boolean(oc, o.op, s, [o.op === "cut" && o.gap ? grow(oc, tool, o.gap) : tool], namer);
             } catch (e) {
               // A split whose plane misses the body leaves one half empty.

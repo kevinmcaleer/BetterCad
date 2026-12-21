@@ -25,11 +25,15 @@ const session = (f: SplitFeature | null, pickingPlane = false) =>
     setPlane: vi.fn(),
     setOffset: vi.fn(),
     setKeep: vi.fn(),
+    setExtend: vi.fn(),
     done: vi.fn(),
     cancel: vi.fn(),
   }) as unknown as SplitSession;
 
-const names = new Map([["box", "Box 1"]]);
+const names = new Map([
+  ["box", "Box 1"],
+  ["wall", "Surface 1"],
+]);
 
 describe("Split body panel (#406)", () => {
   it("asks for a body before there's a split", () => {
@@ -51,6 +55,22 @@ describe("Split body panel (#406)", () => {
     expect(x.setKeep).toHaveBeenCalledWith("front");
     fireEvent.click(screen.getByRole("button", { name: "OK" }));
     expect(x.done).toHaveBeenCalled();
+  });
+
+  it("names a surface it splits along, and offers to extend it in place of the offset", () => {
+    const x = session(feature({ tool: "wall" }));
+    render(<SplitPanel x={x} names={names} error="The surface doesn't cut right through this body. Tick Extend the surface, or make it bigger." />);
+    expect(screen.getByText("Surface 1")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Face" })).toHaveAttribute("aria-pressed", "true");
+    expect(screen.queryByRole("spinbutton", { name: /Offset/ })).toBeNull();
+    fireEvent.click(screen.getByRole("checkbox", { name: "Extend the surface" }));
+    expect(x.setExtend).toHaveBeenCalledWith(true);
+    expect(screen.getByRole("alert")).toHaveTextContent("Tick Extend the surface");
+  });
+  it("keeps the offset, and no surface rows, for a plane", () => {
+    render(<SplitPanel x={session(feature())} names={names} />);
+    expect(screen.queryByRole("checkbox", { name: "Extend the surface" })).toBeNull();
+    expect(screen.getByLabelText(/Offset/)).toBeInTheDocument();
   });
 
   it("shows a picked face as Face, and why the split can't be made", () => {

@@ -213,7 +213,21 @@ export const RIBBON: Record<Exclude<RibbonTab, "sketch">, Group[]> = {
     {
       id: "modify",
       label: "Modify",
-      sections: [["", ["tool.thicken", "tool.trim", "tool.untrim", "tool.extend", "tool.stitch", "tool.unstitch", { id: "tool.mergeFaces", short: "Merge" }]]],
+      sections: [
+        [
+          "",
+          [
+            "tool.thicken",
+            "tool.trim",
+            "tool.untrim",
+            "tool.extend",
+            "tool.stitch",
+            "tool.unstitch",
+            { id: "tool.mergeFaces", short: "Merge" },
+            { id: "tool.split", short: "Split" },
+          ],
+        ],
+      ],
       pins: ["tool.thicken", "tool.trim", "tool.untrim", "tool.extend", "tool.stitch", "tool.unstitch", "tool.mergeFaces"],
     },
   ],

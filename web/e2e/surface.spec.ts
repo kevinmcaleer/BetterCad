@@ -180,3 +180,49 @@ test("rule a surface up from a box's edge", async ({ page }) => {
   await expect(page.getByRole("treeitem", { name: /Surface 1/ })).toBeVisible();
   await expect(page.getByRole("button", { name: /^Ruled surface 1, 4 mm along the face, 1 edge of Box 1/ })).toBeVisible();
 });
+
+// Split body with a surface (#882): a strip ruled up from a box's edge at 30° stops at the edge, so the split asks for
+// Extend; extended, it cuts a 2,309 mm³ wedge off the 8,000 mm³ box, and the strip stays.
+test("split a box along a surface that has to be extended", async ({ page }) => {
+  test.setTimeout(90_000);
+  await page.setViewportSize({ width: 1400, height: 900 });
+  await page.addInitScript(() => localStorage.removeItem("bettercad.toolbar"));
+  await page.goto("/");
+  await page.getByRole("button", { name: "Library" }).click();
+  await page.getByRole("button", { name: "Box", exact: true }).click();
+  await expect(page.locator(".bc-view-engine")).toHaveCount(0, { timeout: 60_000 });
+  await page.waitForTimeout(800);
+
+  await page.getByRole("tab", { name: "Surface" }).click();
+  await page.getByRole("button", { name: "Ruled surface", exact: true }).click();
+  await expect(page.getByText("Click the edges to rule a surface from.").first()).toBeVisible({ timeout: 20_000 });
+  await click(page, 10, 0, 20);
+  await expect(page.getByText("1 selected", { exact: true })).toBeVisible();
+  await page.getByRole("button", { name: "Along" }).click();
+  const angle = page.getByRole("textbox", { name: "Angle" });
+  await angle.fill("30");
+  await angle.press("Tab");
+  const d = page.getByRole("textbox", { name: "Distance" });
+  await d.fill("4");
+  await d.press("Enter");
+  await expect(page.getByText("Made a ruled surface 4 mm wide from 1 edge of Box 1")).toBeVisible();
+
+  await page.getByRole("tab", { name: "Model" }).click();
+  await page.getByRole("button", { name: "Modify", exact: true }).click();
+  await page.getByRole("menuitem", { name: /^Split/ }).click();
+  const panel = page.getByRole("group", { name: "Split body options" });
+  await expect(panel.getByText("Click the body to split.")).toBeVisible({ timeout: 20_000 });
+  await click(page, 0, 0, 20);
+  await expect(panel.getByRole("group", { name: "Halves to keep" })).toBeVisible();
+  // The strip, clicked in its middle, is what the box is split along.
+  await click(page, 11, 0, 21.7);
+  await expect(panel.getByText("Surface 1")).toBeVisible();
+  await expect(panel.getByRole("alert")).toContainText("Tick Extend the surface", { timeout: 20_000 });
+  await panel.getByRole("checkbox", { name: "Extend the surface" }).check();
+  await expect(panel.getByRole("alert")).toHaveCount(0, { timeout: 20_000 });
+  await page.keyboard.press("Enter");
+  await expect(page.getByText("Split Box 1")).toBeVisible();
+  await expect(page.getByRole("button", { name: /^Split 1, Box 1 along Surface 1, both halves kept/ })).toBeVisible();
+  await page.getByRole("treeitem", { name: /Box 1 \(2\)/ }).click();
+  await expect(page.getByText("5,690.6 mm³")).toBeVisible({ timeout: 20_000 });
+});

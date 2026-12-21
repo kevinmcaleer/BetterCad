@@ -285,6 +285,10 @@ export interface BodyOp {
   how?: ExtendHow;
   /** Trim: a point on each piece taken away, in the part's own coordinates. */
   drop?: [number, number, number][];
+  /** Split body with a surface (#882): `body` is the surface split along, not a solid to cut with. */
+  along?: true;
+  /** Split body with a surface: the surface is grown past its open edges first, so it reaches right through. */
+  extend?: boolean;
   /** An extrude's prism, in the part's own coordinates. */
   tool?: PrismSpec;
   /** Holes (#70) cut into the part, in its own coordinates. */
@@ -777,7 +781,8 @@ export type SplitKeep = "both" | "front" | "back";
 /**
  * Split body (#406): a body cut in two by a plane, an origin plane (moved by `offset`), a construction plane or a flat
  * face, picked as Mirror picks them. The body keeps the back half; the front half becomes a new body, `body`. Keeping
- * one half throws the other away.
+ * one half throws the other away. With `tool` (#882) it is split along that body instead, a surface as a rule, which
+ * stays; the front is the side the surface faces. Surfaces can be split as well as solids.
  */
 export interface SplitFeature extends FeatureBase {
   type: "split";
@@ -786,6 +791,10 @@ export interface SplitFeature extends FeatureBase {
   offset: number;
   face?: MirrorFace;
   step?: string;
+  /** The body to split along, instead of a plane. */
+  tool?: string;
+  /** Grow the tool past its open edges first, for a surface that stops short of the body's sides. */
+  extend?: boolean;
   keep: SplitKeep;
   body: { id: string; name: string };
 }
@@ -2083,18 +2092,40 @@ export function build(doc: ModelDoc, upTo = doc.features.length): Build {
       }
       case "split": {
         if (missing(f, [f.part]).length) break;
-        const pl = mirrorPlane(f, parts, built);
-        if (typeof pl === "string") {
-          failed.set(f.id, pl.replace("mirrors across", "splits along"));
-          break;
+        let cutter: Pick<BodyOp, "half" | "body" | "at" | "along" | "extend">;
+        if (f.tool) {
+          const b = parts[find(f.tool)];
+          if (!b || f.tool === f.part) {
+            failed.set(f.id, "The surface it splits along is gone");
+            break;
+          }
+          const src = parts[find(f.part)]!;
+          cutter = {
+            body: { ...b, hole: undefined, fit: undefined, gap: undefined },
+            at: { position: { ...src.position }, rotation: src.rotation && { ...src.rotation } },
+            along: true,
+            ...(f.extend ? { extend: true } : {}),
+          };
+        } else {
+          const pl = mirrorPlane(f, parts, built);
+          if (typeof pl === "string") {
+            failed.set(f.id, pl.replace("mirrors across", "splits along"));
+            break;
+          }
+          cutter = { half: planeToLocal(pl, parts[find(f.part)]!) };
         }
         const i = find(f.part);
         const src = parts[i]!;
-        const half = planeToLocal(pl, src);
         const ops = src.ops ?? [];
         if (f.keep === "both" && find(f.body.id) < 0)
-          parts.splice(i + 1, 0, { ...src, id: f.body.id, name: f.body.name, size: { ...src.size }, ops: [...ops, { op: "intersect", half, feature: f.id }] });
-        src.ops = [...ops, { op: f.keep === "front" ? "intersect" : "cut", half, feature: f.id }];
+          parts.splice(i + 1, 0, {
+            ...src,
+            id: f.body.id,
+            name: f.body.name,
+            size: { ...src.size },
+            ops: [...ops, { op: "intersect", ...cutter, feature: f.id }],
+          });
+        src.ops = [...ops, { op: f.keep === "front" ? "intersect" : "cut", ...cutter, feature: f.id }];
         break;
       }
       case "surface": {
@@ -2913,7 +2944,9 @@ export function featureSummary(doc: ModelDoc, f: Feature): string {
     case "duplicate":
       return `Copies ${who(f.copies.map((c) => c.from))}`;
     case "split": {
-      const along = mirrorPlaneText(f, f.step ? doc.features.find((g) => g.id === f.step)?.name : f.face && names.get(f.face.body));
+      const along = f.tool
+        ? (names.get(f.tool) ?? "a gone body")
+        : mirrorPlaneText(f, f.step ? doc.features.find((g) => g.id === f.step)?.name : f.face && names.get(f.face.body));
       return `${who([f.part])} along ${along}, ${f.keep === "both" ? "both halves kept" : `${f.keep} half kept`}`;
     }
     case "pattern": {
@@ -3164,7 +3197,7 @@ export function updateSweep(doc: ModelDoc, id: string, change: Partial<SweepPara
   return { ...doc, features: doc.features.map((f) => (f.id === id && f.type === "sweep" ? { ...f, ...change } : f)) };
 }
 
-export type SplitParams = Pick<SplitFeature, "part" | "plane" | "offset" | "face" | "step" | "keep">;
+export type SplitParams = Pick<SplitFeature, "part" | "plane" | "offset" | "face" | "step" | "tool" | "extend" | "keep">;
 
 /** Adds a Split body step (#406). The front half, when both are kept, gets the part id `bodyId` and its body's name. */
 export function addSplit(doc: ModelDoc, params: SplitParams, id = newId("f"), bodyId = newId(), at?: number): ModelDoc {
@@ -3988,7 +4021,7 @@ function partsRead(f: Feature): string[] {
     case "combine":
       return [f.target, ...f.tools.map((t) => t.id)];
     case "split":
-      return f.face && f.face.body !== f.part ? [f.part, f.face.body] : [f.part];
+      return f.tool ? [f.part, f.tool] : f.face && f.face.body !== f.part ? [f.part, f.face.body] : [f.part];
     case "construct":
       return [...new Set(f.refs.flatMap((r) => ("body" in r ? [r.body] : [])))];
     case "import":

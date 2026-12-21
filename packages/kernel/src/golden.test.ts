@@ -37,7 +37,7 @@ import { bodyRef } from "./construct";
 import { triangles } from "./occt/export";
 import { meshSolid } from "./occt/imports";
 import { plug } from "./occt/plug";
-import { extend, mergeFaces, openEdges, patch, ruledFrom, sheetOf, stitch, thicken, trim, uncapped, untrim, withoutFaces } from "./occt/surfaces";
+import { extend, mergeFaces, openEdges, patch, ruledFrom, sheetOf, splitBy, stitch, thicken, trim, uncapped, untrim, withoutFaces } from "./occt/surfaces";
 import { recognise } from "./recognise";
 import { extent, pickProfiles, startDistance, upToDistance, splineSeg, type PrismSpec, type ProfileSeg } from "./extrude";
 import { createRequire } from "node:module";
@@ -695,6 +695,19 @@ const cases: Record<string, (oc: OC) => TopoDS_Shape> = {
       return b.min[2] > 29 && b.max[0] - b.min[0] > 1;
     });
     return ruledFrom(oc, c, [rim], 4, "tangent", 30);
+  },
+  // Split body with a surface (#882): a 40 × 20 × 20 block split along a 16 mm tube's wall, the part outside it kept;
+  // and the block's top, as a surface, split along a flat surface that stops short and is extended to reach.
+  "split-along-tube": (oc) => {
+    const wall = place(oc, uncapped(oc, cylinder(oc, { x: 16, y: 16, z: 40 }), { across: [0, 0, 1] }), { position: { x: 0, y: 0, z: -10 } });
+    return splitBy(oc, box(oc, { x: 40, y: 20, z: 20 }), wall, "front");
+  },
+  "split-surface-extended": (oc) => {
+    const b = box(oc, { x: 40, y: 20, z: 20 });
+    const top = sheetOf(oc, b, [faceToward(oc, b, [0, 0, 1])], 0);
+    const side = box(oc, { x: 10, y: 6, z: 6 });
+    const wall = place(oc, sheetOf(oc, side, [faceToward(oc, side, [1, 0, 0])], 0), { position: { x: 0, y: 0, z: 17 } });
+    return splitBy(oc, top, wall, "back", true);
   },
   "fillet-open-box": (oc) => {
     const b = box(oc, { x: 30, y: 30, z: 10 });

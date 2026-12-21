@@ -424,7 +424,7 @@ export function revolveOf(oc: OC, spec: RevolveSpec, t?: Tracker): TopoDS_Shape 
 }
 
 /** Several surfaces as one shape, each left as it is. */
-function together(oc: OC, shapes: TopoDS_Shape[]): TopoDS_Shape {
+export function together(oc: OC, shapes: TopoDS_Shape[]): TopoDS_Shape {
   if (shapes.length === 1) return shapes[0]!;
   const builder = new oc.TopoDS_Builder();
   const out = new oc.TopoDS_Compound();

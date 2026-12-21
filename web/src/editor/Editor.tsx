@@ -5377,7 +5377,16 @@ export function Editor({ active = true, model, share: shareToken, sample, frame 
               {tool === "split" && (
                 <Suspense fallback={null}>
                   <SplitTool
-                    deps={{ store, record, doc, parts, view: vp.ref, onClose: () => setTool("select"), say }}
+                    deps={{
+                      store,
+                      record,
+                      doc,
+                      parts,
+                      isSurface: (id) => !!kernel.bodies.get(id)?.mesh.open,
+                      view: vp.ref,
+                      onClose: () => setTool("select"),
+                      say,
+                    }}
                     edit={splitEdit}
                     onEdited={splitEdited}
                     onHelp={setSplitHelp}

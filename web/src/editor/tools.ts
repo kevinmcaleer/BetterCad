@@ -139,7 +139,7 @@ export const TOOLS: Tool[] = [
     id: "split",
     label: "Split body",
     icon: "split",
-    title: "Split a body in two along a plane or face",
+    title: "Split a body in two along a plane, face or surface",
     help: "Click the body to split.",
   },
   { id: "fillet", label: "Fillet", icon: "fillet", key: "g", title: "Fillet or chamfer edges", help: "Click the edges to fillet or chamfer." },
