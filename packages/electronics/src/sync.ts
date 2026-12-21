@@ -14,7 +14,6 @@ import {
 } from "./model";
 import { byRef, netlist, pinKey, type Netlist } from "./nets";
 import { outlinePoints, pointInPolygon } from "./outlineGeom";
-import { standardOf } from "./standards";
 
 /**
  * The change list (#620): what has to happen to the board for it to match the schematic. Nothing here changes the
@@ -262,7 +261,7 @@ const round = (n: number) => Math.round(n * 100) / 100;
 function takenBoxes(d: ElectronicsDesign, board: Board): Box[] {
   const out: Box[] = [];
   const parts = new Map(d.parts.map((p) => [p.id, p]));
-  const host = standardOf(board) ? board.standard?.host : undefined;
+  const host = board.standard?.host;
   for (const at of board.placements) {
     const part = parts.get(at.part);
     const pkg = part && packageOf(d, part);
@@ -292,12 +291,6 @@ function takenBoxes(d: ElectronicsDesign, board: Board): Box[] {
   for (const h of board.holes)
     out.push({ x1: h.x - (h.pad ?? h.drill) / 2, y1: h.y - (h.pad ?? h.drill) / 2, x2: h.x + (h.pad ?? h.drill) / 2, y2: h.y + (h.pad ?? h.drill) / 2 });
   for (const k of board.keepouts) {
-    const b = emptyBox();
-    for (const p of k.outline) grow(b, p);
-    out.push(b);
-  }
-  // A shield or HAT: where the host board's tall parts sit under this one (#954).
-  for (const k of standardOf(board)?.keepClear ?? []) {
     const b = emptyBox();
     for (const p of k.outline) grow(b, p);
     out.push(b);

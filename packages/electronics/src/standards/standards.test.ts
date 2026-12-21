@@ -7,6 +7,7 @@ import { footprintBox, pushToBoard, turnedBox } from "../sync";
 import { packageOf } from "../model";
 import { moveOnBoard, removeFromBoard } from "../edit";
 import { emptyBoard, emptyDesign, type ElectronicsDesign } from "../model";
+import { checkBoard } from "../pcb/drc";
 import { plainBoard } from "../pcb/resize";
 import { leaveStandard, PI_HAT, STANDARDS, standardLocked, standardOf, standardShape, unlockStandard, UNO_SHIELD, applyStandard } from "./index";
 
@@ -66,7 +67,7 @@ describe("board standards (#954)", () => {
     expect(hat.parts.map((p) => p.value)).toEqual(["Raspberry Pi 40-pin socket"]);
     expect(hat.board!.placements).toHaveLength(1);
     expect(hat.board!.holes.filter((h) => h.locked)).toHaveLength(4);
-    expect(hat.board!.keepouts).toHaveLength(4);
+    expect(hat.board!.keepouts).toHaveLength(4 + PI_HAT.keepClear.length);
   });
 
   it("unlocks, locks again and leaves", () => {
@@ -225,5 +226,14 @@ describe("Push to PCB on a standard's board", () => {
           expect(hits(Math.min(...xs), Math.min(...ys), Math.max(...xs), Math.max(...ys)), `${part.ref} off ${k.name}`).toBe(false);
         }
       }
+    });
+});
+
+describe("the board check on a standard's board", () => {
+  for (const std of STANDARDS)
+    it(`has nothing to say about ${std.name}'s own connector, holes and keep-clear areas`, () => {
+      const d = made(std);
+      const found = checkBoard(d).filter((r) => r.rule !== "unrouted");
+      expect(found.map((r) => r.text)).toEqual([]);
     });
 });

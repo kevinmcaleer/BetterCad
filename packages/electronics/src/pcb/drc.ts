@@ -114,6 +114,8 @@ function courtyards(d: ElectronicsDesign): { part: Id; ref: string; side: string
     const part = parts.get(at.part);
     const pkg = part && packageOf(d, part);
     if (!part || !pkg) continue;
+    // A shield's or HAT's host connector is drawn as big as the board under it; its pins are checked as copper (#954).
+    if (at.part === d.board?.standard?.host) continue;
     const b = footprintBox(pkg.footprint);
     const pts = (
       [

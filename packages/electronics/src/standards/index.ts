@@ -57,7 +57,11 @@ function standardHoles(std: BoardStandard): BoardHole[] {
 
 /** The bare board the maker asks for round each hole: no tracks and no pour there. */
 function standardKeepouts(std: BoardStandard): Keepout[] {
-  return std.holes.flatMap((h, i) => (h.land ? [{ id: `${OWN}land${i + 1}`, outline: ring(h.x, h.y, h.land), tracks: true, pours: true }] : []));
+  return [
+    ...std.holes.flatMap((h, i): Keepout[] => (h.land ? [{ id: `${OWN}land${i + 1}`, outline: ring(h.x, h.y, h.land), tracks: true, pours: true }] : [])),
+    // Where the host's tall parts sit under the board: no parts there, so Push to PCB and the board check keep off.
+    ...std.keepClear.map((k): Keepout => ({ id: `${OWN}clear-${k.id}`, outline: k.outline.map((p): P2 => [p[0], p[1]]), parts: true })),
+  ];
 }
 
 export interface AppliedStandard {
