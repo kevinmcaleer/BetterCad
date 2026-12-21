@@ -923,7 +923,17 @@
       "category": "Motor drivers",
       "symbol": "Driver_Motor:DRV8833PW",
       "name": "DRV8833 motor driver (TSSOP)",
-      "keywords": ["motor", "driver", "h-bridge", "robot", "stepper"]
+      "keywords": ["motor", "driver", "h-bridge", "robot", "stepper"],
+      "buy": {
+        "TSSOP-16_4.4x5mm_P0.65mm": {
+          "manufacturer": "Texas Instruments",
+          "mpn": "DRV8833PWR",
+          "lcsc": "C544801",
+          "type": "Extended",
+          "source": "https://jlcpcb.com/partdetail/TexasInstruments-DRV8833PWR/C544801",
+          "read": "2026-12-21"
+        }
+      }
     },
     {
       "id": "drv8833pwp",

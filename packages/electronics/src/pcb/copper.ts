@@ -32,6 +32,9 @@ export interface Copper extends Solid {
   at: P2;
 }
 
+/** The name a check result gives a piece of copper: "R1.2" for a pad, the id of a track or via. */
+export const copperKey = (c: Copper): string => (c.kind === "pad" ? c.what.replace(" pad ", ".") : c.id);
+
 const inside = (p: P2, s: Solid): boolean => s.pts.length > 2 && pointInPolygon(p, s.pts);
 
 /** Distance between two cores; 0 when they touch, cross or one holds the other. */

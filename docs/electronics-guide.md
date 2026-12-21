@@ -45,8 +45,9 @@ Raspberry Pi Pico with two servo headers, routed and ready to order. The lesson
    pin and more, each with a way to fix it. Click a line to go to the spot. Choose the rules shows a table of which
    pin types may meet; click a cell to make that pair fine, a warning or an error.
    Each cause is one line: ten open pins are "10 pins are not connected", and the line opens to show each one.
-   Some lines have a button that fixes them, such as Mark not connected for pins you are leaving open. If a result
-   is fine as it is, choose More, then Waive it, with a note.
+   Some lines have a button that fixes them, such as Mark not connected for pins you are leaving open, or Add
+   pull-ups for an I2C bus with none: it puts a 4.7 kΩ resistor from each line to 3.3 V. If a result is fine as
+   it is, choose More, then Waive it, with a note.
 
 ![The rules check, open over the schematic](images/electronics-check.png)
 
@@ -116,8 +117,10 @@ from. Star the ones you use.
 
 Choose Push to PCB in the schematic. It lists what it will do (make the board, add each part) before you say yes.
 The parts land on the board, each block's parts together and blocks that join each other side by side, and a new
-board grows to hold them. On a board you have already worked on, new parts take the first clear space; only what
-has no room is set down beside the board. For a simple board, choose Autoroute and then **Lay it out**: it pours
+board grows to hold them. Sockets a cable plugs into (USB, battery, screw terminals) go to the outside, at the
+board's edge. On a board you have already worked on, new parts take the first clear space; only what
+has no room is set down beside the board. When the board is first made the Autoroute card opens. For a simple
+board, press **Lay it out**: it pours
 ground on both sides, routes every connection and joins the two pours with vias, as one step you can undo.
 After that, the PCB tab shows how many changes the board is behind whenever the schematic has moved on; Update from
 schematic brings it up to date and lists the changes first.
@@ -166,7 +169,9 @@ design. Wire it on the schematic to give its pads nets.
 6. **Check it.** Press E for the board check. It finds shorts, gaps that are too small, connections left to route,
    copper too close to the edge, holes too small or too close together and text too small to print, against the
    rules you picked. One line for each cause, worst first: a board that is not routed is one line with Route it
-   for me, parts off the board have Move onto the board, and tracks that are too narrow have Widen them.
+   for me, parts off the board have Move onto the board, and tracks that are too narrow have Widen them. Copper
+   too close to the edge has Grow the board, which makes a plain rectangular board just big enough to clear it
+   and moves nothing; a board shaped by the model keeps its shape, and the card says so.
    It also looks for what a robot board gets wrong. A track thinner than the current its block states, such as a
    motor driver's 1.2 A a motor, is listed with the width it needs, and Widen them widens each one where there is
    room. Lay it out routes those nets wide from the start, in a net class called Power. A decoupling capacitor more

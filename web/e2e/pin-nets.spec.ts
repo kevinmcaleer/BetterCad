@@ -45,6 +45,10 @@ test.describe("naming a pin's net", () => {
     await page.getByRole("group", { name: "Push to PCB options" }).getByRole("button", { name: "Make the board" }).click();
     await expect(page.getByRole("img", { name: /^PCB: 2 parts/ })).toBeVisible();
     // Double-click R1's first pad: the inspector opens with its net's name, to change it on the board.
+    // The first Esc puts away the Autoroute card a new board opens with, the second lets go of the part.
+    await expect(page.getByRole("group", { name: "Autoroute options" })).toBeVisible();
+    await page.keyboard.press("Escape");
+    await expect(page.getByRole("group", { name: "Autoroute options" })).toHaveCount(0);
     await page.keyboard.press("Escape");
     await expect(page.getByLabel("Net on pin 1")).toHaveCount(0);
     await page.mouse.dblclick(...(await onCanvas(page, 24.655, 21.73)));

@@ -5,7 +5,7 @@
  */
 import type { BoardPad } from "../board";
 import { ampsPoints, ampsText, netAmps, widthFor } from "../amps";
-import { eid, type ElectronicsDesign, type Id, type P2 } from "../model";
+import { eid, isSocket, type ElectronicsDesign, type Id, type P2 } from "../model";
 import { netlist, type Netlist } from "../nets";
 import { trackPath } from "../trackArcs";
 import { copperOf, edgeGap, edgeLoops, type Copper, type Solid } from "./copper";
@@ -22,8 +22,6 @@ export const CAP_SMALL = 1e-6;
 export const HOLES_FROM = 30;
 /** A cable socket further than this from every edge is hard to plug in, mm. */
 export const EDGE_REACH = 15;
-/** Sockets a cable plugs into from the side, by the part's name. */
-const SOCKET = /USB|JST|barrel|terminal|Qwiic|STEMMA/i;
 const GROUND = /^(GND|GROUND|VSS|0V|AGND|PGND)$/i;
 
 const mm = (n: number): string => `${Math.round(n * 100) / 100} mm`;
@@ -129,7 +127,7 @@ export function robotChecks(
   for (const y of yards) {
     const part = parts.get(y.part);
     const name = part && d.defs[part.def]?.name;
-    if (!name || !SOCKET.test(name)) continue;
+    if (!name || !isSocket(name)) continue;
     const far = edgeGap(y.solid, loops);
     if (!(far > EDGE_REACH) || far === Infinity) continue;
     out.push({

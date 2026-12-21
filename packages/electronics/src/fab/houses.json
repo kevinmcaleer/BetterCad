@@ -5,21 +5,25 @@
       "id": "pcbway",
       "name": "PCBWay",
       "site": "https://www.pcbway.com/",
-      "source": ["https://www.pcbway.com/assembly-file-requirements.html", "https://www.pcbway.com/img/images/pcbway/a-sample-of-PCBWay-Centroid-File.txt"],
+      "source": [
+        "https://www.pcbway.com/assembly-file-requirements.html",
+        "https://www.pcbway.com/img/images/pcbway/a-sample-of-PCBWay-Centroid-File.txt",
+        "https://www.pcbway.com/img/images/pcbway/Sample_BOM_PCBWay.xlsx"
+      ],
       "checked": "2026-12-21",
       "names": { "gerbers": "{name}-gerbers.zip", "bom": "{name}-bom", "place": "{name}-centroid" },
       "bom": [
-        { "key": "line", "heading": "Line #" },
-        { "key": "qty", "heading": "Quantity" },
-        { "key": "refs", "heading": "Reference Designator" },
-        { "key": "mpn", "heading": "Part Number" },
-        { "key": "description", "heading": "Part Description" },
-        { "key": "footprint", "heading": "Package" },
+        { "key": "line", "heading": "Item #" },
+        { "key": "refs", "heading": "*Designator" },
+        { "key": "qty", "heading": "*Qty" },
+        { "key": "manufacturer", "heading": "Manufacturer" },
+        { "key": "mpn", "heading": "*Mfg Part #" },
+        { "key": "valued", "heading": "Description / Value" },
+        { "key": "footprint", "heading": "*Package/Footprint" },
         { "key": "mounting", "heading": "Type" },
-        { "key": "manufacturer", "heading": "Manufacturer Name" },
-        { "key": "mpn", "heading": "Manufacturer Part Number" },
-        { "key": "lcsc", "heading": "Distributor Part Number" }
+        { "key": "distributor", "heading": "Your Instructions / Notes" }
       ],
+      "mounting": { "smd": "SMD", "thru": "thru-hole" },
       "place": [
         { "key": "ref", "heading": "Designator" },
         { "key": "footprint", "heading": "Footprint" },
@@ -41,7 +45,7 @@
         "BOM: .xls, .xlsx or .csv with line number, quantity, reference designator, part number, description, package and type (surface mount, thru-hole or hybrid). Turn-key orders add manufacturer, manufacturer part number and distributor part number.",
         "Centroid: laid out as PCBWay's own sample file: Designator, Footprint, Mid X, Mid Y, Ref X, Ref Y, Pad X, Pad Y, TB, Rotation and Comment, surface mount parts only. Places are in thousandths of an inch with \"mil\" after each, as the sample has them; TB is T for the top and B for the bottom; Pad X and Pad Y are pad 1.",
         "The sample does not say how bottom parts are turned, or where places are measured from. Places here are from the board's origin, the same as the Gerbers.",
-        "The BOM headings are the field names on PCBWay's page, not yet checked against their sample workbook."
+        "The BOM is laid out as PCBWay's sample workbook (Sample_BOM_PCBWay.xlsx, read 21 December 2026): Item #, *Designator, *Qty, Manufacturer, *Mfg Part #, Description / Value, *Package/Footprint, Type and Your Instructions / Notes, with a star on the columns the sample stars. Type is SMD or thru-hole, as the sample writes them. The sample has no column for a distributor's number, so an LCSC number goes in the notes column. The sample's title rows above the headings are left out, and parts marked not fitted are left off the list, where the sample would list them as DNS."
       ],
       "placeAs": { "unit": "mil", "turn": 2 },
       "form": {

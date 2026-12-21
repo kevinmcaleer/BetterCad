@@ -70,6 +70,18 @@
     },
     {
       "prefix": "R",
+      "value": "3 kΩ",
+      "package": "0603",
+      "lcsc": "C4211",
+      "mpn": "0603WAF3001T5E",
+      "manufacturer": "UNI-ROYAL",
+      "spec": "±1%, 100 mW",
+      "type": "Basic",
+      "source": "https://jlcpcb.com/partdetail/4618-0603WAF3001T5E/C4211",
+      "read": "2026-12-21"
+    },
+    {
+      "prefix": "R",
       "value": "4.7 kΩ",
       "package": "0603",
       "lcsc": "C23162",

@@ -89,7 +89,6 @@ warning silk-pad: C10's name is printed over U5 pad 9. The ink is cut away there
 warning silk-pad: C6's name is printed over U4 pad 2. The ink is cut away there.
 warning silk-pad: C9's name is printed over U5 pad 7. The ink is cut away there.
 warning silk-pad: D3's name is printed over C4 pad 2. The ink is cut away there.
-warning silk-pad: L1's name is printed over C5 pad 2. The ink is cut away there.
 warning silk-pad: R10's name is printed over J2 pad MP. The ink is cut away there.
 warning silk-pad: R11's name is printed over J2 pad MP. The ink is cut away there.
 warning silk-pad: R12's name is printed over R12 pad 1. The ink is cut away there.

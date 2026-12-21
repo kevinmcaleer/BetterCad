@@ -4,6 +4,8 @@ import { robotBlocksBoard } from "./sampleBlocks";
 import { lookup } from "./blocks.test";
 import { boardPads } from "./board";
 import { placePart } from "./edit";
+import { isSocket } from "./model";
+import { EDGE_REACH } from "./pcb/robot";
 import { applyChanges, boardChanges, outlineBox } from "./sync";
 
 const piece = (w: number, h: number, ties: [number, number][] = []): Piece => ({ w, h, ties: new Map(ties) });
@@ -26,6 +28,40 @@ describe("setting clusters out (#933)", () => {
     };
     expect(apart(0, 3)).toBeCloseTo(2);
     expect(apart(1, 2)).toBeCloseTo(2);
+  });
+
+  it("puts a socket's piece on the outside of the lot", () => {
+    // The socket is tied to everything, which would otherwise pull it into the middle.
+    const others = Array.from({ length: 8 }, (_, i) =>
+      piece(10, 10, [
+        [8, 3],
+        [(i + 1) % 8, 1],
+      ]),
+    );
+    const socket: Piece = {
+      ...piece(
+        8,
+        6,
+        others.map((_, i): [number, number] => [i, 3]),
+      ),
+      edge: true,
+    };
+    const boxes = arrange([...others, socket], 2);
+    const all = boxes.reduce((a, b) => ({ x1: Math.min(a.x1, b.x1), y1: Math.min(a.y1, b.y1), x2: Math.max(a.x2, b.x2), y2: Math.max(a.y2, b.y2) }));
+    const s = boxes[8]!;
+    expect(Math.min(s.x1 - all.x1, all.x2 - s.x2, s.y1 - all.y1, all.y2 - s.y2)).toBeCloseTo(0);
+  });
+
+  it("leaves the robot board's sockets where a cable reaches them", () => {
+    const d = robotBlocksBoard();
+    const edge = outlineBox(d.board!);
+    const sockets = d.parts.filter((p) => isSocket(d.defs[p.def]?.name));
+    expect(sockets.length).toBeGreaterThan(1);
+    for (const part of sockets) {
+      const pads = boardPads(d).filter((p) => p.part === part.id);
+      const far = Math.min(...pads.map((p) => Math.min(p.at[0] - edge.x1, edge.x2 - p.at[0], p.at[1] - edge.y1, edge.y2 - p.at[1])));
+      expect(far, part.ref).toBeLessThan(EDGE_REACH);
+    }
   });
 
   it("puts every part of the robot board on a board grown to hold them", () => {

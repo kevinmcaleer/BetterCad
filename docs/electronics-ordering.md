@@ -101,8 +101,10 @@ Their site leads you through the order too. This is which file goes where:
    and the manufacturer's part number as well. Many are filled in for you (see Suggested part numbers, below); fill
    in the rest in the parts table before you save the files.
 
-The parts list has line number, quantity, reference designator, part number, description, package, type and the
-manufacturer's and distributor's numbers. The centroid file is laid out as PCBWay's own sample: Designator, Footprint,
+The parts list is laid out as PCBWay's sample workbook: Item #, Designator, Qty, Manufacturer, Mfg Part #,
+Description / Value, Package/Footprint, Type (SMD or thru-hole) and Your Instructions / Notes, with a star on the
+headings their sample stars. Their sample has no column for a distributor's number, so an LCSC number goes in the
+notes column ("LCSC C17414"). The centroid file is laid out as PCBWay's own sample: Designator, Footprint,
 Mid X, Mid Y, Ref X, Ref Y, Pad X, Pad Y, TB, Rotation and Comment. Places are in thousandths of an inch with "mil"
 after each number, as the sample has them. Mid is the part's middle, Ref is the footprint's own origin, Pad is pad 1,
 and TB is T for the top or B for the bottom. It lists surface mount parts only.
@@ -140,8 +142,7 @@ the checklist as having no part number.
 Nobody has yet uploaded these files to either house and gone through to the quote. The Gerber and drill files are
 tested by reading them back and by comparing them with what KiCad writes for the same board, and the parts lists
 follow the houses' pages, but the pages do not give exact headings for every column or say how bottom parts are
-turned. PCBWay's centroid file now follows their sample file; their parts list still follows the field names on
-their page, because we have not yet read their sample workbook. The netlist is tested by reading it back against
+turned. PCBWay's centroid file and parts list now follow their sample files. The netlist is tested by reading it back against
 the board, not yet by a board house's tester. The steps above say which file goes where and no more, because the
 click by click of each site was not on the pages we read. The picture in step 4 is our own drawing; screenshots of the
 houses' own upload pages will be added after a real order. Treat a first order as the test.
@@ -153,6 +154,7 @@ houses' own upload pages will be added after a real order. Treat a first order a
   24 November 2026.
 - PCBWay: [Assembly file requirements](https://www.pcbway.com/assembly-file-requirements.html), read 24 November
   2026; [their sample centroid file](https://www.pcbway.com/img/images/pcbway/a-sample-of-PCBWay-Centroid-File.txt),
+  read 21 December 2026; [their sample BOM workbook](https://www.pcbway.com/img/images/pcbway/Sample_BOM_PCBWay.xlsx),
   read 21 December 2026; and [their order form](https://www.pcbway.com/orderonline.aspx), read 20 December 2026.
 
 The same list, with the date, is in `packages/electronics/src/fab/houses.json`, which is what the order card uses.

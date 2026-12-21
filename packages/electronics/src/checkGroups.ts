@@ -4,14 +4,17 @@
  */
 import { addNoConnect } from "./edit";
 import type { CheckResult } from "./erc";
-import type { ElectronicsDesign, Id } from "./model";
+import type { ComponentDef, ElectronicsDesign, Id } from "./model";
+import { addPullUps } from "./pullups";
 import { applyChanges, type Change } from "./sync";
+import { copperKey, copperOf } from "./pcb/copper";
+import { plainBoard, setBoardBox } from "./pcb/resize";
 import { widenForAmps } from "./pcb/robot";
 
 type Result = CheckResult<string>;
 
 /** A fix the card can make for a whole cause. "route" opens Autoroute; the others change the design in one step. */
-export type FixId = "route" | "move-on" | "widen" | "widen-amps" | "not-connected";
+export type FixId = "route" | "move-on" | "widen" | "widen-amps" | "not-connected" | "grow-board" | "pull-ups";
 
 export interface CheckGroup {
   rule: string;
@@ -79,6 +82,8 @@ export const FIXES: Record<FixId, { label: string; title: string; step: string }
     title: "Mark every one of these pins Not connected. Only for pins you are leaving open on purpose",
     step: "Mark pins not connected",
   },
+  "grow-board": { label: "Grow the board", title: "Make the board a little bigger, so this copper clears its edge", step: "Grow the board" },
+  "pull-ups": { label: "Add pull-ups", title: "Add a 4.7 kΩ resistor from each line to 3.3 V", step: "Add I2C pull-ups" },
 };
 
 const fixOf = (rule: string, results: Result[]): FixId | undefined =>
@@ -92,7 +97,14 @@ const fixOf = (rule: string, results: Result[]): FixId | undefined =>
           ? "widen-amps"
           : rule === "pin-open"
             ? "not-connected"
-            : undefined;
+            : rule === "edge"
+              ? "grow-board"
+              : rule === "i2c-pullups" && results.some((r) => r.key.startsWith(NONE))
+                ? "pull-ups"
+                : undefined;
+
+/** How an I2C line with no pull-up is keyed, before the line's name. */
+const NONE = "i2c-pullups:none|";
 
 /**
  * Results that are not waived, one group for each rule, errors first and in the order the rules came. `label` gives a
@@ -128,11 +140,20 @@ export function causes(results: Result[]): { errors: number; warnings: number } 
   return { errors: groups.filter((g) => g.level === "error").length, warnings: groups.filter((g) => g.level === "warning").length };
 }
 
+/** Growing a board by more than this to clear its copper would be a surprise, mm. */
+export const GROW_MOST = 5;
+
 /**
  * Makes a cause's fix. Gives the new design, or words for why it could not be made. "route" is not made here: the
  * card opens Autoroute for it.
  */
-export function fixGroup(d: ElectronicsDesign, group: CheckGroup): ElectronicsDesign | string {
+export function fixGroup(d: ElectronicsDesign, group: CheckGroup, parts: { resistor?: ComponentDef } = {}): ElectronicsDesign | string {
+  if (group.fix === "pull-ups")
+    return addPullUps(
+      d,
+      group.results.filter((r) => r.key.startsWith(NONE)).map((r) => r.key.slice(NONE.length)),
+      parts.resistor,
+    );
   if (group.fix === "not-connected") {
     let next = d;
     for (const r of group.results) if (r.sheet && r.at) next = addNoConnect(next, r.sheet, r.at[0], r.at[1]);
@@ -140,6 +161,27 @@ export function fixGroup(d: ElectronicsDesign, group: CheckGroup): ElectronicsDe
   }
   const board = d.board;
   if (!board) return "There is no board yet.";
+  if (group.fix === "grow-board") {
+    const box = plainBoard(board);
+    if (!box) return "This board takes its shape from the model or a drawing. Move the copper in from the edge, or change the shape there.";
+    const keys = new Set(group.results.map((r) => r.key.slice(r.key.indexOf(":") + 1)));
+    const need = board.rules.copperToEdge;
+    let [x1, y1, x2, y2] = [box.x, box.y, box.x + box.w, box.y + box.h];
+    for (const c of copperOf(d)) {
+      if (!keys.has(copperKey(c))) continue;
+      for (const p of c.pts)
+        [x1, y1, x2, y2] = [Math.min(x1, p[0] - c.r - need), Math.min(y1, p[1] - c.r - need), Math.max(x2, p[0] + c.r + need), Math.max(y2, p[1] + c.r + need)];
+    }
+    // Out to the next tenth of a millimetre, so the size reads as a number you would type.
+    const out = (n: number, up: boolean) => (up ? Math.ceil(n * 10 - 1e-6) : Math.floor(n * 10 + 1e-6)) / 10;
+    const grown = { ...box, x: out(x1, false), y: out(y1, false), w: 0, h: 0 };
+    grown.w = Math.round((out(x2, true) - grown.x) * 1000) / 1000;
+    grown.h = Math.round((out(y2, true) - grown.y) * 1000) / 1000;
+    if (grown.w - box.w > GROW_MOST || grown.h - box.h > GROW_MOST)
+      return "This copper is a long way over the edge, so growing the board is not the fix. Move it onto the board.";
+    if (grown.w <= box.w + 1e-6 && grown.h <= box.h + 1e-6) return "Growing the board would not clear this copper. Move it away from the edge or the cut-out.";
+    return setBoardBox(d, grown);
+  }
   if (group.fix === "widen") {
     const min = board.rules.minTrackWidth;
     const tracks = board.tracks.map((t) => (t.width < min - 1e-6 ? { ...t, width: min } : t));

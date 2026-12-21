@@ -1,7 +1,12 @@
 import { act, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { afterEach, describe, expect, it } from "vitest";
-import { BASICS, addWire, emptyDesign, placePart, type ElectronicsDesign } from "@bettercad/electronics";
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { BASICS, addWire, emptyDesign, inflate, placePart, removeParts, type ElectronicsDesign, type LibraryPack } from "@bettercad/electronics";
+import { buildBlock, placeBlock } from "@bettercad/electronics/blocks";
+import { joinI2c } from "@bettercad/electronics/connect";
+import { STARTER_BLOCKS } from "@bettercad/electronics/library/blocks";
 import type { EEdit } from "./actions";
 import ChecksCard from "./Checks";
 import { eui } from "./ui";
@@ -23,6 +28,37 @@ function setup(start: ElectronicsDesign, readOnly = false) {
   };
   const ui = render(view());
   return { labels, design: () => design };
+}
+
+vi.mock("./starter", async () => {
+  const { readFileSync: read } = await import("node:fs");
+  const { join: at } = await import("node:path");
+  const pack = JSON.parse(read(at(__dirname, "../../../packages/electronics/library/starter.json"), "utf8")) as unknown;
+  return { loadStarter: () => Promise.resolve(pack) };
+});
+
+/** A Pico and a Qwiic socket joined by I2C, with the socket's own pull-ups taken out. */
+function noPullUps(): ElectronicsDesign {
+  const pack = JSON.parse(readFileSync(join(__dirname, "../../../packages/electronics/library/starter.json"), "utf8")) as LibraryPack;
+  const lookup = (id: string) => {
+    const p = pack.parts.find((x) => x.id === id);
+    return p && inflate(pack, p);
+  };
+  const pico = placePart(emptyDesign(), "sh1", lookup("pico")!, { x: 0, y: 0 }).design;
+  const qwiic = placeBlock(
+    pico,
+    "sh1",
+    buildBlock(
+      STARTER_BLOCKS.find((b) => b.id === "qwiic")!,
+      lookup,
+    ),
+    [60, 40],
+  ).design;
+  const d = joinI2c(qwiic, "sh1", qwiic.sheets[0]!.groups![0]!.id).design;
+  return removeParts(
+    d,
+    d.parts.filter((p) => /^R\d/.test(p.ref)).map((p) => p.id),
+  );
 }
 
 afterEach(() => act(() => eui.reset()));
@@ -72,6 +108,20 @@ describe("the rules check card", () => {
     expect(labels).toEqual(["Mark pins not connected"]);
     expect(design().sheets[0]!.noConnects).toHaveLength(1);
     expect(screen.getByRole("status")).toHaveTextContent("1 warning to look at.");
+  });
+
+  it("adds the pull-ups an I2C bus is missing, as one step (#940)", async () => {
+    const { labels, design } = setup(noPullUps());
+    const before = design().parts.length;
+    expect(screen.getByText("2 I2C buses have no pull-ups, or too many.")).toBeInTheDocument();
+    await userEvent.click(screen.getByRole("button", { name: "Add pull-ups" }));
+    await vi.waitFor(() => expect(labels).toEqual(["Add I2C pull-ups"]));
+    expect(
+      design()
+        .parts.slice(before)
+        .map((p) => p.value),
+    ).toEqual(["4.7 kΩ", "4.7 kΩ"]);
+    expect(screen.queryByRole("button", { name: "Add pull-ups" })).not.toBeInTheDocument();
   });
 
   it("lets each rule be an error, a warning or ignored, kept with the model", async () => {
