@@ -1093,7 +1093,8 @@ test.describe("on a wide screen", () => {
     await expect(dialog.getByLabel("What the order form asks")).toContainText("mm thick");
     const checks = dialog.getByRole("list", { name: "Before you order" });
     await expect(checks).toContainText("The outline is closed.");
-    await expect(checks).toContainText("No part number for assembly: D1, R1.");
+    // The LED and the resistor are everyday parts, so the library suggests a number for each (#937).
+    await expect(checks).toContainText("Every part has a part number.");
 
     // The preview reads the files back: nine Gerber layers, and no drill file for a board with no holes.
     await dialog.getByRole("button", { name: "Preview the files" }).click();
@@ -1112,20 +1113,11 @@ test.describe("on a wide screen", () => {
     await preview.getByRole("button", { name: "From the bottom" }).click();
     await expect(preview.getByRole("img", { name: /seen from the bottom/ })).toBeVisible();
 
-    // Fill in a part number from the parts list, and the checklist follows.
-    await checks.getByRole("button", { name: "Open the parts list" }).click();
-    const parts = page.getByRole("dialog", { name: "Parts" });
-    for (const ref of ["D1", "R1"]) {
-      await parts.getByLabel(`LCSC number of ${ref}`).fill("C17414");
-      await parts.getByLabel(`LCSC number of ${ref}`).press("Enter");
-    }
-    await parts.getByRole("button", { name: "Close" }).click();
-    await expect(dialog.getByRole("list", { name: "Before you order" })).toContainText("Every part has a part number.");
-
     // One zip for JLCPCB: the Gerber zip, the parts list and the pick and place list.
     const [download] = await Promise.all([page.waitForEvent("download"), dialog.getByRole("button", { name: "Save the files" }).click()]);
     expect(download.suggestedFilename()).toMatch(/-jlcpcb\.zip$/);
-    await expect(dialog.getByRole("status")).toContainText("Saved");
+    // The preview is still open, with a status line of its own.
+    await expect(dialog.getByRole("status").filter({ hasText: /^Saved / })).toBeVisible();
 
     // An assembly drawing and an IPC-2581 file, and a panel of four boards (#662).
     await dialog.getByText(/files in .*-gerbers\.zip/).click();
