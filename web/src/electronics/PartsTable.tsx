@@ -1,5 +1,6 @@
 import { byRef, changePart, realParts, tidyValue, type ElectronicsDesign, type Part } from "@bettercad/electronics";
-import { COMMON_CHECKED, commonMatches, fillCommon } from "@bettercad/electronics/fab/common";
+import { COMMON_CHECKED, commonMatches } from "@bettercad/electronics/fab/common";
+import { suggested, supplierOf } from "@bettercad/electronics/fab/parts";
 import { addVariant, partIn, removeVariant, renameVariant, setVariantFitted, setVariantValue, variantChanges } from "@bettercad/electronics/variants";
 import { Button, Dialog } from "@bettercad/ui";
 import { useState } from "react";
@@ -12,7 +13,8 @@ const COLUMNS: { id: Column; label: string }[] = [
   { id: "mpn", label: "Maker's part number" },
 ];
 
-const cell = (d: ElectronicsDesign, p: Part, col: Column): string => (col === "value" ? p.value : ((p.supplier ?? d.defs[p.def]?.supplier)?.[col] ?? ""));
+/** What a cell shows: a part number is the part's own, or the library's suggestion where it has none (#937). */
+const cell = (d: ElectronicsDesign, p: Part, col: Column): string => (col === "value" ? p.value : (supplierOf(d, p)[col] ?? ""));
 
 /** One cell changed. Values are read as shorthand (4k7); an emptied part number goes back to the component's own. */
 export function setCell(d: ElectronicsDesign, id: string, col: Column, text: string): ElectronicsDesign {
@@ -20,7 +22,8 @@ export function setCell(d: ElectronicsDesign, id: string, col: Column, text: str
   if (!p) return d;
   const t = text.trim();
   if (col === "value") return t && t !== p.value ? changePart(d, id, { value: tidyValue(t, d.defs[p.def]?.prefix ?? "") }) : d;
-  if (t === cell(d, p, col)) return d;
+  // Against the part's own number, not the suggestion shown (#937): typing the suggested number in makes it the part's.
+  if (t === (p.supplier?.[col] ?? "")) return d;
   return changePart(d, id, { supplier: { ...p.supplier, [col]: t || undefined } });
 }
 
@@ -48,9 +51,8 @@ export default function PartsTable({ design, edit, readOnly, onClose }: { design
   const variant = design.variants?.find((v) => v.id === variantId);
   const rows = tableRows(design).map((p) => partIn(variant, p));
   const changes = variant ? variantChanges(design, variant.id) : [];
-  // Everyday resistors and capacitors whose LCSC numbers are known (#661). Offered, never filled in for you.
+  // Everyday resistors, capacitors and LEDs whose numbers the library suggests (#661, #937).
   const common = commonMatches(design);
-  const [filled, setFilled] = useState("");
   return (
     <Dialog open modal title="Parts" icon="list" width={760} className="bc-ec-table-dialog" onCancel={onClose}>
       {rows.length === 0 ? (
@@ -106,30 +108,15 @@ export default function PartsTable({ design, edit, readOnly, onClose }: { design
                 : `${variant.name} is the same as the drawing so far. Values and Fitted here change this build only.`
               : "Change a cell and move on to keep it. Paste a column from a spreadsheet into a cell to fill the rows below."}
           </p>
-          {(common.length > 0 || filled) && (
+          {common.length > 0 && (
             <p className="bc-note" role="status">
-              {common.length > 0 ? (
-                <>
-                  {listed(common.map((m) => m.ref))} {common.length === 1 ? "matches a common part" : "match common parts"} with an LCSC number, read from
-                  JLCPCB on {COMMON_CHECKED}.{" "}
-                  {!readOnly && (
-                    <Button
-                      label={common.length === 1 ? "Fill in its number" : "Fill in their numbers"}
-                      onClick={() => {
-                        setFilled(
-                          `Filled in ${common.length === 1 ? "the number" : "the numbers"} for ${listed(common.map((m) => m.ref))}. Check each part suits your circuit: ${common
-                            .slice(0, 3)
-                            .map((m) => `${m.ref} is ${m.common.spec}`)
-                            .join("; ")}${common.length > 3 ? ", and so on" : ""}.`,
-                        );
-                        edit(fillCommon, `Fill in ${common.length} part ${common.length === 1 ? "number" : "numbers"}`);
-                      }}
-                    />
-                  )}
-                </>
-              ) : (
-                filled
-              )}
+              {listed(common.map((m) => m.ref))} {common.length === 1 ? "has a suggested common part" : "have suggested common parts"}, read from JLCPCB on{" "}
+              {COMMON_CHECKED} or since. Check each suits your circuit:{" "}
+              {common
+                .slice(0, 3)
+                .map((m) => `${m.ref} is ${m.common.spec}`)
+                .join("; ")}
+              {common.length > 3 ? ", and so on" : ""}. Type over a number to change it.
             </p>
           )}
           <div className="bc-ec-table-wrap">
@@ -157,6 +144,11 @@ export default function PartsTable({ design, edit, readOnly, onClose }: { design
                   const def = design.defs[p.def];
                   const input = (col: Column) => (
                     <td key={col}>
+                      {col !== "value" && suggested(design, p, col) && (
+                        <span className="bc-ec-suggested" title="From the library. Type over it to use another part.">
+                          Suggested
+                        </span>
+                      )}
                       <input
                         className="bc-text"
                         aria-label={`${COLUMNS.find((c) => c.id === col)!.label} of ${p.ref}`}

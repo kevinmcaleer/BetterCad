@@ -3,7 +3,7 @@ import { BASICS } from "../basics";
 import { changePart, placePart } from "../edit";
 import { emptyDesign, packageOf, type ElectronicsDesign } from "../model";
 import { COMMON_CHECKED, COMMON_PARTS, commonFor, commonMatches, fillCommon } from "./common";
-import { supplierOf } from "./parts";
+import { ownSupplier, suggested, supplierOf } from "./parts";
 
 /** R1 10 kΩ, R2 4.7 kΩ, R3 12 kΩ (not a common value), C1 100 nF and a ground symbol. */
 function design(): ElectronicsDesign {
@@ -32,7 +32,8 @@ describe("common parts and their LCSC numbers (#661)", () => {
       expect(c.lcsc).toMatch(/^C\d+$/);
       // The page a row was read from is that number's own page.
       expect(c.source).toMatch(new RegExp(`^https://jlcpcb\\.com/partdetail/(.+/)?${c.lcsc}$`));
-      expect(["R", "C"]).toContain(c.prefix);
+      expect(["R", "C", "D"]).toContain(c.prefix);
+      if (c.read) expect(c.read).toMatch(/^\d{4}-\d{2}-\d{2}$/);
       expect(c.mpn && c.manufacturer && c.spec).toBeTruthy();
     }
     // One number for each kind, value and package, and no number twice.
@@ -64,7 +65,13 @@ describe("common parts and their LCSC numbers (#661)", () => {
       ["C1", "C14663"],
       ["R1", "C25804"],
     ]);
+    // Before anything is filled in, the parts list already uses the common part as a suggestion (#937).
+    expect(supplierOf(d, part(d, "R1"))).toEqual({ lcsc: "C25804", mpn: "0603WAF1002T5E", manufacturer: "UNI-ROYAL" });
+    expect(suggested(d, part(d, "R1"), "lcsc")).toBe(true);
+    expect(suggested(d, part(d, "R2"), "lcsc")).toBe(false);
+    expect(ownSupplier(d, part(d, "R1"))).toEqual({});
     const done = fillCommon(d);
+    expect(suggested(done, part(done, "R1"), "lcsc")).toBe(false);
     expect(supplierOf(done, part(done, "R1"))).toEqual({ lcsc: "C25804", mpn: "0603WAF1002T5E", manufacturer: "UNI-ROYAL" });
     expect(supplierOf(done, part(done, "R2"))).toEqual({ lcsc: "C99999" });
     expect(supplierOf(done, part(done, "R3"))).toEqual({});

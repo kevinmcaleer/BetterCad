@@ -354,7 +354,9 @@ test.describe("on a wide screen", () => {
     // The rules check lists the two pins left open, goes to one, and clears as they are dealt with.
     await page.keyboard.press("e");
     const checks = page.getByRole("group", { name: "Rules check options" });
-    await expect(checks.getByRole("status")).toHaveText("2 errors to look at.");
+    // The two open pins are one cause (#940): its line opens to show each.
+    await expect(checks.getByRole("status")).toHaveText("1 error to look at.");
+    await checks.getByRole("button", { name: /2 pins are not connected/ }).click();
     await checks.getByRole("button", { name: /R1 pin 2 is not connected/ }).click();
     await expect(page.getByRole("heading", { name: /^R1/ })).toBeVisible();
     await axe(page);
@@ -1085,10 +1087,16 @@ test.describe("on a wide screen", () => {
     const dialog = page.getByRole("dialog", { name: "Order the board" });
     // The order pack is its own chunk, and a busy runner can take a while to fetch it.
     await expect(dialog).toBeVisible({ timeout: 20_000 });
+    // PCBWay comes first, with its order form filled in (#938); the other houses show the plain facts.
+    const form = dialog.getByRole("table", { name: "PCBWay order form" });
+    await expect(form.getByRole("row", { name: /^Board type/ })).toContainText("Single pieces");
+    await expect(form.getByRole("row", { name: /^Layers/ })).toContainText("2 Layers");
+    await dialog.getByRole("button", { name: "JLCPCB" }).click();
     await expect(dialog.getByLabel("What the order form asks")).toContainText("mm thick");
     const checks = dialog.getByRole("list", { name: "Before you order" });
     await expect(checks).toContainText("The outline is closed.");
-    await expect(checks).toContainText("No part number for assembly: D1, R1.");
+    // The LED and the resistor are everyday parts, so the library suggests a number for each (#937).
+    await expect(checks).toContainText("Every part has a part number.");
 
     // The preview reads the files back: nine Gerber layers, and no drill file for a board with no holes.
     await dialog.getByRole("button", { name: "Preview the files" }).click();
@@ -1107,20 +1115,11 @@ test.describe("on a wide screen", () => {
     await preview.getByRole("button", { name: "From the bottom" }).click();
     await expect(preview.getByRole("img", { name: /seen from the bottom/ })).toBeVisible();
 
-    // Fill in a part number from the parts list, and the checklist follows.
-    await checks.getByRole("button", { name: "Open the parts list" }).click();
-    const parts = page.getByRole("dialog", { name: "Parts" });
-    for (const ref of ["D1", "R1"]) {
-      await parts.getByLabel(`LCSC number of ${ref}`).fill("C17414");
-      await parts.getByLabel(`LCSC number of ${ref}`).press("Enter");
-    }
-    await parts.getByRole("button", { name: "Close" }).click();
-    await expect(dialog.getByRole("list", { name: "Before you order" })).toContainText("Every part has a part number.");
-
     // One zip for JLCPCB: the Gerber zip, the parts list and the pick and place list.
     const [download] = await Promise.all([page.waitForEvent("download"), dialog.getByRole("button", { name: "Save the files" }).click()]);
     expect(download.suggestedFilename()).toMatch(/-jlcpcb\.zip$/);
-    await expect(dialog.getByRole("status")).toContainText("Saved");
+    // The preview is still open, with a status line of its own.
+    await expect(dialog.getByRole("status").filter({ hasText: /^Saved / })).toBeVisible();
 
     // An assembly drawing and an IPC-2581 file, and a panel of four boards (#662).
     await dialog.getByText(/files in .*-gerbers\.zip/).click();
@@ -1220,6 +1219,19 @@ test.describe("on a wide screen", () => {
     await checks.getByRole("button", { name: "Close" }).click();
     await page.keyboard.press("2");
     await expect(page.getByRole("img", { name: /^PCB: 44 parts/ })).toBeVisible();
+
+    // One reading of where the board stands (#941), and a board check with a line for each cause (#940): the board
+    // not being routed is one line, with a button that opens Autoroute, and not a line for each net.
+    const status = page.getByRole("status", { name: "Electronics status" });
+    const meter = status.getByRole("button", { name: /^Ready to order: \d+ things? to fix before you order/ });
+    await expect(meter).toBeVisible({ timeout: 30_000 });
+    await meter.click();
+    const check = page.getByRole("group", { name: "Board check options" });
+    const results = check.getByRole("list", { name: "Results" });
+    await expect(results.getByRole("button", { name: /The board is not routed yet: \d+ nets to join/ })).toBeVisible({ timeout: 20_000 });
+    expect(await results.locator("> li").count()).toBeLessThan(10);
+    await check.getByRole("button", { name: "Route it for me" }).click();
+    await expect(page.getByRole("group", { name: "Autoroute options" })).toBeVisible();
   });
 
   test("the robot board from blocks' schematic @visual", async ({ page }) => {
@@ -1338,6 +1350,70 @@ test.describe("on a wide screen", () => {
       );
       throw e;
     }
+  });
+
+  test("drag a plain board's edge and corner to resize it, and undo puts it back (#950)", async ({ page }) => {
+    test.setTimeout(60_000);
+    await page.goto("/");
+    await page.getByRole("group", { name: "View cube" }).waitFor();
+    await page.getByRole("tab", { name: "Electronics" }).click();
+    await page
+      .getByRole("tablist", { name: "Electronics views" })
+      .getByRole("tab", { name: /^Schematic/ })
+      .click();
+    await ledCircuit(page);
+    await tools(page)
+      .getByRole("button", { name: /^Push to PCB/ })
+      .click();
+    await page.getByRole("group", { name: "Push to PCB options" }).getByRole("button", { name: "Make the board" }).click();
+    const canvas = page.getByRole("img", { name: /^PCB: 2 parts/ });
+    await expect(canvas).toBeVisible();
+    const status = page.getByRole("status", { name: "Electronics status" });
+    // A size to start from, typed in Board setup, which also says the edges drag.
+    await page.keyboard.press("b");
+    const setup = page.getByRole("group", { name: "Board setup options" });
+    await expect(setup.getByText("Or drag the board's edges and corners in the PCB view.")).toBeVisible();
+    for (const [label, value] of [
+      ["Width (mm)", "50"],
+      ["Height (mm)", "40"],
+    ] as const)
+      await expect(async () => {
+        await setup.getByLabel(label).fill(value);
+        await setup.getByLabel(label).press("Enter");
+        await expect(setup.getByLabel(label)).toHaveValue(value, { timeout: 1000 });
+      }).toPass();
+    await expect(status).toContainText("Board 50 × 40 mm");
+    // A new board has its bottom left corner at 0, 0.
+    await page.keyboard.press("Escape");
+    await canvas.focus();
+    await page.keyboard.press("f");
+
+    /** Presses on one point of the board and lets go on another. */
+    const dragTo = async (from: [number, number], to: [number, number]) => {
+      const [x1, y1] = await onCanvas(page, ...from);
+      const [x2, y2] = await onCanvas(page, ...to);
+      await page.mouse.move(x1, y1);
+      await page.mouse.down();
+      await page.mouse.move((x1 + x2) / 2, (y1 + y2) / 2, { steps: 4 });
+      await page.mouse.move(x2, y2, { steps: 4 });
+      await page.mouse.up();
+    };
+    // The right edge, held half way up, goes out 10 mm: the width grows and the height stays. The edit lands a frame
+    // or two after the pointer lets go, so each size is waited for.
+    await dragTo([50, 20], [60, 20]);
+    await expect(status).toContainText("Board 60 × 40 mm");
+    await expect(page.getByRole("group", { name: "Board size" }).getByRole("status")).toHaveText("The board is 60 × 40 mm.");
+
+    // The top right corner goes in and down: both sides change.
+    await dragTo([60, 40], [55, 35]);
+    await expect(status).toContainText("Board 55 × 35 mm");
+
+    // Each drag is one step to undo.
+    await canvas.focus();
+    await page.keyboard.press("ControlOrMeta+z");
+    await expect(status).toContainText("Board 60 × 40 mm");
+    await page.keyboard.press("ControlOrMeta+z");
+    await expect(status).toContainText("Board 50 × 40 mm");
   });
 
   test("pour copper, keep it out of an area, and delete a part from the board and the schematic", async ({ page }) => {
@@ -1471,7 +1547,8 @@ test.describe("on a phone", () => {
       .getByRole("button", { name: /^Rules check/ })
       .click();
     const checks = page.getByRole("group", { name: "Rules check options" });
-    await expect(checks.getByRole("status")).toHaveText("2 errors to look at.");
+    await expect(checks.getByRole("status")).toHaveText("1 error to look at.");
+    await checks.getByRole("button", { name: /2 pins are not connected/ }).tap();
     await checks.getByRole("button", { name: /R1 pin 2 is not connected/ }).tap();
     const box = (await checks.boundingBox())!;
     expect(box.x).toBeGreaterThanOrEqual(0);

@@ -41,6 +41,7 @@ const OpenProject = lazy(() => import("./OpenProject"));
 const OrderBoard = lazy(() => import("./OrderBoard"));
 // The board's own cards: its check, its setup and the numbers of whatever is picked on it.
 const BoardChecks = lazy(() => import("./BoardChecks"));
+const ReadyMeter = lazy(() => import("./ReadyMeter"));
 const BoardSetup = lazy(() => import("./BoardSetup"));
 const BoardProps = lazy(() => import("./BoardProps"));
 const GroupProps = lazy(() => import("./GroupProps"));
@@ -1234,6 +1235,11 @@ export default function ElectronicsView({
                   ? "Everything is connected"
                   : "Nothing placed yet"}
             </button>
+            {design.board && (
+              <Suspense fallback={null}>
+                <ReadyMeter design={design} />
+              </Suspense>
+            )}
             {behind > 0 && !readOnly && (
               <button type="button" className="bc-ec-pill bc-warn" onClick={() => eui.set({ card: "changes" })}>
                 PCB is {behind} {behind === 1 ? "change" : "changes"} behind
@@ -1269,6 +1275,11 @@ export default function ElectronicsView({
             >
               {left ? `${left} ${left === 1 ? "connection" : "connections"} left to route` : design.board ? "Every connection is routed" : "No board yet"}
             </button>
+            {design.board && (
+              <Suspense fallback={null}>
+                <ReadyMeter design={design} />
+              </Suspense>
+            )}
             {behind > 0 && !readOnly && (
               <button type="button" className="bc-ec-pill bc-warn" onClick={() => eui.set({ card: "changes" })}>
                 {behind} {behind === 1 ? "change" : "changes"} from the schematic

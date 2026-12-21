@@ -1,7 +1,8 @@
 import { realParts } from "../edit";
-import { turn } from "../geom";
+import { placeOnBoard, turn } from "../geom";
 import { packageOf, type ElectronicsDesign, type Id, type Part, type Side, type Supplier } from "../model";
 import { byRef } from "../nets";
+import { commonFor } from "./commonParts";
 
 /**
  * The parts lists a board house assembles from (#658, #659, #661): the bill of materials, with like parts on one row,
@@ -18,9 +19,29 @@ export function mountingOf(d: ElectronicsDesign, part: Part): Mounting {
   return smd && thru ? "hybrid" : smd ? "smd" : thru ? "thru" : "none";
 }
 
-/** A part's supplier numbers: its own win over its component's, field by field. */
+/** The numbers somebody or the library gave this very part: its own win over its package's (#937), then its component's. */
+export function ownSupplier(d: ElectronicsDesign, part: Part): Supplier {
+  return { ...d.defs[part.def]?.supplier, ...packageOf(d, part)?.supplier, ...part.supplier };
+}
+
+/**
+ * A part's supplier numbers, as the parts list and an order use them. Where the part, its package and its component
+ * give no number at all, an everyday resistor, capacitor or LED takes the common part of the same kind, value and
+ * package (#937): a suggestion, so an order needs no typing.
+ */
 export function supplierOf(d: ElectronicsDesign, part: Part): Supplier {
-  return { ...d.defs[part.def]?.supplier, ...part.supplier };
+  const own = ownSupplier(d, part);
+  // Only where nothing at all is given: a maker's number somebody typed must never be paired with another part's LCSC number.
+  const common = own.lcsc || own.mpn || own.manufacturer ? undefined : commonFor(d, part);
+  return common ? { manufacturer: common.manufacturer, mpn: common.mpn, lcsc: common.lcsc, ...own } : own;
+}
+
+/**
+ * Whether a part's number is the library's suggestion and not one somebody chose for this part (#937). A suggestion
+ * is a part that fits; whether it suits the circuit is still for whoever orders to check.
+ */
+export function suggested(d: ElectronicsDesign, part: Part, field: keyof Supplier): boolean {
+  return !part.supplier?.[field] && !!supplierOf(d, part)[field];
 }
 
 export interface BomRow {
@@ -103,9 +124,15 @@ export interface PlaceRow {
   /** Degrees anticlockwise, 0 to 360, seen from the top of the board. */
   rotation: number;
   mounting: Mounting;
+  /** The footprint's own origin on the board, before any correction: what a library calls the part's reference. */
+  origin: [number, number];
+  /** Where pad 1 is on the board, so whoever loads the line can check which way round the part goes (#935). */
+  pad: [number, number];
 }
 
 const round3 = (n: number) => Math.round(n * 1000) / 1000 + 0;
+/** The pad that is pin 1, by its number. */
+const PIN_ONE = new Set(["1", "A1", "A"]);
 
 /**
  * The pick and place list: every fitted part on the board with pads to solder. A component's own corrections (`pnp`)
@@ -125,6 +152,9 @@ export function placeList(d: ElectronicsDesign, opts: { thru?: boolean } = {}): 
     const fix = d.defs[part.def]?.pnp;
     // The correction is in the footprint's own frame: mirrored with the part on the bottom, then turned with it.
     const off = turn([(at.side === "bottom" ? -1 : 1) * (fix?.dx ?? 0), fix?.dy ?? 0], at.rot);
+    const pads = packageOf(d, part)?.footprint.pads;
+    const one = pads?.find((p) => PIN_ONE.has(p.number)) ?? pads?.[0];
+    const pad = one ? placeOnBoard([one.x, one.y], at) : [at.x, at.y];
     out.push({
       part: part.id,
       ref: part.ref,
@@ -135,6 +165,8 @@ export function placeList(d: ElectronicsDesign, opts: { thru?: boolean } = {}): 
       side: at.side,
       rotation: round3((((at.rot + (fix?.rotation ?? 0)) % 360) + 360) % 360),
       mounting,
+      origin: [round3(at.x), round3(at.y)],
+      pad: [round3(pad[0]!), round3(pad[1]!)],
     });
   }
   // Fiducials (#735) are in the pick and place list, so the line's camera knows where to look; they are on no parts
@@ -151,6 +183,8 @@ export function placeList(d: ElectronicsDesign, opts: { thru?: boolean } = {}): 
         side: m.side,
         rotation: 0,
         mounting: "smd",
+        origin: [round3(m.x), round3(m.y)],
+        pad: [round3(m.x), round3(m.y)],
       });
   return out.sort((a, b) => byRef(a.ref, b.ref));
 }
@@ -186,7 +220,7 @@ export function pinOnes(d: ElectronicsDesign, rows: readonly PlaceRow[]): PinOne
     const part = parts.get(row.part);
     const at = board.placements.find((p) => p.part === row.part);
     const pads = part && packageOf(d, part)?.footprint.pads;
-    const one = pads?.find((p) => p.number === "1" || p.number === "A1" || p.number === "A") ?? pads?.[0];
+    const one = pads?.find((p) => PIN_ONE.has(p.number)) ?? pads?.[0];
     if (!part || !at || !one) continue;
     const flip = at.side === "bottom" ? -1 : 1;
     const real = turn([flip * one.x, one.y], at.rot);

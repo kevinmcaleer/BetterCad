@@ -1,4 +1,5 @@
 import { lazy, Suspense, useId, useMemo, useState } from "react";
+import ReadyMeter from "./ReadyMeter";
 import type { ElectronicsDesign } from "@bettercad/electronics";
 import { HOUSES, orderPack, pinOnes } from "@bettercad/electronics/fab/pack";
 import { PANEL, type Panel } from "@bettercad/electronics/fab/panel";
@@ -8,6 +9,18 @@ import { orderFiles, type SheetFormat } from "./orderFiles";
 
 const FabPreview = lazy(() => import("./FabPreview"));
 
+/** The board house last picked, kept in this browser (#938). */
+const HOUSE_KEY = "bettercad.electronics.house";
+function lastHouse(): string {
+  try {
+    const id = localStorage.getItem(HOUSE_KEY);
+    if (id && HOUSES.some((h) => h.id === id)) return id;
+  } catch {
+    // No storage: start from the first house.
+  }
+  return HOUSES[0]!.id;
+}
+
 const mm = (n: number | null) => (n === null ? "none" : `${Math.round(n * 1000) / 1000} mm`);
 
 /**
@@ -16,7 +29,15 @@ const mm = (n: number | null) => (n === null ? "none" : `${Math.round(n * 1000) 
  */
 export default function OrderBoard({ design, name, onClose, onParts }: { design: ElectronicsDesign; name: string; onClose: () => void; onParts?: () => void }) {
   const id = useId();
-  const [house, setHouse] = useState(HOUSES[0]!.id);
+  const [house, setHouseId] = useState(lastHouse);
+  const setHouse = (next: string) => {
+    setHouseId(next);
+    try {
+      localStorage.setItem(HOUSE_KEY, next);
+    } catch {
+      // No storage: the choice lasts until the card closes.
+    }
+  };
   const [format, setFormat] = useState<SheetFormat>("csv");
   const [preview, setPreview] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -68,6 +89,17 @@ export default function OrderBoard({ design, name, onClose, onParts }: { design:
   };
   const f = pack.facts;
 
+  const copyForm = async () => {
+    setBad(false);
+    try {
+      await navigator.clipboard.writeText(pack.formFile!.text);
+      setNote("Copied the order form.");
+    } catch {
+      setBad(true);
+      setNote("That didn't copy. The order form is saved with the files too.");
+    }
+  };
+
   const save = async () => {
     setBusy(true);
     setBad(false);
@@ -101,6 +133,7 @@ export default function OrderBoard({ design, name, onClose, onParts }: { design:
       }
     >
       <div className="bc-ec-order-body">
+        <ReadyMeter design={design} inCard onGo={onClose} />
         <span className="bc-field-label" id={`${id}h`}>
           Board house
         </span>
@@ -175,28 +208,58 @@ export default function OrderBoard({ design, name, onClose, onParts }: { design:
           </fieldset>
         )}
 
-        <dl className="bc-ec-facts" aria-label="What the order form asks">
-          <dt>Size</dt>
-          <dd>
-            {f.width} × {f.height} mm, {f.thickness} mm thick
-          </dd>
-          {pack.panel && (
-            <>
-              <dt>Boards</dt>
-              <dd>
-                {pack.panel.boards} on a panel, {pack.panel.join === "tabs" ? "held by tabs" : "V-cut"}
-              </dd>
-            </>
-          )}
-          <dt>Layers</dt>
-          <dd>{f.layers}</dd>
-          <dt>Smallest track</dt>
-          <dd>{mm(f.minTrack)}</dd>
-          <dt>Smallest gap</dt>
-          <dd>{mm(f.minGap)}</dd>
-          <dt>Smallest hole</dt>
-          <dd>{mm(f.minHole)}</dd>
-        </dl>
+        {pack.form ? (
+          <>
+            <table className="bc-ec-table bc-ec-order-form" aria-label={`${pack.house.name} order form`}>
+              <thead>
+                <tr>
+                  <th scope="col">On their form</th>
+                  <th scope="col">Pick</th>
+                </tr>
+              </thead>
+              <tbody>
+                {pack.form.map((l) => (
+                  <tr key={l.label}>
+                    <th scope="row">{l.label}</th>
+                    <td>
+                      {l.value}
+                      {l.note && <span className="bc-ec-form-note">{l.note}</span>}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+            <span className="bc-ec-order-form-actions">
+              <Button label="Copy the order form" title="Copy every field and value as text" onClick={() => void copyForm()} />
+              <a href={pack.house.form!.url} target="_blank" rel="noreferrer">
+                Open {pack.house.name}&apos;s order form
+              </a>
+            </span>
+          </>
+        ) : (
+          <dl className="bc-ec-facts" aria-label="What the order form asks">
+            <dt>Size</dt>
+            <dd>
+              {f.width} × {f.height} mm, {f.thickness} mm thick
+            </dd>
+            {pack.panel && (
+              <>
+                <dt>Boards</dt>
+                <dd>
+                  {pack.panel.boards} on a panel, {pack.panel.join === "tabs" ? "held by tabs" : "V-cut"}
+                </dd>
+              </>
+            )}
+            <dt>Layers</dt>
+            <dd>{f.layers}</dd>
+            <dt>Smallest track</dt>
+            <dd>{mm(f.minTrack)}</dd>
+            <dt>Smallest gap</dt>
+            <dd>{mm(f.minGap)}</dd>
+            <dt>Smallest hole</dt>
+            <dd>{mm(f.minHole)}</dd>
+          </dl>
+        )}
 
         <ul className="bc-ec-check-list" aria-label="Before you order">
           {pack.checks.map((c) => (
@@ -223,6 +286,7 @@ export default function OrderBoard({ design, name, onClose, onParts }: { design:
             {pack.gerbers.length} files in {pack.zipName}
             {pack.bom.rows.length ? ", a parts list" : ""}
             {pack.place.length ? " and a pick and place list" : ""}
+            {pack.netlist ? ". The zip also holds a netlist for the bare-board test" : ""}
           </summary>
           <ul>
             {pack.gerbers.map((g) => (

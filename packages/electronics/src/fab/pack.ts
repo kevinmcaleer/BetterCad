@@ -8,6 +8,8 @@ import { panelFiles, type Panel } from "./panel";
 import { drillFiles, type DrillTool } from "./drill";
 import { gerberFiles, notesFile, type GerberLayer } from "./gerber";
 import data from "./houses.json";
+import { ipc356 } from "./ipc356";
+import { orderForm, orderFormText, type FormLine, type OrderFormSpec } from "./orderForm";
 import { withVariant } from "../variants";
 import { bom, placeList, type Bom, type BomRow, type PlaceRow } from "./parts";
 
@@ -18,7 +20,7 @@ export { pinOnes, type PinOne } from "./parts";
  * would make the order go wrong. Rows and text only; the app zips them and writes spreadsheets.
  */
 export type BomKey = "line" | "qty" | "refs" | "value" | "footprint" | "description" | "mounting" | "manufacturer" | "mpn" | "lcsc";
-export type PlaceKey = "ref" | "value" | "footprint" | "x" | "y" | "side" | "rotation";
+export type PlaceKey = "ref" | "value" | "footprint" | "x" | "y" | "side" | "rotation" | "originX" | "originY" | "padX" | "padY";
 
 export interface House {
   id: string;
@@ -31,6 +33,13 @@ export interface House {
   bom: { key: BomKey; heading: string }[];
   place: { key: PlaceKey; heading: string }[];
   sides: { top: string; bottom: string };
+  /**
+   * How the pick and place list writes its numbers, where a house's own sample is not plain millimetres (#935):
+   * `mil` writes each place as thousandths of an inch with "mil" after it, `turn` is the decimals a rotation has.
+   */
+  placeAs?: { unit: "mil"; turn: number };
+  /** The house's order form, to fill in for the board (#938). */
+  form?: OrderFormSpec;
   /** Whether through-hole parts go in the pick and place list. */
   placeThru: boolean;
   /** Part numbers an assembly order cannot do without. */
@@ -53,7 +62,29 @@ export function bomTable(house: House, rows: BomRow[]): Table {
 }
 
 export function placeTable(house: House, rows: PlaceRow[]): Table {
-  const cell = (r: PlaceRow, key: PlaceKey): string | number => (key === "side" ? house.sides[r.side] : r[key]);
+  const as = house.placeAs;
+  const len = (mm: number): string | number => (as ? `${(mm / 0.0254).toFixed(3)}mil` : mm);
+  const cell = (r: PlaceRow, key: PlaceKey): string | number => {
+    switch (key) {
+      case "side":
+        return house.sides[r.side];
+      case "x":
+      case "y":
+        return len(r[key]);
+      case "originX":
+        return len(r.origin[0]);
+      case "originY":
+        return len(r.origin[1]);
+      case "padX":
+        return len(r.pad[0]);
+      case "padY":
+        return len(r.pad[1]);
+      case "rotation":
+        return as ? r.rotation.toFixed(as.turn) : r.rotation;
+      default:
+        return r[key];
+    }
+  };
   return [house.place.map((c) => c.heading), ...rows.map((r) => house.place.map((c) => cell(r, c.key)))];
 }
 
@@ -102,6 +133,11 @@ export interface Pack {
   /** What an order form asks for. */
   facts: { width: number; height: number; thickness: number; layers: number; minTrack: number | null; minGap: number; minHole: number | null };
   checks: Check[];
+  /** The house's order form filled in for this board (#938), and the same as a text file to keep. */
+  form: FormLine[] | null;
+  formFile: { name: string; text: string } | null;
+  /** The bare-board test netlist (#936), which goes in the zip with the Gerbers. None for a panel: it is one board's. */
+  netlist: { name: string; text: string } | null;
   /** Files inside the Gerber zip, in the order a viewer stacks them. */
   gerbers: { name: string; layer: GerberLayer | "drill-plated" | "drill-bare" | "drill-span" | "vcut" | "notes"; text: string }[];
   /** The panel the files make, when there is one (#662): its size and how many boards. */
@@ -221,18 +257,23 @@ export function orderPack(drawn: ElectronicsDesign, houseId: string, name: strin
 
   const tracks = board.tracks.map((t) => t.width);
   const drilled = drills.holes.map((h) => h.d);
+  const facts = {
+    width: Math.round((many ? many.layout.w : size.w) * 100) / 100,
+    height: Math.round((many ? many.layout.h : size.h) * 100) / 100,
+    thickness: board.thickness,
+    layers: board.copperLayers,
+    minTrack: tracks.length ? Math.min(...tracks) : null,
+    minGap: Math.min(board.rules.clearance, ...board.classes.map((c) => c.clearance)),
+    minHole: drilled.length ? Math.min(...drilled) : null,
+  };
+  const form = house.form ? orderForm(house.form, board, facts, !!many) : null;
   return {
     house,
-    facts: {
-      width: Math.round((many ? many.layout.w : size.w) * 100) / 100,
-      height: Math.round((many ? many.layout.h : size.h) * 100) / 100,
-      thickness: board.thickness,
-      layers: board.copperLayers,
-      minTrack: tracks.length ? Math.min(...tracks) : null,
-      minGap: Math.min(board.rules.clearance, ...board.classes.map((c) => c.clearance)),
-      minHole: drilled.length ? Math.min(...drilled) : null,
-    },
+    facts,
     checks,
+    form,
+    netlist: many ? null : { name: `${base}.ipc`, text: ipc356(d, name)! },
+    formFile: form ? { name: `${base}-${house.id}-order-form.txt`, text: orderFormText(house.name, house.form!, form) } : null,
     gerbers,
     panel: many && panel ? { w: many.layout.w, h: many.layout.h, boards: many.layout.offsets.length, join: panel.join } : null,
     zipName: house.names.gerbers.replace("{name}", base),

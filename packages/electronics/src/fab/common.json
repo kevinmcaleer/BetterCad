@@ -1,5 +1,5 @@
 {
-  "$comment": "Common resistors and capacitors with their LCSC numbers (#661). Every row was read from the part's own page on jlcpcb.com on the date in `checked`; add a row only from its page, and update `checked` when the rows are read again. `type` is JLCPCB's library type on that day: Basic parts carry no loading fee.",
+  "$comment": "Common resistors, capacitors and LEDs with their LCSC numbers (#661, #937). Every row was read from the part's own page on jlcpcb.com: on the date in `checked`, or on the row's own `read` date where it has one. Add a row only from its page, with `read`. `type` is JLCPCB's library type on that day: Basic parts carry no loading fee.",
   "checked": "2026-11-25",
   "parts": [
     {
@@ -199,6 +199,114 @@
       "spec": "±10%, 50 V, X7R",
       "type": "Basic",
       "source": "https://jlcpcb.com/partdetail/CC0805KRX7R9BB104/C49678"
+    },
+    {
+      "prefix": "R",
+      "value": "2 kΩ",
+      "package": "0603",
+      "lcsc": "C22975",
+      "mpn": "0603WAF2001T5E",
+      "manufacturer": "UNI-ROYAL",
+      "spec": "±1%, 100 mW",
+      "type": "Basic",
+      "source": "https://jlcpcb.com/partdetail/0603WAF2001T5E/C22975",
+      "read": "2026-12-21"
+    },
+    {
+      "prefix": "R",
+      "value": "5.1 kΩ",
+      "package": "0603",
+      "lcsc": "C23186",
+      "mpn": "0603WAF5101T5E",
+      "manufacturer": "UNI-ROYAL",
+      "spec": "±1%, 100 mW",
+      "type": "Basic",
+      "source": "https://jlcpcb.com/partdetail/0603WAF5101T5E/C23186",
+      "read": "2026-12-21"
+    },
+    {
+      "prefix": "R",
+      "value": "22 kΩ",
+      "package": "0603",
+      "lcsc": "C31850",
+      "mpn": "0603WAF2202T5E",
+      "manufacturer": "UNI-ROYAL",
+      "spec": "±1%, 100 mW",
+      "type": "Basic",
+      "source": "https://jlcpcb.com/partdetail/C31850",
+      "read": "2026-12-21"
+    },
+    {
+      "prefix": "C",
+      "value": "2.2 µF",
+      "package": "0603",
+      "lcsc": "C23630",
+      "mpn": "CL10A225KO8NNNC",
+      "manufacturer": "Samsung Electro-Mechanics",
+      "spec": "±10%, 16 V, X5R",
+      "type": "Basic",
+      "source": "https://jlcpcb.com/partdetail/24366-CL10A225KO8NNNC/C23630",
+      "read": "2026-12-21"
+    },
+    {
+      "prefix": "C",
+      "value": "10 µF",
+      "package": "0805",
+      "lcsc": "C15850",
+      "mpn": "CL21A106KAYNNNE",
+      "manufacturer": "Samsung Electro-Mechanics",
+      "spec": "±10%, 25 V, X5R",
+      "type": "Basic",
+      "source": "https://jlcpcb.com/partdetail/16532-CL21A106KAYNNNE/C15850",
+      "read": "2026-10-25"
+    },
+    {
+      "prefix": "C",
+      "value": "22 µF",
+      "package": "0805",
+      "lcsc": "C45783",
+      "mpn": "CL21A226MAQNNNE",
+      "manufacturer": "Samsung Electro-Mechanics",
+      "spec": "±20%, 25 V, X5R",
+      "type": "Basic",
+      "source": "https://jlcpcb.com/partdetail/46786-CL21A226MAQNNNE/C45783",
+      "read": "2026-12-21"
+    },
+    {
+      "prefix": "C",
+      "value": "22 µF",
+      "package": "1206",
+      "lcsc": "C12891",
+      "mpn": "CL31A226KAHNNNE",
+      "manufacturer": "Samsung Electro-Mechanics",
+      "spec": "±10%, 25 V, X5R",
+      "type": "Basic",
+      "source": "https://jlcpcb.com/partdetail/13537-CL31A226KAHNNNE/C12891",
+      "read": "2026-12-21"
+    },
+    {
+      "prefix": "D",
+      "value": "Red",
+      "package": "0603",
+      "lcsc": "C2286",
+      "mpn": "KT-0603R",
+      "manufacturer": "Hubei KENTO Elec",
+      "spec": "Red, 615 to 630 nm, 20 mA",
+      "type": "Basic",
+      "source": "https://jlcpcb.com/partdetail/Hubei_KentoElec-KT0603R/C2286",
+      "read": "2026-10-24"
+    },
+    {
+      "prefix": "D",
+      "value": "Green",
+      "package": "0603",
+      "lcsc": "C72043",
+      "mpn": "19-217/GHC-YR1S2/3T",
+      "manufacturer": "Everlight Elec",
+      "spec": "Green, 520 to 535 nm, 20 mA",
+      "type": "Extended",
+      "source": "https://jlcpcb.com/partdetail/EverlightElec-19_217_GHC_YR1S23T/C72043",
+      "read": "2026-10-25"
     }
   ]
 }

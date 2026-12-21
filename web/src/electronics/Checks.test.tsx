@@ -53,7 +53,10 @@ describe("the rules check card", () => {
   it("waives a result with a note and brings it back", async () => {
     const { labels, design } = setup(loose());
     const first = within(screen.getByRole("list", { name: "Results" })).getAllByRole("listitem")[0]!;
-    await userEvent.click(within(first).getByRole("button", { name: "Waive" }));
+    // Waive is not the first button any more: it is in the result's More menu (#940).
+    expect(within(first).queryByRole("button", { name: "Waive" })).toBeNull();
+    await userEvent.click(within(first).getByRole("button", { name: "More" }));
+    await userEvent.click(screen.getByRole("menuitem", { name: "Waive it, with a note" }));
     await userEvent.type(screen.getByLabelText("Why it is fine"), "Test point{Enter}");
     expect(labels).toEqual(["Waive a check"]);
     expect(design().checks?.waived).toEqual({ "pin-open:R1.2": "Test point" });
@@ -61,6 +64,14 @@ describe("the rules check card", () => {
     expect(screen.getByRole("button", { name: /Waived.*Test point/ })).toBeInTheDocument();
     await userEvent.click(screen.getByRole("button", { name: "Bring back" }));
     expect(design().checks?.waived).toEqual({});
+  });
+
+  it("fixes a cause in one step: open pins are marked not connected (#940)", async () => {
+    const { labels, design } = setup(loose());
+    await userEvent.click(screen.getByRole("button", { name: "Mark not connected" }));
+    expect(labels).toEqual(["Mark pins not connected"]);
+    expect(design().sheets[0]!.noConnects).toHaveLength(1);
+    expect(screen.getByRole("status")).toHaveTextContent("1 warning to look at.");
   });
 
   it("lets each rule be an error, a warning or ignored, kept with the model", async () => {
@@ -74,7 +85,8 @@ describe("the rules check card", () => {
   it("shows results without the ways to change them on a shared model", () => {
     setup(loose(), true);
     expect(screen.getByRole("list", { name: "Results" })).toBeInTheDocument();
-    expect(screen.queryByRole("button", { name: "Waive" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "More" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Mark not connected" })).toBeNull();
   });
 
   it("has a pin table that steps a pair from fine to a warning to an error, and resets (#738)", async () => {
