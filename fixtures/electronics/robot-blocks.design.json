@@ -7713,7 +7713,7 @@
     "url": "https://www.kicad.org/libraries/license/"
    }
   },
-  "drv8833-motor-driver-tssop-e0dyq8": {
+  "drv8833-motor-driver-tssop-kxi6re": {
    "name": "DRV8833 motor driver (TSSOP)",
    "description": "Dual H-Bridge Motor Driver, TSSOP-16",
    "prefix": "U",
@@ -8193,6 +8193,11 @@
         1.1
        ]
       }
+     },
+     "supplier": {
+      "manufacturer": "Texas Instruments",
+      "mpn": "DRV8833PWR",
+      "lcsc": "C544801"
      }
     }
    ],
@@ -12056,7 +12061,7 @@
   },
   {
    "id": "ptg8",
-   "def": "drv8833-motor-driver-tssop-e0dyq8",
+   "def": "drv8833-motor-driver-tssop-kxi6re",
    "ref": "U5",
    "value": "DRV8833PW",
    "pkg": 0

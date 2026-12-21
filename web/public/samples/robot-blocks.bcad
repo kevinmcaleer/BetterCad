@@ -4697,7 +4697,7 @@
           },
           "value": "Motor"
         },
-        "drv8833-motor-driver-tssop-e0dyq8": {
+        "drv8833-motor-driver-tssop-kxi6re": {
           "datasheet": "http://www.ti.com/lit/ds/symlink/drv8833.pdf",
           "description": "Dual H-Bridge Motor Driver, TSSOP-16",
           "keywords": [
@@ -5014,6 +5014,11 @@
                     1.1
                   ]
                 }
+              },
+              "supplier": {
+                "lcsc": "C544801",
+                "manufacturer": "Texas Instruments",
+                "mpn": "DRV8833PWR"
               }
             }
           ],
@@ -12741,7 +12746,7 @@
           "value": "4.7 kΩ"
         },
         {
-          "def": "drv8833-motor-driver-tssop-e0dyq8",
+          "def": "drv8833-motor-driver-tssop-kxi6re",
           "id": "ptg8",
           "pkg": 0,
           "ref": "U5",
