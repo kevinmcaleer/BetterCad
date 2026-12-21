@@ -1,9 +1,11 @@
 import { describe, expect, it } from "vitest";
 import { blockWords, causes, fixGroup, groupChecks } from "./checkGroups";
 import type { CheckResult } from "./erc";
+import { boardPads } from "./board";
 import { checkBoard } from "./pcb/drc";
 import { addTrack, setPlacement } from "./pcb/route";
 import { robotBlocksBoard } from "./sampleBlocks";
+import { outlineBox } from "./sync";
 
 const result = (rule: string, n: number, more: Partial<CheckResult<string>> = {}): CheckResult<string> => ({
   rule,
@@ -31,7 +33,8 @@ describe("check results by cause (#940)", () => {
       ["silk-pad", "Silkscreen is printed over 2 pads.", 2],
     ]);
     expect(groups[0]!.fix).toBe("route");
-    expect(groups[1]!.fix).toBeUndefined();
+    expect(groups[1]!.fix).toBe("grow-board");
+    expect(groups[2]!.fix).toBeUndefined();
   });
 
   it("leaves waived results out, and counts causes for the meter", () => {
@@ -64,6 +67,46 @@ describe("check results by cause (#940)", () => {
     const after = groupChecks(checkBoard(next as typeof d));
     expect(after.find((g) => g.rule === "off-board")).toBeUndefined();
     expect((next as typeof d).board!.synced).toEqual(d.board!.synced);
+  });
+
+  it("grows a plain board so copper near its edge clears it, and says no for a long way over or a shaped board", () => {
+    const pushed = robotBlocksBoard();
+    const box = outlineBox(pushed.board!);
+    const net = pushed.board!.placements.length ? boardPads(pushed)[0]!.net : "";
+    // A track 0.1 mm inside the right edge, and one 0.4 mm over the top.
+    let d = addTrack(pushed, net, "top", [
+      [box.x2 - 0.2, 5],
+      [box.x2 - 0.2, 9],
+    ]);
+    d = addTrack(d, net, "top", [
+      [20, box.y2 + 0.3],
+      [24, box.y2 + 0.3],
+    ]);
+    const edge = groupChecks(checkBoard(d)).find((g) => g.rule === "edge")!;
+    expect(edge.fix).toBe("grow-board");
+    const next = fixGroup(d, edge) as typeof d;
+    expect(typeof next).not.toBe("string");
+    expect(groupChecks(checkBoard(next)).find((g) => g.rule === "edge")).toBeUndefined();
+    const grown = outlineBox(next.board!);
+    expect([grown.x1, grown.y1]).toEqual([box.x1, box.y1]);
+    expect(grown.x2 - box.x2).toBeGreaterThan(0);
+    expect(grown.x2 - box.x2).toBeLessThan(1);
+    expect(grown.y2 - box.y2).toBeLessThan(1.5);
+    // Nothing on the board moved.
+    expect(next.board!.placements).toEqual(d.board!.placements);
+
+    const far = addTrack(pushed, net, "top", [
+      [20, box.y2 + 3],
+      [20, box.y2 + 9],
+    ]);
+    expect(
+      fixGroup(
+        far,
+        groupChecks(checkBoard(far)).find((g) => g.rule === "edge")!,
+      ),
+    ).toMatch(/long way over the edge/);
+    const shaped = { ...d, board: { ...d.board!, outlineFrom: { kind: "sketch", sketch: "s1" } as never } };
+    expect(fixGroup(shaped, edge)).toMatch(/takes its shape from the model/);
   });
 
   it("widens tracks that are narrower than the rules allow", () => {

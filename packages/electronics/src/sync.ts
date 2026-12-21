@@ -3,6 +3,7 @@ import { emptyBox, grow, placeOnBoard, type Box } from "./geom";
 import {
   emptyBoard,
   isPower,
+  isSocket,
   packageOf,
   rectOutline,
   type Board,
@@ -167,8 +168,15 @@ export function applyChanges(d: ElectronicsDesign, changes: Change[], nl: Netlis
   const parked: Cluster[] = [];
   if (made && cl.length) {
     const t = ties(nl, cl);
+    // A cluster with a socket a cable plugs into goes on the outside, which becomes the board's edge.
+    const socket = new Set(d.parts.filter((p) => isSocket(d.defs[p.def]?.name)).map((p) => p.id));
     const boxes = arrange(
-      cl.map((c, i): Piece => ({ w: c.box.x2 - c.box.x1, h: c.box.y2 - c.box.y1, ties: t[i]! })),
+      cl.map((c, i): Piece => ({
+        w: c.box.x2 - c.box.x1,
+        h: c.box.y2 - c.box.y1,
+        ties: t[i]!,
+        ...(c.placements.some((p) => socket.has(p.part)) ? { edge: true } : {}),
+      })),
       GAP,
     );
     const all = emptyBox();

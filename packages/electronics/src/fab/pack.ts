@@ -11,7 +11,7 @@ import data from "./houses.json";
 import { ipc356 } from "./ipc356";
 import { orderForm, orderFormText, type FormLine, type OrderFormSpec } from "./orderForm";
 import { withVariant } from "../variants";
-import { bom, placeList, type Bom, type BomRow, type PlaceRow } from "./parts";
+import { bom, placeList, type Bom, type BomRow, type Mounting, type PlaceRow } from "./parts";
 
 export { pinOnes, type PinOne } from "./parts";
 
@@ -19,7 +19,11 @@ export { pinOnes, type PinOne } from "./parts";
  * The order pack (#660): everything one board house wants for one board, named its way, with a checklist of what
  * would make the order go wrong. Rows and text only; the app zips them and writes spreadsheets.
  */
-export type BomKey = "line" | "qty" | "refs" | "value" | "footprint" | "description" | "mounting" | "manufacturer" | "mpn" | "lcsc";
+/**
+ * `valued` is the value and the description in one cell ("4.7 kΩ, Resistor, surface mount"), and `distributor` a
+ * distributor's part number in words ("LCSC C17414"), for a house whose list has no column of its own for either.
+ */
+export type BomKey = "line" | "qty" | "refs" | "value" | "footprint" | "description" | "valued" | "mounting" | "manufacturer" | "mpn" | "lcsc" | "distributor";
 export type PlaceKey = "ref" | "value" | "footprint" | "x" | "y" | "side" | "rotation" | "originX" | "originY" | "padX" | "padY";
 
 export interface House {
@@ -31,6 +35,8 @@ export interface House {
   checked: string;
   names: { gerbers: string; bom: string; place: string };
   bom: { key: BomKey; heading: string }[];
+  /** The house's own words for how a part is fitted, where its sample has them (#935). */
+  mounting?: Partial<Record<Mounting, string>>;
   place: { key: PlaceKey; heading: string }[];
   sides: { top: string; bottom: string };
   /**
@@ -57,7 +63,15 @@ export type Table = (string | number)[][];
 
 export function bomTable(house: House, rows: BomRow[]): Table {
   const cell = (r: BomRow, key: BomKey): string | number =>
-    key === "refs" ? r.refs.join(",") : key === "mounting" ? MOUNTING[r.mounting] : key === "line" || key === "qty" ? r[key] : r[key];
+    key === "refs"
+      ? r.refs.join(",")
+      : key === "mounting"
+        ? (house.mounting?.[r.mounting] ?? MOUNTING[r.mounting])
+        : key === "valued"
+          ? [r.value, r.description].filter((t, i, all) => t && all.indexOf(t) === i).join(", ")
+          : key === "distributor"
+            ? r.lcsc && `LCSC ${r.lcsc}`
+            : r[key];
   return [house.bom.map((c) => c.heading), ...rows.map((r) => house.bom.map((c) => cell(r, c.key)))];
 }
 

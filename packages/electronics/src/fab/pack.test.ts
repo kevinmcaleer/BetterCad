@@ -239,18 +239,23 @@ describe("the order pack", () => {
     // PCBWay places surface parts only, and names the type of each row.
     const way = orderPack(numbered, "pcbway", "x")!;
     expect(way.placeTable.slice(1).map((r) => r[0])).toEqual(["R1"]);
-    expect(bomTable(way.house, way.bom.rows)[2]).toEqual([
-      2,
-      1,
-      "R1",
-      "",
-      expect.stringContaining("esistor"),
-      "0805 (2012 metric)",
-      "Surface mount",
-      "",
-      "",
-      "C17414",
+    // The parts list is laid out as PCBWay's sample workbook (#935): its headings and order, the value with the
+    // description, SMD or thru-hole, and the LCSC number in the notes, which is the only place the sample has for it.
+    const list = bomTable(way.house, way.bom.rows);
+    expect(list[0]).toEqual([
+      "Item #",
+      "*Designator",
+      "*Qty",
+      "Manufacturer",
+      "*Mfg Part #",
+      "Description / Value",
+      "*Package/Footprint",
+      "Type",
+      "Your Instructions / Notes",
     ]);
+    expect(list[1]!.slice(0, 3)).toEqual([1, "J1", 1]);
+    expect(list[1]![7]).toBe("thru-hole");
+    expect(list[2]).toEqual([2, "R1", 1, "", "", expect.stringMatching(/^10 kΩ, .*esistor/), "0805 (2012 metric)", "SMD", "LCSC C17414"]);
     // The centroid file is laid out as PCBWay's own sample (#935): places in mils, pad 1, T or B, rotation to two places.
     expect(placeTable(way.house, way.place)).toEqual([
       ["Designator", "Footprint", "Mid X", "Mid Y", "Ref X", "Ref Y", "Pad X", "Pad Y", "TB", "Rotation", "Comment"],

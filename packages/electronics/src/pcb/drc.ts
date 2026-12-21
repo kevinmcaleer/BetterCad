@@ -6,7 +6,7 @@ import { packageOf, type CheckLevel, type ElectronicsDesign, type Id, type P2 } 
 import { byRef, netlist, type Netlist } from "../nets";
 import { boardChanges, footprintBox } from "../sync";
 import { LINE_GAP, REF_SIZE, boardTextLook, textWidth } from "../fab/font";
-import { clearanceBetween, widestClearance, edgeGap, edgeLoops, gap, padSolid, type Copper, type Solid } from "./copper";
+import { clearanceBetween, copperKey, widestClearance, edgeGap, edgeLoops, gap, padSolid, type Copper, type Solid } from "./copper";
 import { layerName, layersOf, viaKind, viaLayers } from "./stack";
 import { boardState } from "./state";
 import { robotChecks } from "./robot";
@@ -84,7 +84,7 @@ export type BoardResult = CheckResult<BoardRuleId>;
 /** A length for a sentence: "0.2 mm", at most three decimals. */
 export const mm = (n: number): string => `${Math.round(n * 1000) / 1000} mm`;
 
-const idOf = (c: Copper): string => (c.kind === "pad" ? c.what.replace(" pad ", ".") : c.id);
+const idOf = copperKey;
 const cap = (s: string): string => s.charAt(0).toUpperCase() + s.slice(1);
 
 interface Hole extends Solid {
