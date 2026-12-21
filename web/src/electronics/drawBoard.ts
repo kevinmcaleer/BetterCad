@@ -18,6 +18,7 @@ import {
 import type { PourFill, PourShape } from "@bettercad/electronics/pcb/pour";
 import { layerName, layersOf } from "@bettercad/electronics/pcb/stack";
 import { copperMiddle, padOutline } from "@bettercad/electronics/padShape";
+import { ruleArea } from "@bettercad/electronics/pcb/copper";
 import { noteStrokes } from "@bettercad/electronics/pcb/notes";
 import { REF_SIZE, boardTextLook, penFor, textStrokes } from "@bettercad/electronics/fab/font";
 import type { Colours } from "./colours";
@@ -598,14 +599,16 @@ export function drawBoard(ctx: CanvasRenderingContext2D, v: View2D, size: { w: n
   }
   // Area rules (#760): a dotted outline with the rule's name in its corner.
   for (const r of board.customRules ?? []) {
-    if (r.kind !== "area" || !r.area?.length) continue;
+    // A rule that follows a part (#990) is drawn round it, wherever it now is.
+    const area = r.kind === "area" ? ruleArea(board, r) : undefined;
+    if (!area?.length) continue;
     ctx.strokeStyle = c["ec-mark"];
     ctx.lineWidth = 1;
     ctx.setLineDash([2, 3]);
-    path(ctx, v, r.area, true);
+    path(ctx, v, area, true);
     ctx.stroke();
     ctx.setLineDash([]);
-    const [x, y] = toScreen(v, [Math.min(...r.area.map((p) => p[0])), Math.max(...r.area.map((p) => p[1]))]);
+    const [x, y] = toScreen(v, [Math.min(...area.map((p) => p[0])), Math.max(...area.map((p) => p[1]))]);
     ctx.fillStyle = c["ec-mark"];
     ctx.font = `11px ${c.font}`;
     ctx.textAlign = "left";

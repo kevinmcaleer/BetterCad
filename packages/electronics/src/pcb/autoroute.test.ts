@@ -4,11 +4,11 @@ import { join } from "node:path";
 import { pointInPolygon, ratsnest } from "../board";
 import { lookup } from "../blocks.test";
 import { addLabel, placePart } from "../edit";
-import { emptyDesign, packageOf } from "../model";
+import { emptyDesign } from "../model";
 import { placedPins } from "../nets";
-import { footprintBox, pushToBoard, turnedBox } from "../sync";
-import { netRules } from "./copper";
-import { areaRect } from "./customRules";
+import { pushToBoard } from "../sync";
+import { netRules, ruleArea } from "./copper";
+import { addFanOutRules } from "./partRules";
 import type { ElectronicsDesign } from "../model";
 import { sampleBoard } from "../sample";
 import { applyRoutes, autoroute, type RouteProgress } from "./autoroute";
@@ -171,17 +171,10 @@ describe("the autorouter keeps to area rules (#989)", () => {
     }
     return pushToBoard(d).design;
   }
-  /** A rule round the chip's footprint, as KiCad's `A.intersectsCourtyard('U1')` would be. */
-  function withArea(d: ElectronicsDesign): ElectronicsDesign {
-    const u = d.parts.find((p) => p.ref === "U1")!;
-    const at = d.board!.placements.find((p) => p.part === u.id)!;
-    const b = turnedBox(footprintBox(packageOf(d, u)!.footprint), at.rot);
-    const area = areaRect(at.x + b.x1 - 1, at.y + b.y1 - 1, at.x + b.x2 + 1, at.y + b.y2 + 1);
-    return { ...d, board: { ...d.board!, customRules: [{ id: "r", name: "RP2350 fan-out", kind: "area", area, trackWidth: 0.15, clearance: 0.15 }] } };
-  }
-
   it("necks tracks down round a 0.4 mm pitch chip, widens them once clear, and the board check passes", () => {
-    const d = withArea(fine());
+    // Push to PCB's fan-out rule round the chip (#991): KiCad's intersectsCourtyard, with the rules' narrowest track.
+    const d = addFanOutRules(fine());
+    expect(d.board!.customRules!.map((r) => [r.name, r.trackWidth, r.clearance])).toEqual([["U1 fan-out", 0.15, 0.15]]);
     const r = autoroute(d);
     expect(r.failed).toEqual([]);
     expect(r.routed).toBe(r.total);
@@ -191,8 +184,11 @@ describe("the autorouter keeps to area rules (#989)", () => {
     const widths = new Set(r.design.board!.tracks.map((t) => t.width));
     expect([...widths].sort()).toEqual([0.15, netRules(d.board!, "G0").trackWidth].sort());
     // Every narrow piece reaches into the area; every wide one stays out of it.
-    const area = d.board!.customRules![0]!.area!;
+    const area = ruleArea(d.board!, d.board!.customRules![0]!)!;
     for (const t of r.design.board!.tracks)
-      expect(t.pts.some((p) => pointInPolygon(p, area)), `${t.net} ${t.width}`).toBe(t.width === 0.15);
+      expect(
+        t.pts.some((p) => pointInPolygon(p, area)),
+        `${t.net} ${t.width}`,
+      ).toBe(t.width === 0.15);
   }, 30000);
 });

@@ -978,8 +978,9 @@ function boardFile(d: ElectronicsDesign, board: Board, names: Names, nl: Netlist
     ]);
   }
   // Area rules (#760) go as named rule areas that keep nothing out; the rules file names them.
+  // A rule that follows a part names the part instead (#990), so it needs no area.
   for (const r of board.customRules ?? [])
-    if (r.kind === "area" && r.area?.length)
+    if (r.kind === "area" && r.area?.length && !r.part)
       out.push([
         "zone",
         ["net", "0"],
@@ -1002,13 +1003,20 @@ function boardFile(d: ElectronicsDesign, board: Board, names: Names, nl: Netlist
 const ruleAreaName = (r: BoardRule): string => r.name.replace(/'/g, "");
 
 /** Custom rules (#760) as KiCad's rules file: a clearance between two classes, or a clearance or width in an area. */
-export function druFile(board: Board): string | null {
+export function druFile(board: Board, refOf: (part: Id) => string | undefined = () => undefined): string | null {
   const rules = board.customRules ?? [];
   if (!rules.length) return null;
   const q = (v: string) => JSON.stringify(v);
   const lines = ["(version 1)"];
   for (const r of rules) {
-    const cond = r.kind === "classes" ? `A.NetClass == '${r.a}' && B.NetClass == '${r.b}'` : `A.intersectsArea('${ruleAreaName(r)}')`;
+    const ref = r.part && refOf(r.part);
+    if (r.part && !ref) continue;
+    const cond =
+      r.kind === "classes"
+        ? `A.NetClass == '${r.a}' && B.NetClass == '${r.b}'`
+        : ref
+          ? `A.intersectsCourtyard('${ref}')`
+          : `A.intersectsArea('${ruleAreaName(r)}')`;
     lines.push(`(rule ${q(r.name)}`);
     if (r.clearance !== undefined) lines.push(`  (constraint clearance (min ${n(r.clearance)}mm))`);
     if (r.trackWidth !== undefined) lines.push(`  (constraint track_width (min ${n(r.trackWidth)}mm) (opt ${n(r.trackWidth)}mm))`);
@@ -1167,7 +1175,7 @@ export function kicadProject(d: ElectronicsDesign, title: string): KicadProject 
   const nl = netlist(d);
   if (d.board) {
     files.push({ name: `${name}.kicad_pcb`, text: boardFile(d, d.board, names, nl, { paths }, notes) });
-    const dru = druFile(d.board);
+    const dru = druFile(d.board, (id) => d.parts.find((p) => p.id === id)?.ref);
     if (dru) files.push({ name: `${name}.kicad_dru`, text: dru });
     const holes = new Map<string, FootprintDef>();
     for (const h of d.board.holes) {

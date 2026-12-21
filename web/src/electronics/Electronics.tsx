@@ -1,4 +1,5 @@
 import { Suspense, lazy, useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
+import { addFanOutRules } from "@bettercad/electronics/pcb/partRules";
 import {
   addMountingHoles,
   applyChanges,
@@ -974,7 +975,8 @@ function ChangeCard({ design, edit, onDone }: { design: ElectronicsDesign; edit:
                   (d) => {
                     const next = applyChanges(d, boardChanges(d));
                     // A new board gets screw holes in its corners (#983).
-                    return first ? addMountingHoles(next) : next;
+                    // Fine-pitch chips get a fan-out rule round them, so tracks can leave their pins (#991).
+                    return addFanOutRules(first ? addMountingHoles(next) : next);
                   },
                   first ? "Push to PCB" : "Update the board",
                 );

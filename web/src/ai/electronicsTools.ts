@@ -33,6 +33,7 @@ import { buildBlock } from "@bettercad/electronics/blocks";
 import { placeBlockKept } from "@bettercad/electronics/blockUpdate";
 import { joinAll, joinPoint, pointsJoined } from "@bettercad/electronics/connect";
 import { check } from "@bettercad/electronics/erc";
+import { addFanOutRules } from "@bettercad/electronics/pcb/partRules";
 import { STARTER_BLOCKS } from "@bettercad/electronics/library/blocks";
 import { checkBoard } from "@bettercad/electronics/drc";
 import { STANDARDS, applyStandard, standardOf, type BoardStandard, type PinJob } from "@bettercad/electronics/standards";
@@ -502,6 +503,8 @@ function run(doc: ModelDoc, name: string, a: Record<string, unknown>, pack: Libr
       const pushed = pushToBoard(d);
       // A new board gets screw holes in its corners, as Push to PCB gives it (#983).
       if (!d.board) pushed.design = addMountingHoles(pushed.design);
+      // Fine-pitch chips get a fan-out rule, so tracks can neck down to leave their pins (#991).
+      pushed.design = addFanOutRules(pushed.design);
       const board = pushed.design.board;
       if (!board || pushed.design === d)
         return { doc, result: "The board is already up to date with the schematic.", note: "The board was already up to date." };

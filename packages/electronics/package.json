@@ -52,6 +52,7 @@
     "./pcb/layout": "./src/pcb/layout.ts",
     "./pcb/netclass": "./src/pcb/netclass.ts",
     "./pcb/customRules": "./src/pcb/customRules.ts",
+    "./pcb/partRules": "./src/pcb/partRules.ts",
     "./drc": "./src/pcb/drc.ts",
     "./swap": "./src/swap.ts",
     "./sample": "./src/sample.ts",

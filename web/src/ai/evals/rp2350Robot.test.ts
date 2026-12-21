@@ -1,76 +1,18 @@
+import { execFile } from "node:child_process";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { LibraryPack } from "@bettercad/electronics";
-import { checkBoard } from "@bettercad/electronics/drc";
-import { newDoc, type ModelDoc } from "@bettercad/kernel/document";
-import { layOutTool, runElectronicsTool } from "../electronicsTools";
-import { layHere, runCase } from "./run";
+import { newDoc } from "@bettercad/kernel/document";
+import { runCase } from "./run";
+import { BEST_BUILD, buildBest as build } from "./rp2350Best";
 import { RP2350_ROBOT } from "./rp2350Robot";
 import { reportOf, scoreRun } from "./score";
 import type { EvalRun } from "./types";
 
 const pack = JSON.parse(readFileSync(join(__dirname, "../../../../packages/electronics/library/starter.json"), "utf8")) as LibraryPack;
 
-type Step = [string, Record<string, unknown>];
-
-/**
- * The best build the tools allow, by hand: what a careful AI could reach. Since #979 it reaches everything asked for:
- * an RP2350 core block with USB data, Boot and Reset, a JST-ZH socket, a switch, terminals, the range finder's header
- * and lights, with the AI's own wires (`wire`) where a block's join leaves a supply open.
- */
-const BEST_BUILD: Step[] = [
-  ["place_block", { block: "rp2350a-core" }],
-  ["place_block", { block: "usb-c-power" }],
-  ["join_block", { block: "USB1" }],
-  ["place_block", { block: "lipo-charger" }],
-  ["join", { from: "CHG1.5V", to: "USB1.5V" }],
-  ["place_block", { block: "jst-zh-battery" }],
-  ["join", { from: "BAT1.BAT+", to: "CHG1.BAT+" }],
-  ["place_block", { block: "power-switch" }],
-  ["join", { from: "SW1.IN", to: "BAT1.BAT+" }],
-  ["place_block", { block: "boost-5v" }],
-  ["join", { from: "BOOST1.VIN", to: "SW1.OUT" }],
-  ["place_block", { block: "reg-3v3-linear" }],
-  ["join", { from: "REG1.VIN", to: "BOOST1.5V" }],
-  ["join", { from: "REG1.3V3", to: "MCU1.3V3" }],
-  ["place_block", { block: "power-led" }],
-  ["join_block", { block: "PWR1" }],
-  ["place_block", { block: "drv8833" }],
-  ["join_block", { block: "MD1" }],
-  ["join", { from: "MD1.VM", to: "BOOST1.5V" }],
-  ["place_block", { block: "motor-terminals" }],
-  ["join_block", { block: "MT1" }],
-  ["place_block", { block: "servo-headers" }],
-  ["join_block", { block: "SV1" }],
-  ["join", { from: "SV1.V+", to: "BOOST1.5V" }],
-  ["place_block", { block: "ultrasonic-header" }],
-  ["join_block", { block: "US1" }],
-  ["wire", { from: "US1.5V", to: "BOOST1.5V" }],
-  // Up, down, left, right and OK, then a light each for the motors' power and direction.
-  ...[1, 2, 3, 4, 5].flatMap((i): Step[] => [
-    ["place_block", { block: "button" }],
-    ["join_block", { block: `BTN${i}` }],
-  ]),
-  ...[2, 3, 4, 5].map((i): Step => ["wire", { from: `BTN${i}.3V3`, to: "3V3" }]),
-  ...[1, 2].flatMap((i): Step[] => [
-    ["place_block", { block: "status-led" }],
-    ["join_block", { block: `LED${i}` }],
-  ]),
-  ["mark_unused_pins", { part: "U1" }],
-  ["check_circuit", {}],
-  ["push_to_board", {}],
-];
-
-function buildBest(): ModelDoc {
-  let doc = newDoc();
-  for (const [name, input] of BEST_BUILD) {
-    const out = runElectronicsTool(doc, name, input, pack);
-    expect(out.error, `${name}: ${out.result}`).toBeFalsy();
-    doc = out.doc;
-  }
-  return doc;
-}
+const buildBest = () => build(pack);
 
 const passed = (run: EvalRun) =>
   scoreRun(RP2350_ROBOT, run)
@@ -100,14 +42,22 @@ describe("Eval: RP2350 robot board (#976)", () => {
     expect(why("routed")).toBe("Nothing is routed.");
   });
 
-  // The RP2350's 0.4 mm QFN pins are more than the autorouter can fan out on two layers today: about two thirds route.
-  // Everything else the board check finds is clean, the charger's footprint included (#984).
-  it.runIf(process.env.NIGHTLY)("lays the best build out, and the board check finds only unrouted connections", { timeout: 240_000 }, async () => {
-    const laid = await layOutTool(buildBest(), layHere);
-    const [, routed, total] = /Routed (\d+) of (\d+) connections/.exec(laid.result)!.map(Number);
-    expect(routed! / total!).toBeGreaterThan(0.6);
-    const found = checkBoard(laid.doc.electronics!).filter((r) => r.waived === undefined && r.level === "error");
-    expect(found.filter((r) => r.rule !== "unrouted").map((r) => r.text)).toEqual([]);
+  // With the fan-out rule Push to PCB puts round the RP2350's 0.4 mm QFN (#988), most of the board routes; the rest
+  // is two layers' worth of crowding. Everything else the board check finds is clean, the charger's footprint included
+  // (#984). Laying it out takes minutes of solid work, longer than Vitest lets a test hold its worker silent, so it
+  // runs in a process of its own (scripts/eval-layout.ts).
+  it.runIf(process.env.NIGHTLY)("lays the best build out, and the board check finds only unrouted connections", { timeout: 600_000 }, async () => {
+    const out = await new Promise<string>((done, fail) =>
+      execFile(
+        join(__dirname, "../../../../node_modules/.bin/vite-node"),
+        ["scripts/eval-layout.ts"],
+        { cwd: join(__dirname, "../../.."), maxBuffer: 1 << 20 },
+        (e, stdout) => (e ? fail(e) : done(stdout)),
+      ),
+    );
+    const laid = JSON.parse(out.trim().split("\n").pop()!) as { routed: number; total: number; errors: string[] };
+    expect(laid.routed / laid.total).toBeGreaterThan(0.8);
+    expect(laid.errors).toEqual([]);
   });
 });
 

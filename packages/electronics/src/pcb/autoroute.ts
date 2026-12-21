@@ -1,7 +1,7 @@
 import { outlinePoints, pointInPolygon, ratsnest, type BoardPad } from "../board";
 import { key, q, segmentDistance } from "../geom";
 import type { Board, ElectronicsDesign, Id, P2 } from "../model";
-import { classOf, clearanceBetween, edgeLoops, netRules, padLayers, padSolid, type Copper, type Layer } from "./copper";
+import { classOf, clearanceBetween, edgeLoops, netRules, padLayers, padSolid, ruleArea, type Copper, type Layer } from "./copper";
 import { applyRoutes, blockers, corner45, tidyRun, type Route } from "./route";
 
 export { applyRoutes, type Route };
@@ -178,7 +178,7 @@ class Router {
   private loops: P2[][];
   private inside: Uint8Array;
   /** Area rules with a track width, and each cell's narrowest such width (none where no area asks). */
-  private areas: NonNullable<Board["customRules"]> = [];
+  private areas: { area: P2[]; width: number }[] = [];
   private fine: Float32Array | null = null;
   /** The net of the pour over each cell, a side at a time; 0 for none. */
   private pour: Uint16Array;
@@ -239,10 +239,13 @@ class Router {
     this.fill(this.loops, (i) => (this.inside[i] = 1));
     // Areas with a track width of their own (#760, #989): round a fine-pitch chip tracks neck down to fit between its
     // pins, and widen again once clear of it. Each cell keeps the narrowest width an area there asks for.
-    this.areas = (board.customRules ?? []).filter((r) => r.kind === "area" && r.trackWidth && r.area && r.area.length > 2);
+    this.areas = (board.customRules ?? []).flatMap((r) => {
+      const area = r.kind === "area" && r.trackWidth ? ruleArea(board, r) : undefined;
+      return area && area.length > 2 ? [{ area, width: r.trackWidth! }] : [];
+    });
     if (this.areas.length) {
       this.fine = new Float32Array(n);
-      for (const r of this.areas) this.fill([r.area!], (i) => (this.fine![i] = this.fine![i] ? Math.min(this.fine![i]!, r.trackWidth!) : r.trackWidth!));
+      for (const r of this.areas) this.fill([r.area], (i) => (this.fine![i] = this.fine![i] ? Math.min(this.fine![i]!, r.width) : r.width));
     }
     this.pour = new Uint16Array(size);
     for (const p of [...board.pours].sort((a, b) => (a.priority ?? 0) - (b.priority ?? 0))) {
@@ -275,7 +278,7 @@ class Router {
   /** The width a track may be at a point. */
   private widthAt(s: Space, p: P2): number {
     let w = s.width;
-    for (const r of this.areas) if (pointInPolygon(p, r.area!)) w = Math.min(w, r.trackWidth!);
+    for (const r of this.areas) if (pointInPolygon(p, r.area)) w = Math.min(w, r.width);
     return w;
   }
 
@@ -590,8 +593,10 @@ class Router {
         reach(next, c + step + (dir[node] === k || dir[node] === -1 ? 0 : 0.3 * pitch), node, k);
       }
       // Through to another side: a via goes right through, so it needs room on every layer.
-      let room = count > 1 && this.viaClear(s, this.px(cell), this.py(cell));
+      // The room on every layer is a look-up; the holes nearby are measured only where there is that room.
+      let room = count > 1;
       for (let m = 0; room && m < count; m += 1) room = free(m * n + cell) >= s.viaR;
+      room = room && this.viaClear(s, this.px(cell), this.py(cell));
       if (room)
         for (let m = 0; m < count; m += 1) if (m !== l && this.allowed[m] && shut[m * n + cell] !== run) reach(m * n + cell, c + this.viaCost, node, -1);
     }
