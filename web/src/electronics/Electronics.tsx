@@ -1127,8 +1127,10 @@ export default function ElectronicsView({
           design={design}
           edit={edit}
           onDone={(applied) => {
+            // A board made for the first time has parts and no tracks: the card with Lay it out is the next step (#934).
             eui.set({ card: null });
             if (applied && view === "schematic") go("pcb");
+            if (applied && !design.board && !readOnly) eui.set({ card: "autoroute" });
           }}
         />
       )}

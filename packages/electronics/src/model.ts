@@ -760,3 +760,6 @@ export const packageOf = (d: ElectronicsDesign, part: Part): PackageChoice | und
 export function padsOfPin(pkg: PackageChoice, pin: string): string[] {
   return pkg.pinMap?.[pin] ?? (pkg.footprint.pads.some((p) => p.number === pin) ? [pin] : []);
 }
+
+/** A part a cable plugs into from the side, by its name: it belongs at the board's edge. */
+export const isSocket = (name: string | undefined): boolean => !!name && /USB|JST|barrel|terminal|Qwiic|STEMMA/i.test(name);

@@ -88,6 +88,8 @@ describe("the electronics workspace", () => {
     expect(screen.getByRole("tab", { name: "PCB" })).toHaveAttribute("aria-selected", "true");
     expect(await screen.findByRole("img", { name: /^PCB/ })).toBeInTheDocument();
     expect(screen.getByRole("status", { name: "Electronics status" })).toHaveTextContent("1 connection left to route");
+    // And the next step is offered: the card that lays it out.
+    expect(await within(await screen.findByRole("group", { name: "Autoroute options" })).findByRole("button", { name: "Lay it out" })).toBeEnabled();
     expect(screen.getByRole("status", { name: "Electronics status" })).toHaveTextContent("Board 50 × 40 mm");
   });
 

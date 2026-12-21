@@ -6,6 +6,8 @@ export interface Piece {
   h: number;
   /** Ties to other pieces: how many nets they share. */
   ties: Map<number, number>;
+  /** It holds a socket a cable plugs into, so it belongs on the outside of the lot, where the board's edge will be. */
+  edge?: boolean;
 }
 
 const overlaps = (a: Box, b: Box) => a.x1 < b.x2 - 1e-6 && b.x1 < a.x2 - 1e-6 && a.y1 < b.y2 - 1e-6 && b.y1 < a.y2 - 1e-6;
@@ -26,8 +28,11 @@ export function arrange(pieces: Piece[], gap = 2, aspect = 1.25): Box[] {
     // Next: the one most tied to what is down, then the most tied of all, then the biggest.
     let next = -1;
     let best = [-1, -1, -1];
+    // Pieces for the edge wait until the rest are down, so the outside they take is the real outside.
+    const inner = [...left].some((i) => !pieces[i]!.edge);
     for (const i of left) {
       const p = pieces[i]!;
+      if (inner && p.edge) continue;
       const score = [down.reduce((a, j) => a + (p.ties.get(j) ?? 0), 0), weight(i), p.w * p.h];
       if (score[0]! > best[0]! || (score[0] === best[0] && (score[1]! > best[1]! || (score[1] === best[1] && score[2]! > best[2]!)))) {
         best = score;
@@ -71,6 +76,19 @@ export function arrange(pieces: Piece[], gap = 2, aspect = 1.25): Box[] {
         const h = Math.max(span.y2, box.y2) - Math.min(span.y1, box.y1);
         // Compact, and near the shape asked for: what the longer side is over costs double.
         c += 2 * (w + h) + 4 * Math.max(0, w - aspect * h, h - w);
+        // A socket's piece pays for every millimetre it sits in from the outside of the lot.
+        if (p.edge)
+          c +=
+            EDGE_PULL *
+            Math.max(
+              0,
+              Math.min(
+                box.x1 - Math.min(span.x1, box.x1),
+                Math.max(span.x2, box.x2) - box.x2,
+                box.y1 - Math.min(span.y1, box.y1),
+                Math.max(span.y2, box.y2) - box.y2,
+              ),
+            );
         if (c < cost - 1e-9) {
           cost = c;
           spot = box;
@@ -86,6 +104,9 @@ export function arrange(pieces: Piece[], gap = 2, aspect = 1.25): Box[] {
   }
   return out as Box[];
 }
+
+/** How much a socket's piece is drawn to the outside: more than any tie pulls it in. */
+const EDGE_PULL = 40;
 
 /** More pieces than this are set out in plain rows: trying every side of every piece would take too long. */
 const MANY = 150;
