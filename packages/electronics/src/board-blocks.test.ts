@@ -137,4 +137,26 @@ describe("mounting holes on a first push (#983)", () => {
     expect(addMountingHoles(pushed)).toBe(pushed);
     expect(addMountingHoles(d)).toBe(d);
   });
+
+  // Ask AI placed four mounting hole parts, and Push to PCB set them out among the parts like any other.
+  it("moves the schematic's own mounting hole parts to the corners instead of adding holes (#998)", () => {
+    let d = place(emptyDesign(), "drv8833", [0, 0]);
+    d = place(d, "reg-3v3-linear", [120, 0]);
+    for (let i = 0; i < 4; i += 1) d = placePart(d, "sh1", lookup("mounting-hole")!, { x: 40 * i, y: 200 }).design;
+    const before = pushToBoard(d).design;
+    const pushed = addMountingHoles(before);
+    const board = pushed.board!;
+    expect(board.holes).toEqual([]);
+    const own = new Set(pushed.parts.filter((p) => /mounting/i.test(pushed.defs[p.def]!.name)).map((p) => p.id));
+    const holes = board.placements.filter((p) => own.has(p.part));
+    expect(holes).toHaveLength(4);
+    const e = { x: Math.max(...board.outline.map((c) => c.x)), y: Math.max(...board.outline.map((c) => c.y)) };
+    // Each within a third of the board of a different corner, and clear of the other parts.
+    const corners = new Set(
+      holes.map((h) => `${h.x < e.x / 3 ? "l" : h.x > (2 * e.x) / 3 ? "r" : "?"}${h.y < e.y / 3 ? "b" : h.y > (2 * e.y) / 3 ? "t" : "?"}`),
+    );
+    expect([...corners].filter((c) => !c.includes("?"))).toHaveLength(holes.length);
+    for (const h of holes) for (const at of board.placements.filter((p) => !own.has(p.part))) expect(overlap(boxOf(pushed, h), boxOf(pushed, at))).toBe(false);
+    expect(before.board!.placements.filter((p) => own.has(p.part))).not.toEqual(holes);
+  });
 });
