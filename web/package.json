@@ -13,6 +13,7 @@
     "size": "node scripts/bundle-report.mjs dist",
     "build:samples": "vite-node scripts/build-samples.ts",
     "build:icons": "node scripts/build-icons.mjs",
+    "eval:ai": "vite-node scripts/eval-ai.ts",
     "docs:shots": "playwright test --trace off --grep @docs"
   },
   "dependencies": {

@@ -26,12 +26,13 @@
     "bench:kernel": "vite-node packages/kernel/bench/kernel.bench.ts --",
     "bench:viewport": "node scripts/bench-viewport.mjs",
     "budgets": "node scripts/budgets.mjs",
-    "test:nightly": "NIGHTLY=1 vitest run packages/kernel/src/nightly.test.ts packages/kernel/src/golden.test.ts packages/kernel/src/occt/project.test.ts packages/sketch/src/golden.test.ts packages/kernel/src/timeline.test.ts packages/kernel/src/samples.test.ts web/src/drawing/fixtures.test.ts packages/electronics/src/fixtures.test.ts packages/electronics/src/pcb/layout.test.ts packages/electronics/src/sampleStandards.test.ts",
+    "test:nightly": "NIGHTLY=1 vitest run packages/kernel/src/nightly.test.ts packages/kernel/src/golden.test.ts packages/kernel/src/occt/project.test.ts packages/sketch/src/golden.test.ts packages/kernel/src/timeline.test.ts packages/kernel/src/samples.test.ts web/src/drawing/fixtures.test.ts packages/electronics/src/fixtures.test.ts packages/electronics/src/pcb/layout.test.ts packages/electronics/src/sampleStandards.test.ts web/src/ai/evals/rp2350Robot.test.ts",
     "e2e:visual": "npm run e2e:visual -w web",
     "e2e:update": "npm run e2e:visual -w web -- --update-snapshots=all",
     "docs:shots": "npm run docs:shots -w web",
     "licences": "node scripts/third-party.mjs",
-    "library": "node scripts/electronics-library.mjs"
+    "library": "node scripts/electronics-library.mjs",
+    "eval:ai": "npm run eval:ai -w web --"
   },
   "devDependencies": {
     "@eslint/js": "^9.28.0",

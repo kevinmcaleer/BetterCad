@@ -19,3 +19,6 @@ dist-types/
 docker-compose.override.yml
 
 packages/kernel/occt/build/
+
+# Ask AI eval reports (npm run eval:ai)
+eval-results/
