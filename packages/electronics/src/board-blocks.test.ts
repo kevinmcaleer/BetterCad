@@ -42,6 +42,38 @@ describe("blocks on the board (#774)", () => {
     }
   });
 
+  // The RP2350's 0.4 mm pins need room to get out: its own capacitors, crystal and flash in rows beside it walled them in.
+  it("sets a microcontroller core block out round its chip, each part by the pins it joins (#998)", () => {
+    for (const id of ["rp2350a-core", "rp2350b-core", "rp2040-core"]) {
+      const d = place(emptyDesign(), id, [0, 0]);
+      const [c] = clusters(
+        d,
+        d.parts.map((p) => p.id),
+      );
+      expect(c!.placements).toHaveLength(d.parts.length);
+      const at = (ref: string) => c!.placements.find((p) => p.ref === ref)!;
+      const chip = boxOf(d, at("U1"));
+      const room = { x1: chip.x1 - 2.5, y1: chip.y1 - 2.5, x2: chip.x2 + 2.5, y2: chip.y2 + 2.5 };
+      const others = c!.placements.filter((p) => p.ref !== "U1").map((p) => boxOf(d, p));
+      // Nothing in the room round the chip, nothing on top of anything else, and parts on more than one side.
+      for (const b of others) expect(overlap(b, room), id).toBe(false);
+      for (let i = 0; i < others.length; i += 1) for (let j = i + 1; j < others.length; j += 1) expect(overlap(others[i]!, others[j]!)).toBe(false);
+      const mid = [(chip.x1 + chip.x2) / 2, (chip.y1 + chip.y2) / 2];
+      const side = (b: ReturnType<typeof boxOf>) => {
+        const [x, y] = [(b.x1 + b.x2) / 2 - mid[0]!, (b.y1 + b.y2) / 2 - mid[1]!];
+        return Math.abs(x) > Math.abs(y) ? (x > 0 ? "right" : "left") : y > 0 ? "top" : "bottom";
+      };
+      expect(new Set(others.map(side)).size, id).toBeGreaterThan(1);
+      // The crystal sits by the chip's XIN pin.
+      const u1 = d.parts.find((p) => p.id === at("U1").part)!;
+      const pkg = packageOf(d, u1)!;
+      const pin = d.defs[u1.def]!.symbol.pins.find((p) => p.name === "XIN")!;
+      const pad = pkg.footprint.pads.find((p) => (pkg.pinMap?.[pin.number] ?? [pin.number]).includes(p.number))!;
+      const y1 = boxOf(d, at("Y1"));
+      expect(Math.hypot((y1.x1 + y1.x2) / 2 - at("U1").x - pad.x, (y1.y1 + y1.y2) / 2 - at("U1").y - pad.y), id).toBeLessThan(10);
+    }
+  });
+
   it("pushes each group's footprints together, on the board, apart from the others", () => {
     let d = place(emptyDesign(), "reg-3v3-linear", [0, 0]);
     d = place(d, "i2c-level-shifter", [200, 0]);

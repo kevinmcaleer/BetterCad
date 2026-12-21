@@ -541,7 +541,7 @@
         "thickness": 1.6,
         "tracks": [
           {
-            "id": "trfp",
+            "id": "trh7",
             "layer": "top",
             "net": "GND",
             "pts": [
@@ -557,7 +557,7 @@
             "width": 0.25
           },
           {
-            "id": "trfr",
+            "id": "trh9",
             "layer": "top",
             "net": "GND",
             "pts": [
@@ -573,7 +573,7 @@
             "width": 0.25
           },
           {
-            "id": "trft",
+            "id": "trhb",
             "layer": "top",
             "net": "GND",
             "pts": [
@@ -589,7 +589,7 @@
             "width": 0.25
           },
           {
-            "id": "trfv",
+            "id": "trhd",
             "layer": "top",
             "net": "MD1.VM",
             "pts": [
@@ -613,7 +613,7 @@
             "width": 1.05
           },
           {
-            "id": "th5",
+            "id": "tin",
             "layer": "top",
             "net": "MD1.VM",
             "pts": [
@@ -669,7 +669,7 @@
             "width": 0.25
           },
           {
-            "id": "th6",
+            "id": "tio",
             "layer": "top",
             "net": "MD1.VM",
             "pts": [
@@ -689,7 +689,7 @@
             "width": 1.05
           },
           {
-            "id": "trfw",
+            "id": "trhe",
             "layer": "top",
             "net": "MD1.VM",
             "pts": [
@@ -721,7 +721,7 @@
             "width": 1.05
           },
           {
-            "id": "trfx",
+            "id": "trhf",
             "layer": "top",
             "net": "MD1.VCP",
             "pts": [
@@ -745,7 +745,7 @@
             "width": 0.25
           },
           {
-            "id": "trfy",
+            "id": "trhg",
             "layer": "bottom",
             "net": "MD1.VCP",
             "pts": [
@@ -765,7 +765,7 @@
             "width": 0.25
           },
           {
-            "id": "trfz",
+            "id": "trhh",
             "layer": "top",
             "net": "MD1.VCP",
             "pts": [
@@ -793,7 +793,7 @@
             "width": 0.25
           },
           {
-            "id": "trg2",
+            "id": "trhk",
             "layer": "top",
             "net": "MD1.VINT",
             "pts": [
@@ -833,7 +833,7 @@
             "width": 0.25
           },
           {
-            "id": "trg3",
+            "id": "trhl",
             "layer": "top",
             "net": "MD1.VINT",
             "pts": [
@@ -853,7 +853,7 @@
             "width": 0.25
           },
           {
-            "id": "trg4",
+            "id": "trhm",
             "layer": "bottom",
             "net": "MD1.VINT",
             "pts": [
@@ -873,7 +873,7 @@
             "width": 0.25
           },
           {
-            "id": "trg5",
+            "id": "trhn",
             "layer": "top",
             "net": "MD1.VINT",
             "pts": [
@@ -897,7 +897,7 @@
             "width": 0.25
           },
           {
-            "id": "trg8",
+            "id": "trhq",
             "layer": "top",
             "net": "MD1.FAULT",
             "pts": [
@@ -917,7 +917,7 @@
             "width": 0.25
           },
           {
-            "id": "trg9",
+            "id": "trhr",
             "layer": "bottom",
             "net": "MD1.FAULT",
             "pts": [
@@ -941,7 +941,7 @@
             "width": 0.25
           },
           {
-            "id": "trga",
+            "id": "trhs",
             "layer": "top",
             "net": "MD1.FAULT",
             "pts": [
@@ -973,7 +973,7 @@
             "width": 0.25
           },
           {
-            "id": "trgd",
+            "id": "trhv",
             "layer": "top",
             "net": "MD1.AOUT2",
             "pts": [
@@ -997,7 +997,7 @@
             "width": 0.4
           },
           {
-            "id": "trge",
+            "id": "trhw",
             "layer": "bottom",
             "net": "MD1.AOUT2",
             "pts": [
@@ -1025,7 +1025,7 @@
             "width": 0.4
           },
           {
-            "id": "trgg",
+            "id": "trhy",
             "layer": "top",
             "net": "MD1.AOUT1",
             "pts": [
@@ -1081,7 +1081,7 @@
             "width": 0.4
           },
           {
-            "id": "trgh",
+            "id": "trhz",
             "layer": "top",
             "net": "MD1.BOUT2",
             "pts": [
@@ -1105,7 +1105,7 @@
             "width": 0.4
           },
           {
-            "id": "trgi",
+            "id": "tri0",
             "layer": "bottom",
             "net": "MD1.BOUT2",
             "pts": [
@@ -1133,7 +1133,7 @@
             "width": 0.4
           },
           {
-            "id": "trgk",
+            "id": "tri2",
             "layer": "top",
             "net": "MD1.BIN2",
             "pts": [
@@ -1189,7 +1189,7 @@
             "width": 0.25
           },
           {
-            "id": "trgl",
+            "id": "tri3",
             "layer": "top",
             "net": "MD1.BOUT1",
             "pts": [
@@ -1217,7 +1217,7 @@
             "width": 0.4
           },
           {
-            "id": "trgm",
+            "id": "tri4",
             "layer": "bottom",
             "net": "MD1.BOUT1",
             "pts": [
@@ -1257,7 +1257,7 @@
             "width": 0.4
           },
           {
-            "id": "trgo",
+            "id": "tri6",
             "layer": "top",
             "net": "MD1.BIN1",
             "pts": [
@@ -1297,7 +1297,7 @@
             "width": 0.25
           },
           {
-            "id": "trgp",
+            "id": "tri7",
             "layer": "top",
             "net": "MD1.AIN2",
             "pts": [
@@ -1361,7 +1361,7 @@
             "width": 0.25
           },
           {
-            "id": "trgq",
+            "id": "tri8",
             "layer": "bottom",
             "net": "MD1.AIN1",
             "pts": [
@@ -1385,7 +1385,7 @@
             "width": 0.25
           },
           {
-            "id": "trgr",
+            "id": "tri9",
             "layer": "top",
             "net": "MD1.AIN1",
             "pts": [
@@ -1401,7 +1401,7 @@
             "width": 0.25
           },
           {
-            "id": "trgs",
+            "id": "tria",
             "layer": "bottom",
             "net": "MD1.AIN1",
             "pts": [
@@ -1417,7 +1417,7 @@
             "width": 0.25
           },
           {
-            "id": "trgt",
+            "id": "trib",
             "layer": "top",
             "net": "MD1.AIN1",
             "pts": [
@@ -1437,7 +1437,7 @@
             "width": 0.25
           },
           {
-            "id": "trgx",
+            "id": "trif",
             "layer": "bottom",
             "net": "MD1.SLEEP",
             "pts": [
@@ -1481,7 +1481,7 @@
             "width": 0.25
           },
           {
-            "id": "trgy",
+            "id": "trig",
             "layer": "top",
             "net": "MD1.SLEEP",
             "pts": [
@@ -1501,7 +1501,7 @@
             "width": 0.25
           },
           {
-            "id": "trh0",
+            "id": "trii",
             "layer": "top",
             "net": "GND",
             "pts": [
@@ -1533,7 +1533,7 @@
             "width": 0.25
           },
           {
-            "id": "trh1",
+            "id": "trij",
             "layer": "bottom",
             "net": "GND",
             "pts": [
@@ -1569,7 +1569,7 @@
             "width": 0.25
           },
           {
-            "id": "trh2",
+            "id": "trik",
             "layer": "top",
             "net": "GND",
             "pts": [
@@ -1597,7 +1597,7 @@
           {
             "diameter": 0.6,
             "drill": 0.3,
-            "id": "vifq",
+            "id": "vih8",
             "net": "GND",
             "x": 17.8,
             "y": 40.285
@@ -1605,7 +1605,7 @@
           {
             "diameter": 0.6,
             "drill": 0.3,
-            "id": "vifs",
+            "id": "viha",
             "net": "GND",
             "x": 25.9,
             "y": 41.585
@@ -1613,7 +1613,7 @@
           {
             "diameter": 0.6,
             "drill": 0.3,
-            "id": "vifu",
+            "id": "vihc",
             "net": "GND",
             "x": 17.8,
             "y": 42.235
@@ -1621,7 +1621,7 @@
           {
             "diameter": 0.6,
             "drill": 0.3,
-            "id": "vig0",
+            "id": "vihi",
             "net": "MD1.VCP",
             "x": 23.25,
             "y": 38.25
@@ -1629,7 +1629,7 @@
           {
             "diameter": 0.6,
             "drill": 0.3,
-            "id": "vig1",
+            "id": "vihj",
             "net": "MD1.VCP",
             "x": 25.875,
             "y": 40
@@ -1637,7 +1637,7 @@
           {
             "diameter": 0.6,
             "drill": 0.3,
-            "id": "vig6",
+            "id": "viho",
             "net": "MD1.VINT",
             "x": 21.875,
             "y": 40.375
@@ -1645,7 +1645,7 @@
           {
             "diameter": 0.6,
             "drill": 0.3,
-            "id": "vig7",
+            "id": "vihp",
             "net": "MD1.VINT",
             "x": 23.625,
             "y": 42.25
@@ -1653,7 +1653,7 @@
           {
             "diameter": 0.6,
             "drill": 0.3,
-            "id": "vigb",
+            "id": "viht",
             "net": "MD1.FAULT",
             "x": 26.75,
             "y": 42.625
@@ -1661,7 +1661,7 @@
           {
             "diameter": 0.6,
             "drill": 0.3,
-            "id": "vigc",
+            "id": "vihu",
             "net": "MD1.FAULT",
             "x": 20.375,
             "y": 39.75
@@ -1669,7 +1669,7 @@
           {
             "diameter": 0.6,
             "drill": 0.3,
-            "id": "vigf",
+            "id": "vihx",
             "net": "MD1.AOUT2",
             "x": 22,
             "y": 41.625
@@ -1677,7 +1677,7 @@
           {
             "diameter": 0.6,
             "drill": 0.3,
-            "id": "vigj",
+            "id": "vii1",
             "net": "MD1.BOUT2",
             "x": 20.25,
             "y": 40.875
@@ -1685,7 +1685,7 @@
           {
             "diameter": 0.6,
             "drill": 0.3,
-            "id": "vign",
+            "id": "vii5",
             "net": "MD1.BOUT1",
             "x": 17.875,
             "y": 39.5
@@ -1693,7 +1693,7 @@
           {
             "diameter": 0.6,
             "drill": 0.3,
-            "id": "vigu",
+            "id": "viic",
             "net": "MD1.AIN1",
             "x": 29.625,
             "y": 42.75
@@ -1701,7 +1701,7 @@
           {
             "diameter": 0.6,
             "drill": 0.3,
-            "id": "vigv",
+            "id": "viid",
             "net": "MD1.AIN1",
             "x": 27.875,
             "y": 44.5
@@ -1709,7 +1709,7 @@
           {
             "diameter": 0.6,
             "drill": 0.3,
-            "id": "vigw",
+            "id": "viie",
             "net": "MD1.AIN1",
             "x": 25.75,
             "y": 44.5
@@ -1717,7 +1717,7 @@
           {
             "diameter": 0.6,
             "drill": 0.3,
-            "id": "vigz",
+            "id": "viih",
             "net": "MD1.SLEEP",
             "x": 19.375,
             "y": 44.125
@@ -1725,7 +1725,7 @@
           {
             "diameter": 0.6,
             "drill": 0.3,
-            "id": "vih3",
+            "id": "viil",
             "net": "GND",
             "x": 26,
             "y": 40.875
@@ -1733,7 +1733,7 @@
           {
             "diameter": 0.6,
             "drill": 0.3,
-            "id": "vih4",
+            "id": "viim",
             "net": "GND",
             "x": 21.625,
             "y": 44.25
@@ -1741,850 +1741,418 @@
           {
             "diameter": 0.6,
             "drill": 0.3,
-            "id": "vih7",
-            "net": "GND",
-            "x": 5,
-            "y": 5
-          },
-          {
-            "diameter": 0.6,
-            "drill": 0.3,
-            "id": "vih8",
-            "net": "GND",
-            "x": 10,
-            "y": 5
-          },
-          {
-            "diameter": 0.6,
-            "drill": 0.3,
-            "id": "vih9",
-            "net": "GND",
-            "x": 15,
-            "y": 5
-          },
-          {
-            "diameter": 0.6,
-            "drill": 0.3,
-            "id": "viha",
-            "net": "GND",
-            "x": 20,
-            "y": 5
-          },
-          {
-            "diameter": 0.6,
-            "drill": 0.3,
-            "id": "vihb",
-            "net": "GND",
-            "x": 25,
-            "y": 5
-          },
-          {
-            "diameter": 0.6,
-            "drill": 0.3,
-            "id": "vihc",
-            "net": "GND",
-            "x": 30,
-            "y": 5
-          },
-          {
-            "diameter": 0.6,
-            "drill": 0.3,
-            "id": "vihd",
-            "net": "GND",
-            "x": 35,
-            "y": 5
-          },
-          {
-            "diameter": 0.6,
-            "drill": 0.3,
-            "id": "vihe",
-            "net": "GND",
-            "x": 40,
-            "y": 5
-          },
-          {
-            "diameter": 0.6,
-            "drill": 0.3,
-            "id": "vihf",
-            "net": "GND",
-            "x": 50,
-            "y": 5
-          },
-          {
-            "diameter": 0.6,
-            "drill": 0.3,
-            "id": "vihg",
-            "net": "GND",
-            "x": 55,
-            "y": 5
-          },
-          {
-            "diameter": 0.6,
-            "drill": 0.3,
-            "id": "vihh",
-            "net": "GND",
-            "x": 60,
-            "y": 5
-          },
-          {
-            "diameter": 0.6,
-            "drill": 0.3,
-            "id": "vihi",
-            "net": "GND",
-            "x": 65,
-            "y": 5
-          },
-          {
-            "diameter": 0.6,
-            "drill": 0.3,
-            "id": "vihj",
-            "net": "GND",
-            "x": 5,
-            "y": 10
-          },
-          {
-            "diameter": 0.6,
-            "drill": 0.3,
-            "id": "vihk",
-            "net": "GND",
-            "x": 10,
-            "y": 10
-          },
-          {
-            "diameter": 0.6,
-            "drill": 0.3,
-            "id": "vihl",
-            "net": "GND",
-            "x": 15,
-            "y": 10
-          },
-          {
-            "diameter": 0.6,
-            "drill": 0.3,
-            "id": "vihm",
-            "net": "GND",
-            "x": 20,
-            "y": 10
-          },
-          {
-            "diameter": 0.6,
-            "drill": 0.3,
-            "id": "vihn",
-            "net": "GND",
-            "x": 25,
-            "y": 10
-          },
-          {
-            "diameter": 0.6,
-            "drill": 0.3,
-            "id": "viho",
-            "net": "GND",
-            "x": 30,
-            "y": 10
-          },
-          {
-            "diameter": 0.6,
-            "drill": 0.3,
-            "id": "vihp",
-            "net": "GND",
-            "x": 35,
-            "y": 10
-          },
-          {
-            "diameter": 0.6,
-            "drill": 0.3,
-            "id": "vihq",
-            "net": "GND",
-            "x": 40,
-            "y": 10
-          },
-          {
-            "diameter": 0.6,
-            "drill": 0.3,
-            "id": "vihr",
-            "net": "GND",
-            "x": 50,
-            "y": 10
-          },
-          {
-            "diameter": 0.6,
-            "drill": 0.3,
-            "id": "vihs",
-            "net": "GND",
-            "x": 55,
-            "y": 10
-          },
-          {
-            "diameter": 0.6,
-            "drill": 0.3,
-            "id": "viht",
-            "net": "GND",
-            "x": 60,
-            "y": 10
-          },
-          {
-            "diameter": 0.6,
-            "drill": 0.3,
-            "id": "vihu",
-            "net": "GND",
-            "x": 65,
-            "y": 10
-          },
-          {
-            "diameter": 0.6,
-            "drill": 0.3,
-            "id": "vihv",
-            "net": "GND",
-            "x": 5,
-            "y": 15
-          },
-          {
-            "diameter": 0.6,
-            "drill": 0.3,
-            "id": "vihw",
-            "net": "GND",
-            "x": 10,
-            "y": 15
-          },
-          {
-            "diameter": 0.6,
-            "drill": 0.3,
-            "id": "vihx",
-            "net": "GND",
-            "x": 15,
-            "y": 15
-          },
-          {
-            "diameter": 0.6,
-            "drill": 0.3,
-            "id": "vihy",
-            "net": "GND",
-            "x": 20,
-            "y": 15
-          },
-          {
-            "diameter": 0.6,
-            "drill": 0.3,
-            "id": "vihz",
-            "net": "GND",
-            "x": 25,
-            "y": 15
-          },
-          {
-            "diameter": 0.6,
-            "drill": 0.3,
-            "id": "vii0",
-            "net": "GND",
-            "x": 30,
-            "y": 15
-          },
-          {
-            "diameter": 0.6,
-            "drill": 0.3,
-            "id": "vii1",
-            "net": "GND",
-            "x": 35,
-            "y": 15
-          },
-          {
-            "diameter": 0.6,
-            "drill": 0.3,
-            "id": "vii2",
-            "net": "GND",
-            "x": 40,
-            "y": 15
-          },
-          {
-            "diameter": 0.6,
-            "drill": 0.3,
-            "id": "vii3",
-            "net": "GND",
-            "x": 50,
-            "y": 15
-          },
-          {
-            "diameter": 0.6,
-            "drill": 0.3,
-            "id": "vii4",
-            "net": "GND",
-            "x": 55,
-            "y": 15
-          },
-          {
-            "diameter": 0.6,
-            "drill": 0.3,
-            "id": "vii5",
-            "net": "GND",
-            "x": 60,
-            "y": 15
-          },
-          {
-            "diameter": 0.6,
-            "drill": 0.3,
-            "id": "vii6",
-            "net": "GND",
-            "x": 65,
-            "y": 15
-          },
-          {
-            "diameter": 0.6,
-            "drill": 0.3,
-            "id": "vii7",
-            "net": "GND",
-            "x": 5,
-            "y": 20
-          },
-          {
-            "diameter": 0.6,
-            "drill": 0.3,
-            "id": "vii8",
-            "net": "GND",
-            "x": 10,
-            "y": 20
-          },
-          {
-            "diameter": 0.6,
-            "drill": 0.3,
-            "id": "vii9",
-            "net": "GND",
-            "x": 15,
-            "y": 20
-          },
-          {
-            "diameter": 0.6,
-            "drill": 0.3,
-            "id": "viia",
-            "net": "GND",
-            "x": 20,
-            "y": 20
-          },
-          {
-            "diameter": 0.6,
-            "drill": 0.3,
-            "id": "viib",
-            "net": "GND",
-            "x": 25,
-            "y": 20
-          },
-          {
-            "diameter": 0.6,
-            "drill": 0.3,
-            "id": "viic",
-            "net": "GND",
-            "x": 30,
-            "y": 20
-          },
-          {
-            "diameter": 0.6,
-            "drill": 0.3,
-            "id": "viid",
-            "net": "GND",
-            "x": 35,
-            "y": 20
-          },
-          {
-            "diameter": 0.6,
-            "drill": 0.3,
-            "id": "viie",
-            "net": "GND",
-            "x": 40,
-            "y": 20
-          },
-          {
-            "diameter": 0.6,
-            "drill": 0.3,
-            "id": "viif",
-            "net": "GND",
-            "x": 45,
-            "y": 20
-          },
-          {
-            "diameter": 0.6,
-            "drill": 0.3,
-            "id": "viig",
-            "net": "GND",
-            "x": 50,
-            "y": 20
-          },
-          {
-            "diameter": 0.6,
-            "drill": 0.3,
-            "id": "viih",
-            "net": "GND",
-            "x": 55,
-            "y": 20
-          },
-          {
-            "diameter": 0.6,
-            "drill": 0.3,
-            "id": "viii",
-            "net": "GND",
-            "x": 60,
-            "y": 20
-          },
-          {
-            "diameter": 0.6,
-            "drill": 0.3,
-            "id": "viij",
-            "net": "GND",
-            "x": 65,
-            "y": 20
-          },
-          {
-            "diameter": 0.6,
-            "drill": 0.3,
-            "id": "viik",
-            "net": "GND",
-            "x": 5,
-            "y": 25
-          },
-          {
-            "diameter": 0.6,
-            "drill": 0.3,
-            "id": "viil",
-            "net": "GND",
-            "x": 10,
-            "y": 25
-          },
-          {
-            "diameter": 0.6,
-            "drill": 0.3,
-            "id": "viim",
-            "net": "GND",
-            "x": 15,
-            "y": 25
-          },
-          {
-            "diameter": 0.6,
-            "drill": 0.3,
-            "id": "viin",
-            "net": "GND",
-            "x": 20,
-            "y": 25
-          },
-          {
-            "diameter": 0.6,
-            "drill": 0.3,
-            "id": "viio",
-            "net": "GND",
-            "x": 25,
-            "y": 25
-          },
-          {
-            "diameter": 0.6,
-            "drill": 0.3,
             "id": "viip",
             "net": "GND",
-            "x": 30,
-            "y": 25
+            "x": 5,
+            "y": 5
           },
           {
             "diameter": 0.6,
             "drill": 0.3,
             "id": "viiq",
             "net": "GND",
-            "x": 35,
-            "y": 25
+            "x": 10,
+            "y": 5
           },
           {
             "diameter": 0.6,
             "drill": 0.3,
             "id": "viir",
             "net": "GND",
-            "x": 40,
-            "y": 25
+            "x": 15,
+            "y": 5
           },
           {
             "diameter": 0.6,
             "drill": 0.3,
             "id": "viis",
             "net": "GND",
-            "x": 45,
-            "y": 25
+            "x": 20,
+            "y": 5
           },
           {
             "diameter": 0.6,
             "drill": 0.3,
             "id": "viit",
             "net": "GND",
-            "x": 50,
-            "y": 25
+            "x": 25,
+            "y": 5
           },
           {
             "diameter": 0.6,
             "drill": 0.3,
             "id": "viiu",
             "net": "GND",
-            "x": 55,
-            "y": 25
+            "x": 30,
+            "y": 5
           },
           {
             "diameter": 0.6,
             "drill": 0.3,
             "id": "viiv",
             "net": "GND",
-            "x": 60,
-            "y": 25
+            "x": 35,
+            "y": 5
           },
           {
             "diameter": 0.6,
             "drill": 0.3,
             "id": "viiw",
             "net": "GND",
-            "x": 65,
-            "y": 25
+            "x": 40,
+            "y": 5
           },
           {
             "diameter": 0.6,
             "drill": 0.3,
             "id": "viix",
             "net": "GND",
-            "x": 5,
-            "y": 30
+            "x": 50,
+            "y": 5
           },
           {
             "diameter": 0.6,
             "drill": 0.3,
             "id": "viiy",
             "net": "GND",
-            "x": 10,
-            "y": 30
+            "x": 55,
+            "y": 5
           },
           {
             "diameter": 0.6,
             "drill": 0.3,
             "id": "viiz",
             "net": "GND",
-            "x": 15,
-            "y": 30
+            "x": 60,
+            "y": 5
           },
           {
             "diameter": 0.6,
             "drill": 0.3,
             "id": "vij0",
             "net": "GND",
-            "x": 20,
-            "y": 30
+            "x": 65,
+            "y": 5
           },
           {
             "diameter": 0.6,
             "drill": 0.3,
             "id": "vij1",
             "net": "GND",
-            "x": 25,
-            "y": 30
+            "x": 5,
+            "y": 10
           },
           {
             "diameter": 0.6,
             "drill": 0.3,
             "id": "vij2",
             "net": "GND",
-            "x": 30,
-            "y": 30
+            "x": 10,
+            "y": 10
           },
           {
             "diameter": 0.6,
             "drill": 0.3,
             "id": "vij3",
             "net": "GND",
-            "x": 35,
-            "y": 30
+            "x": 15,
+            "y": 10
           },
           {
             "diameter": 0.6,
             "drill": 0.3,
             "id": "vij4",
             "net": "GND",
-            "x": 40,
-            "y": 30
+            "x": 20,
+            "y": 10
           },
           {
             "diameter": 0.6,
             "drill": 0.3,
             "id": "vij5",
             "net": "GND",
-            "x": 45,
-            "y": 30
+            "x": 25,
+            "y": 10
           },
           {
             "diameter": 0.6,
             "drill": 0.3,
             "id": "vij6",
             "net": "GND",
-            "x": 50,
-            "y": 30
+            "x": 30,
+            "y": 10
           },
           {
             "diameter": 0.6,
             "drill": 0.3,
             "id": "vij7",
             "net": "GND",
-            "x": 55,
-            "y": 30
+            "x": 35,
+            "y": 10
           },
           {
             "diameter": 0.6,
             "drill": 0.3,
             "id": "vij8",
             "net": "GND",
-            "x": 60,
-            "y": 30
+            "x": 40,
+            "y": 10
           },
           {
             "diameter": 0.6,
             "drill": 0.3,
             "id": "vij9",
             "net": "GND",
-            "x": 65,
-            "y": 30
+            "x": 50,
+            "y": 10
           },
           {
             "diameter": 0.6,
             "drill": 0.3,
             "id": "vija",
             "net": "GND",
-            "x": 5,
-            "y": 35
+            "x": 55,
+            "y": 10
           },
           {
             "diameter": 0.6,
             "drill": 0.3,
             "id": "vijb",
             "net": "GND",
-            "x": 10,
-            "y": 35
+            "x": 60,
+            "y": 10
           },
           {
             "diameter": 0.6,
             "drill": 0.3,
             "id": "vijc",
             "net": "GND",
-            "x": 15,
-            "y": 35
+            "x": 65,
+            "y": 10
           },
           {
             "diameter": 0.6,
             "drill": 0.3,
             "id": "vijd",
             "net": "GND",
-            "x": 20,
-            "y": 35
+            "x": 5,
+            "y": 15
           },
           {
             "diameter": 0.6,
             "drill": 0.3,
             "id": "vije",
             "net": "GND",
-            "x": 25,
-            "y": 35
+            "x": 10,
+            "y": 15
           },
           {
             "diameter": 0.6,
             "drill": 0.3,
             "id": "vijf",
             "net": "GND",
-            "x": 30,
-            "y": 35
+            "x": 15,
+            "y": 15
           },
           {
             "diameter": 0.6,
             "drill": 0.3,
             "id": "vijg",
             "net": "GND",
-            "x": 35,
-            "y": 35
+            "x": 20,
+            "y": 15
           },
           {
             "diameter": 0.6,
             "drill": 0.3,
             "id": "vijh",
             "net": "GND",
-            "x": 40,
-            "y": 35
+            "x": 25,
+            "y": 15
           },
           {
             "diameter": 0.6,
             "drill": 0.3,
             "id": "viji",
             "net": "GND",
-            "x": 45,
-            "y": 35
+            "x": 30,
+            "y": 15
           },
           {
             "diameter": 0.6,
             "drill": 0.3,
             "id": "vijj",
             "net": "GND",
-            "x": 50,
-            "y": 35
+            "x": 35,
+            "y": 15
           },
           {
             "diameter": 0.6,
             "drill": 0.3,
             "id": "vijk",
             "net": "GND",
-            "x": 55,
-            "y": 35
+            "x": 40,
+            "y": 15
           },
           {
             "diameter": 0.6,
             "drill": 0.3,
             "id": "vijl",
             "net": "GND",
-            "x": 60,
-            "y": 35
+            "x": 50,
+            "y": 15
           },
           {
             "diameter": 0.6,
             "drill": 0.3,
             "id": "vijm",
             "net": "GND",
-            "x": 5,
-            "y": 40
+            "x": 55,
+            "y": 15
           },
           {
             "diameter": 0.6,
             "drill": 0.3,
             "id": "vijn",
             "net": "GND",
-            "x": 10,
-            "y": 40
+            "x": 60,
+            "y": 15
           },
           {
             "diameter": 0.6,
             "drill": 0.3,
             "id": "vijo",
             "net": "GND",
-            "x": 15,
-            "y": 40
+            "x": 65,
+            "y": 15
           },
           {
             "diameter": 0.6,
             "drill": 0.3,
             "id": "vijp",
             "net": "GND",
-            "x": 35,
-            "y": 40
+            "x": 5,
+            "y": 20
           },
           {
             "diameter": 0.6,
             "drill": 0.3,
             "id": "vijq",
             "net": "GND",
-            "x": 40,
-            "y": 40
+            "x": 10,
+            "y": 20
           },
           {
             "diameter": 0.6,
             "drill": 0.3,
             "id": "vijr",
             "net": "GND",
-            "x": 45,
-            "y": 40
+            "x": 15,
+            "y": 20
           },
           {
             "diameter": 0.6,
             "drill": 0.3,
             "id": "vijs",
             "net": "GND",
-            "x": 50,
-            "y": 40
+            "x": 20,
+            "y": 20
           },
           {
             "diameter": 0.6,
             "drill": 0.3,
             "id": "vijt",
             "net": "GND",
-            "x": 55,
-            "y": 40
+            "x": 25,
+            "y": 20
           },
           {
             "diameter": 0.6,
             "drill": 0.3,
             "id": "viju",
             "net": "GND",
-            "x": 60,
-            "y": 40
+            "x": 30,
+            "y": 20
           },
           {
             "diameter": 0.6,
             "drill": 0.3,
             "id": "vijv",
             "net": "GND",
-            "x": 65,
-            "y": 40
+            "x": 35,
+            "y": 20
           },
           {
             "diameter": 0.6,
             "drill": 0.3,
             "id": "vijw",
             "net": "GND",
-            "x": 5,
-            "y": 45
+            "x": 40,
+            "y": 20
           },
           {
             "diameter": 0.6,
             "drill": 0.3,
             "id": "vijx",
             "net": "GND",
-            "x": 10,
-            "y": 45
+            "x": 45,
+            "y": 20
           },
           {
             "diameter": 0.6,
             "drill": 0.3,
             "id": "vijy",
             "net": "GND",
-            "x": 15,
-            "y": 45
+            "x": 50,
+            "y": 20
           },
           {
             "diameter": 0.6,
             "drill": 0.3,
             "id": "vijz",
             "net": "GND",
-            "x": 45,
-            "y": 45
+            "x": 55,
+            "y": 20
           },
           {
             "diameter": 0.6,
             "drill": 0.3,
             "id": "vik0",
             "net": "GND",
-            "x": 55,
-            "y": 45
+            "x": 60,
+            "y": 20
           },
           {
             "diameter": 0.6,
             "drill": 0.3,
             "id": "vik1",
             "net": "GND",
-            "x": 60,
-            "y": 45
+            "x": 65,
+            "y": 20
           },
           {
             "diameter": 0.6,
             "drill": 0.3,
             "id": "vik2",
             "net": "GND",
-            "x": 65,
-            "y": 45
+            "x": 5,
+            "y": 25
           },
           {
             "diameter": 0.6,
             "drill": 0.3,
             "id": "vik3",
             "net": "GND",
-            "x": 5,
-            "y": 50
+            "x": 10,
+            "y": 25
           },
           {
             "diameter": 0.6,
             "drill": 0.3,
             "id": "vik4",
             "net": "GND",
-            "x": 10,
-            "y": 50
+            "x": 15,
+            "y": 25
           },
           {
             "diameter": 0.6,
@@ -2592,7 +2160,7 @@
             "id": "vik5",
             "net": "GND",
             "x": 20,
-            "y": 50
+            "y": 25
           },
           {
             "diameter": 0.6,
@@ -2600,12 +2168,444 @@
             "id": "vik6",
             "net": "GND",
             "x": 25,
-            "y": 50
+            "y": 25
           },
           {
             "diameter": 0.6,
             "drill": 0.3,
             "id": "vik7",
+            "net": "GND",
+            "x": 30,
+            "y": 25
+          },
+          {
+            "diameter": 0.6,
+            "drill": 0.3,
+            "id": "vik8",
+            "net": "GND",
+            "x": 35,
+            "y": 25
+          },
+          {
+            "diameter": 0.6,
+            "drill": 0.3,
+            "id": "vik9",
+            "net": "GND",
+            "x": 40,
+            "y": 25
+          },
+          {
+            "diameter": 0.6,
+            "drill": 0.3,
+            "id": "vika",
+            "net": "GND",
+            "x": 45,
+            "y": 25
+          },
+          {
+            "diameter": 0.6,
+            "drill": 0.3,
+            "id": "vikb",
+            "net": "GND",
+            "x": 50,
+            "y": 25
+          },
+          {
+            "diameter": 0.6,
+            "drill": 0.3,
+            "id": "vikc",
+            "net": "GND",
+            "x": 55,
+            "y": 25
+          },
+          {
+            "diameter": 0.6,
+            "drill": 0.3,
+            "id": "vikd",
+            "net": "GND",
+            "x": 60,
+            "y": 25
+          },
+          {
+            "diameter": 0.6,
+            "drill": 0.3,
+            "id": "vike",
+            "net": "GND",
+            "x": 65,
+            "y": 25
+          },
+          {
+            "diameter": 0.6,
+            "drill": 0.3,
+            "id": "vikf",
+            "net": "GND",
+            "x": 5,
+            "y": 30
+          },
+          {
+            "diameter": 0.6,
+            "drill": 0.3,
+            "id": "vikg",
+            "net": "GND",
+            "x": 10,
+            "y": 30
+          },
+          {
+            "diameter": 0.6,
+            "drill": 0.3,
+            "id": "vikh",
+            "net": "GND",
+            "x": 15,
+            "y": 30
+          },
+          {
+            "diameter": 0.6,
+            "drill": 0.3,
+            "id": "viki",
+            "net": "GND",
+            "x": 20,
+            "y": 30
+          },
+          {
+            "diameter": 0.6,
+            "drill": 0.3,
+            "id": "vikj",
+            "net": "GND",
+            "x": 25,
+            "y": 30
+          },
+          {
+            "diameter": 0.6,
+            "drill": 0.3,
+            "id": "vikk",
+            "net": "GND",
+            "x": 30,
+            "y": 30
+          },
+          {
+            "diameter": 0.6,
+            "drill": 0.3,
+            "id": "vikl",
+            "net": "GND",
+            "x": 35,
+            "y": 30
+          },
+          {
+            "diameter": 0.6,
+            "drill": 0.3,
+            "id": "vikm",
+            "net": "GND",
+            "x": 40,
+            "y": 30
+          },
+          {
+            "diameter": 0.6,
+            "drill": 0.3,
+            "id": "vikn",
+            "net": "GND",
+            "x": 45,
+            "y": 30
+          },
+          {
+            "diameter": 0.6,
+            "drill": 0.3,
+            "id": "viko",
+            "net": "GND",
+            "x": 50,
+            "y": 30
+          },
+          {
+            "diameter": 0.6,
+            "drill": 0.3,
+            "id": "vikp",
+            "net": "GND",
+            "x": 55,
+            "y": 30
+          },
+          {
+            "diameter": 0.6,
+            "drill": 0.3,
+            "id": "vikq",
+            "net": "GND",
+            "x": 60,
+            "y": 30
+          },
+          {
+            "diameter": 0.6,
+            "drill": 0.3,
+            "id": "vikr",
+            "net": "GND",
+            "x": 65,
+            "y": 30
+          },
+          {
+            "diameter": 0.6,
+            "drill": 0.3,
+            "id": "viks",
+            "net": "GND",
+            "x": 5,
+            "y": 35
+          },
+          {
+            "diameter": 0.6,
+            "drill": 0.3,
+            "id": "vikt",
+            "net": "GND",
+            "x": 10,
+            "y": 35
+          },
+          {
+            "diameter": 0.6,
+            "drill": 0.3,
+            "id": "viku",
+            "net": "GND",
+            "x": 15,
+            "y": 35
+          },
+          {
+            "diameter": 0.6,
+            "drill": 0.3,
+            "id": "vikv",
+            "net": "GND",
+            "x": 20,
+            "y": 35
+          },
+          {
+            "diameter": 0.6,
+            "drill": 0.3,
+            "id": "vikw",
+            "net": "GND",
+            "x": 25,
+            "y": 35
+          },
+          {
+            "diameter": 0.6,
+            "drill": 0.3,
+            "id": "vikx",
+            "net": "GND",
+            "x": 30,
+            "y": 35
+          },
+          {
+            "diameter": 0.6,
+            "drill": 0.3,
+            "id": "viky",
+            "net": "GND",
+            "x": 35,
+            "y": 35
+          },
+          {
+            "diameter": 0.6,
+            "drill": 0.3,
+            "id": "vikz",
+            "net": "GND",
+            "x": 40,
+            "y": 35
+          },
+          {
+            "diameter": 0.6,
+            "drill": 0.3,
+            "id": "vil0",
+            "net": "GND",
+            "x": 45,
+            "y": 35
+          },
+          {
+            "diameter": 0.6,
+            "drill": 0.3,
+            "id": "vil1",
+            "net": "GND",
+            "x": 50,
+            "y": 35
+          },
+          {
+            "diameter": 0.6,
+            "drill": 0.3,
+            "id": "vil2",
+            "net": "GND",
+            "x": 55,
+            "y": 35
+          },
+          {
+            "diameter": 0.6,
+            "drill": 0.3,
+            "id": "vil3",
+            "net": "GND",
+            "x": 60,
+            "y": 35
+          },
+          {
+            "diameter": 0.6,
+            "drill": 0.3,
+            "id": "vil4",
+            "net": "GND",
+            "x": 5,
+            "y": 40
+          },
+          {
+            "diameter": 0.6,
+            "drill": 0.3,
+            "id": "vil5",
+            "net": "GND",
+            "x": 10,
+            "y": 40
+          },
+          {
+            "diameter": 0.6,
+            "drill": 0.3,
+            "id": "vil6",
+            "net": "GND",
+            "x": 15,
+            "y": 40
+          },
+          {
+            "diameter": 0.6,
+            "drill": 0.3,
+            "id": "vil7",
+            "net": "GND",
+            "x": 35,
+            "y": 40
+          },
+          {
+            "diameter": 0.6,
+            "drill": 0.3,
+            "id": "vil8",
+            "net": "GND",
+            "x": 40,
+            "y": 40
+          },
+          {
+            "diameter": 0.6,
+            "drill": 0.3,
+            "id": "vil9",
+            "net": "GND",
+            "x": 45,
+            "y": 40
+          },
+          {
+            "diameter": 0.6,
+            "drill": 0.3,
+            "id": "vila",
+            "net": "GND",
+            "x": 50,
+            "y": 40
+          },
+          {
+            "diameter": 0.6,
+            "drill": 0.3,
+            "id": "vilb",
+            "net": "GND",
+            "x": 55,
+            "y": 40
+          },
+          {
+            "diameter": 0.6,
+            "drill": 0.3,
+            "id": "vilc",
+            "net": "GND",
+            "x": 60,
+            "y": 40
+          },
+          {
+            "diameter": 0.6,
+            "drill": 0.3,
+            "id": "vild",
+            "net": "GND",
+            "x": 65,
+            "y": 40
+          },
+          {
+            "diameter": 0.6,
+            "drill": 0.3,
+            "id": "vile",
+            "net": "GND",
+            "x": 5,
+            "y": 45
+          },
+          {
+            "diameter": 0.6,
+            "drill": 0.3,
+            "id": "vilf",
+            "net": "GND",
+            "x": 10,
+            "y": 45
+          },
+          {
+            "diameter": 0.6,
+            "drill": 0.3,
+            "id": "vilg",
+            "net": "GND",
+            "x": 15,
+            "y": 45
+          },
+          {
+            "diameter": 0.6,
+            "drill": 0.3,
+            "id": "vilh",
+            "net": "GND",
+            "x": 45,
+            "y": 45
+          },
+          {
+            "diameter": 0.6,
+            "drill": 0.3,
+            "id": "vili",
+            "net": "GND",
+            "x": 55,
+            "y": 45
+          },
+          {
+            "diameter": 0.6,
+            "drill": 0.3,
+            "id": "vilj",
+            "net": "GND",
+            "x": 60,
+            "y": 45
+          },
+          {
+            "diameter": 0.6,
+            "drill": 0.3,
+            "id": "vilk",
+            "net": "GND",
+            "x": 65,
+            "y": 45
+          },
+          {
+            "diameter": 0.6,
+            "drill": 0.3,
+            "id": "vill",
+            "net": "GND",
+            "x": 5,
+            "y": 50
+          },
+          {
+            "diameter": 0.6,
+            "drill": 0.3,
+            "id": "vilm",
+            "net": "GND",
+            "x": 10,
+            "y": 50
+          },
+          {
+            "diameter": 0.6,
+            "drill": 0.3,
+            "id": "viln",
+            "net": "GND",
+            "x": 20,
+            "y": 50
+          },
+          {
+            "diameter": 0.6,
+            "drill": 0.3,
+            "id": "vilo",
+            "net": "GND",
+            "x": 25,
+            "y": 50
+          },
+          {
+            "diameter": 0.6,
+            "drill": 0.3,
+            "id": "vilp",
             "net": "GND",
             "x": 65,
             "y": 50

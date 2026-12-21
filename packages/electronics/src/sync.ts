@@ -6,11 +6,15 @@ import {
   isPower,
   isSocket,
   packageOf,
+  padsOfPin,
   rectOutline,
   type Board,
   type ElectronicsDesign,
   type FootprintDef,
   type Id,
+  type P2,
+  type PackageChoice,
+  type Part,
   type Placement,
   type SchGroup,
 } from "./model";
@@ -162,7 +166,7 @@ export function applyChanges(d: ElectronicsDesign, changes: Change[], nl: Netlis
   const board: Board = d.board ? structuredClone(d.board) : emptyBoard();
   // New parts of one schematic group land together, as one cluster (#774).
   const adds = changes.flatMap((c) => (c.kind === "add-part" ? [c.part] : []));
-  const cl = clusters(d, adds);
+  const cl = clusters(d, adds, nl);
   const land = (item: Cluster, x1: number, y1: number) => {
     for (const at of item.placements) board.placements.push({ ...at, x: round(at.x + x1 - item.box.x1), y: round(at.y + y1 - item.box.y1) });
   };
@@ -446,7 +450,7 @@ interface Cluster {
  * New parts set out for the board: each group's parts together, a block's on its layout guide where it has one and
  * packed close where not, and every other part on its own (#774). In reference order of each cluster's first part.
  */
-export function clusters(d: ElectronicsDesign, ids: Id[]): Cluster[] {
+export function clusters(d: ElectronicsDesign, ids: Id[], nl?: Netlist): Cluster[] {
   const parts = new Map(d.parts.map((p) => [p.id, p]));
   const groups = partGroups(d);
   const buckets = new Map<string, Id[]>();
@@ -473,10 +477,18 @@ export function clusters(d: ElectronicsDesign, ids: Id[]): Cluster[] {
       grow(grow(box, [x + t.x1, y + t.y1]), [x + t.x2, y + t.y2]);
     };
     const guide = g?.block?.layout;
-    const rest = guide ? items.filter((it) => !guide[it.part.id]) : items;
+    let rest = guide ? items.filter((it) => !guide[it.part.id]) : items;
     for (const it of items) {
       const spot = guide?.[it.part.id];
       if (spot) put(it, spot.x, spot.y, spot.rot);
+    }
+    // A chip with many pins sits in the middle with the rest round it, each by the pins it joins (#998).
+    if (!guide && rest.length > 1) {
+      const ring = ringRound(d, rest, (nl ??= netlist(d)));
+      if (ring) {
+        for (const [it, [x, y]] of ring) put(it, x, y, 0);
+        rest = [];
+      }
     }
     // The rest in rows about as wide as they are tall, under what the guide placed.
     const area = rest.reduce((a, it) => a + (it.box.x2 - it.box.x1 + 1) * (it.box.y2 - it.box.y1 + 1), 0);
@@ -503,6 +515,115 @@ export function clusters(d: ElectronicsDesign, ids: Id[]): Cluster[] {
   }
   return out.sort((a, b) => byRef(a.first, b.first)).map(({ first: _f, ...c }) => c);
 }
+
+/** A part with this many pads or more, this close together (mm), is the hub of its cluster, and the rest sit round it (#998). */
+const HUB = 20;
+const FINE = 0.5;
+/** Room left round a hub for its tracks to fan out, mm, and between the parts round it, so tracks pass. */
+const FAN = 2.5;
+const RING_GAP = 3;
+/** Millimetres of row a pin that has to get out past it counts as, when a part with no pins of its own picks a side. */
+const EXIT = 3;
+
+type Item = { part: Part; pkg: PackageChoice; box: Box };
+
+/**
+ * Sets a cluster out round its hub, the part with the most pads, when that is a fine-pitch chip (#998): the hub in the middle with room round it for
+ * its tracks to fan out, and each other part on the side of the hub where the pins it joins are, in a row along it
+ * in the order of those pins. A part that joins none of the hub's own pins takes the side with the fewest of the
+ * hub's pins that leave the cluster, so the way out stays open. Where each goes, by item. None: no hub.
+ */
+function ringRound(d: ElectronicsDesign, items: Item[], nl: Netlist): Map<Item, P2> | undefined {
+  const hub = items.reduce((a, b) => (b.pkg.footprint.pads.length > a.pkg.footprint.pads.length ? b : a));
+  const hp = hub.pkg.footprint.pads;
+  if (hp.length < HUB) return undefined;
+  // Only a fine-pitch chip: wider pins leave room between them, and their blocks set out well in rows.
+  let pitch = Infinity;
+  for (let i = 0; i < hp.length; i += 1)
+    for (let j = i + 1; j < hp.length; j += 1)
+      if (hp[i]!.number !== hp[j]!.number) pitch = Math.min(pitch, Math.hypot(hp[i]!.x - hp[j]!.x, hp[i]!.y - hp[j]!.y));
+  if (pitch > FINE + 1e-6) return undefined;
+  const ids = new Set(items.map((it) => it.part.id));
+  const netsOf = (it: Item) => padNets(d, it.part, it.pkg, nl);
+  const hubNets = netsOf(hub);
+  const pads = hub.pkg.footprint.pads.flatMap((p) => (hubNets.has(p.number) ? [{ at: [p.x, p.y] as P2, net: hubNets.get(p.number)! }] : []));
+  const nets = new Map(nl.nets.map((n) => [n.name, n]));
+  // Rails and ground join nearly everything: they say nothing about where a part belongs.
+  const rail = (n: string) => new Set(nets.get(n)?.pins.map((p) => p.part)).size > 4;
+  const b = hub.box;
+  const [cx, cy] = [(b.x1 + b.x2) / 2, (b.y1 + b.y2) / 2];
+  const sideOf = ([x, y]: P2) => (Math.abs(x - cx) * (b.y2 - b.y1) > Math.abs(y - cy) * (b.x2 - b.x1) ? (x > cx ? 1 : 3) : y > cy ? 0 : 2);
+  // How many of the hub's pins on each side (top, right, bottom, left) have a net that leaves the cluster.
+  const exits = [0, 0, 0, 0];
+  for (const p of pads) if (nets.get(p.net)?.pins.some((q) => !ids.has(q.part))) exits[sideOf(p.at)]! += 1;
+  const sides: { it: Item; along: number }[][] = [[], [], [], []];
+  const loose: Item[] = [];
+  for (const it of items) {
+    if (it === hub) continue;
+    const mine = new Set(netsOf(it).values());
+    const near = pads.filter((p) => mine.has(p.net) && !rail(p.net));
+    const all = near.length ? near : pads.filter((p) => mine.has(p.net) && !groundName(p.net));
+    const mx = all.reduce((a, p) => a + p.at[0], 0) / (all.length || 1);
+    const my = all.reduce((a, p) => a + p.at[1], 0) / (all.length || 1);
+    // A part on pins all round (a rail's decoupling capacitor) belongs on no side more than another.
+    if (!all.length || (Math.abs(mx - cx) < (b.x2 - b.x1) / 4 && Math.abs(my - cy) < (b.y2 - b.y1) / 4)) {
+      loose.push(it);
+      continue;
+    }
+    const side = sideOf([mx, my]);
+    sides[side]!.push({ it, along: side % 2 ? my : mx });
+  }
+  // Each goes where the row is shortest, counting a few millimetres for every pin on that side that has to get out past it.
+  const taken = (side: number) =>
+    EXIT * exits[side]! + sides[side]!.reduce((a, r) => a + (side % 2 ? r.it.box.y2 - r.it.box.y1 : r.it.box.x2 - r.it.box.x1) + RING_GAP, 0);
+  for (const it of loose) {
+    const side = [0, 1, 2, 3].sort((x, y) => taken(x) - taken(y))[0]!;
+    sides[side]!.push({ it, along: side % 2 ? cy : cx });
+  }
+  const out = new Map<Item, P2>([[hub, [0, 0]]]);
+  const clear = (it: Item, x: number, y: number) =>
+    ![...out].some(([o, [px, py]]) => {
+      const g = o === hub ? FAN : RING_GAP;
+      return x + it.box.x1 < px + o.box.x2 + g && px + o.box.x1 < x + it.box.x2 + g && y + it.box.y1 < py + o.box.y2 + g && py + o.box.y1 < y + it.box.y2 + g;
+    });
+  // Each part as near the middle of its pins as it can get: slid along its side, or a row further out, whichever is
+  // the shorter way from where it wants to be. Those tied to pins go down first, then the rest.
+  sides.forEach((row, side) => row.forEach((r) => ((r as { side?: number }).side = side)));
+  const order = sides.flat().sort((p, q) => Number(loose.includes(p.it)) - Number(loose.includes(q.it)));
+  for (const { it, along, side } of order as { it: Item; along: number; side: number }[]) {
+    const depth = side % 2 ? it.box.x2 - it.box.x1 : it.box.y2 - it.box.y1;
+    let best: P2 | undefined;
+    let cost = Infinity;
+    for (let level = 0; level < 5; level += 1)
+      for (let k = 0; k <= 80; k += 1) {
+        const shift = (k % 2 ? -1 : 1) * Math.ceil(k / 2) * 0.5;
+        const c = Math.abs(shift) + 4 * level;
+        if (c >= cost) continue;
+        const out1 = FAN + level * (depth + RING_GAP);
+        const s1 = along + shift;
+        const x = side === 1 ? b.x2 + out1 - it.box.x1 : side === 3 ? b.x1 - out1 - it.box.x2 : s1 - (it.box.x1 + it.box.x2) / 2;
+        const y = side === 0 ? b.y2 + out1 - it.box.y1 : side === 2 ? b.y1 - out1 - it.box.y2 : s1 - (it.box.y1 + it.box.y2) / 2;
+        if (clear(it, x, y)) {
+          best = [x, y];
+          cost = c;
+        }
+      }
+    out.set(it, best ?? [b.x2 + 40, 0]);
+  }
+  return out;
+}
+
+/** Each pad's net on a part, by pad number. */
+function padNets(d: ElectronicsDesign, part: Part, pkg: PackageChoice, nl: Netlist): Map<string, string> {
+  const out = new Map<string, string>();
+  for (const pin of d.defs[part.def]?.symbol.pins ?? []) {
+    const net = nl.of.get(pinKey(part.id, pin.number));
+    if (net) for (const pad of padsOfPin(pkg, pin.number)) out.set(pad, net);
+  }
+  return out;
+}
+
+const groundName = (n: string) => /^(GND|GROUND|VSS|0V)$/i.test(n.replace(/^.*[./]/, ""));
 
 /** Pushes the schematic to the board in one go: the list, then the result. */
 export function pushToBoard(d: ElectronicsDesign): { design: ElectronicsDesign; changes: Change[] } {
