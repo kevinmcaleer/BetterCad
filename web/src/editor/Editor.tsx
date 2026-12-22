@@ -263,7 +263,8 @@ const SweepTool = lazy(() => import("../sweep/SweepTool").then((m) => ({ default
 const SurfaceTool = lazy(() => import("../surface/SurfaceTool").then((m) => ({ default: m.SurfaceTool })));
 const SplitTool = lazy(() => import("../split/SplitTool").then((m) => ({ default: m.SplitTool })));
 /** A mesh body Recognise features can read (#437): as it was imported, or with only repairs on it (#864, #865). */
-const asImported = (p: Part) => !!p.imported?.mesh && !p.copy && !p.ops?.some((o) => o.op !== "closeHoles" && o.op !== "removeLoose");
+const asImported = (p: Part) => !!p.imported?.mesh && !p.copy && !p.ops?.some((o) => o.op !== "closeHoles" && o.op !== "removeLoose" && o.op !== "reduce");
+const ReduceTool = lazy(() => import("../mesh/ReduceTool").then((m) => ({ default: m.ReduceTool })));
 const CheckTool = lazy(() => import("../check/CheckTool").then((m) => ({ default: m.CheckTool })));
 const RecogniseTool = lazy(() => import("../recognise/RecogniseTool").then((m) => ({ default: m.RecogniseTool })));
 const GearTool = lazy(() => import("../gear/GearBar").then((m) => ({ default: m.GearTool })));
@@ -1194,7 +1195,8 @@ export function Editor({ active = true, model, share: shareToken, sample, frame 
   const surfaceHelp = surfaceTool ? surfaceUiHelp : null;
   // Check geometry (#861) says what it is waiting for.
   const [checkUiHelp, setCheckHelp] = useState<string | null>(null);
-  const checkHelp = tool === "checkGeometry" ? checkUiHelp : null;
+  const [reduceUiHelp, setReduceHelp] = useState<string | null>(null);
+  const checkHelp = tool === "checkGeometry" ? checkUiHelp : tool === "reduce" ? reduceUiHelp : null;
 
   // Construction geometry (#265): the Construct menu arms the tool for one kind.
   const [constructKind, setConstructKind] = useState<ConstructKind | null>(null);
@@ -5462,6 +5464,19 @@ export function Editor({ active = true, model, share: shareToken, sample, frame 
                     failed={failed}
                     scope={scope}
                     onCancel={() => setTool("select")}
+                  />
+                </Suspense>
+              )}
+              {tool === "reduce" && (
+                <Suspense fallback={null}>
+                  <ReduceTool
+                    parts={parts}
+                    first={parts.find((p) => selection.includes(p.id))?.id ?? null}
+                    view={vp.ref}
+                    record={record}
+                    say={say}
+                    onHelp={setReduceHelp}
+                    onClose={() => setTool("select")}
                   />
                 </Suspense>
               )}

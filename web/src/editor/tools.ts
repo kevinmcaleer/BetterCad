@@ -32,6 +32,7 @@ export type ToolId =
   | "replaceFace"
   | "checkGeometry"
   | "closeHoles"
+  | "reduce"
   | "hole"
   | "mount"
   | "gear"
@@ -207,6 +208,13 @@ export const TOOLS: Tool[] = [
   },
   { id: "untrim", label: "Untrim", icon: "untrim", title: "Take a hole out of a surface's face", help: "Click an edge of a hole in a surface." },
   {
+    id: "reduce",
+    label: "Reduce",
+    icon: "reduce",
+    title: "Thin an imported mesh to fewer triangles in the same shape",
+    help: "Click an imported mesh to thin.",
+  },
+  {
     id: "closeHoles",
     label: "Close holes",
     icon: "closeHoles",
@@ -285,6 +293,7 @@ export const TOOL_GROUPS: { id: string; label: string; tools: Tool[] }[] = [
       "boundaryFill",
       "checkGeometry",
       "closeHoles",
+      "reduce",
     ]),
   },
 ];

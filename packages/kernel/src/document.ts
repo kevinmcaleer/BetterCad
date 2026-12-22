@@ -278,6 +278,7 @@ export interface BodyOp {
     | "mergeFaces"
     | "closeHoles"
     | "removeLoose"
+    | "reduce"
     | "hole"
     | "plug";
   /** Edges (fillet, chamfer) or faces left open (shell), numbered on the part as it was before this op. */
@@ -642,6 +643,7 @@ export interface FinishFeature extends FeatureBase {
     | "mergeFaces"
     | "closeHoles"
     | "removeLoose"
+    | "reduce"
     | "deleteFace"
     | "replaceFace";
   part: string;
@@ -652,7 +654,7 @@ export interface FinishFeature extends FeatureBase {
    * Older models have only `refs`.
    */
   names?: string[];
-  /** Radius, distance or wall thickness, mm. */
+  /** Radius, distance or wall thickness, mm. For Reduce (#888), the share of the triangles to keep, as a percentage. */
   size: number;
   /** Shell only: grow outward. */
   outside?: boolean;
@@ -1205,6 +1207,7 @@ export const FEATURE_LABEL: Record<FeatureType, string> = {
   mergeFaces: "Merge faces",
   closeHoles: "Close holes",
   removeLoose: "Remove loose bits",
+  reduce: "Reduce",
   surface: "Offset surface",
   revolve: "Revolve",
   loft: "Loft",
@@ -1359,6 +1362,7 @@ const BUILT = new Set<string>([
   "mergeFaces",
   "closeHoles",
   "removeLoose",
+  "reduce",
   "deleteFace",
   "replaceFace",
   "surface",
@@ -2273,6 +2277,19 @@ export function build(doc: ModelDoc, upTo = doc.features.length): Build {
         t.ops = [...(t.ops ?? []), { op: f.type, refs: [...f.refs], ...(f.names ? { names: [...f.names] } : {}), feature: f.id }];
         break;
       }
+      case "reduce": {
+        const t = parts[find(f.part)];
+        if (!t) {
+          failed.set(f.id, "The mesh it thins is gone");
+          break;
+        }
+        if (!(f.size >= 1 && f.size < 100)) {
+          failed.set(f.id, "Keep between 1% and 99% of the triangles");
+          break;
+        }
+        t.ops = [...(t.ops ?? []), { op: "reduce", refs: [], size: f.size, feature: f.id }];
+        break;
+      }
       case "closeHoles":
       case "removeLoose": {
         const t = parts[find(f.part)];
@@ -2961,6 +2978,7 @@ export function featureParts(f: Feature): string[] {
     case "mergeFaces":
     case "closeHoles":
     case "removeLoose":
+    case "reduce":
     case "deleteFace":
     case "hole":
     case "mount":
@@ -3007,6 +3025,7 @@ export function featureSummary(doc: ModelDoc, f: Feature): string {
   for (const g of doc.features) {
     if (g.type === "add" || g.type === "insert") names.set(g.part.id, g.part.name);
     if (g.type === "duplicate") g.copies.forEach((c) => names.set(c.id, c.name));
+    if (g.type === "import") g.bodies.forEach((b) => names.set(b.id, b.name));
     if (g.type === "convert" || ((g.type === "extrude" || g.type === "revolve" || g.type === "loft" || g.type === "sweep") && g.operation === "new"))
       names.set(g.body.id, g.body.name);
     if ((g.type === "split" && g.keep === "both") || g.type === "surface") names.set(g.body.id, g.body.name);
@@ -3145,6 +3164,8 @@ export function featureSummary(doc: ModelDoc, f: Feature): string {
       return `Faces of ${who([f.part])} on the same surface`;
     case "closeHoles":
       return f.size > 0 ? `Holes of ${who([f.part])} up to ${f.size} mm across` : `Every hole of ${who([f.part])}`;
+    case "reduce":
+      return `${who([f.part])} thinned to ${Math.round(f.size)}% of its triangles`;
     case "removeLoose":
       return f.size > 0 ? `Pieces of ${who([f.part])} under ${f.size} mm across` : `Small separate pieces of ${who([f.part])}`;
     case "deleteFace": {
@@ -3301,6 +3322,7 @@ export function updateFinish(doc: ModelDoc, id: string, change: Partial<FinishPa
           f.type !== "mergeFaces" &&
           f.type !== "closeHoles" &&
           f.type !== "removeLoose" &&
+          f.type !== "reduce" &&
           f.type !== "deleteFace" &&
           f.type !== "replaceFace")
       )

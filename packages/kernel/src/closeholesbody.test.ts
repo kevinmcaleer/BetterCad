@@ -66,7 +66,7 @@ describe("Remove loose bits as a timeline step (#865)", () => {
     const before = addImport(newDoc("Imports"), file, "imp");
     expect(m.checkGeometry(before, undefined, "c", checkMesh).problems.map((x) => x.kind)).toEqual(["loose"]);
     const doc = addFinish(before, { type: "removeLoose", part: "c", refs: [], size: 0 }, "r1");
-    expect(featureSummary(doc, doc.features.at(-1)!)).toBe("Small separate pieces of 1 part");
+    expect(featureSummary(doc, doc.features.at(-1)!)).toBe("Small separate pieces of part");
     const after = m.checkGeometry(doc, undefined, "c", checkMesh);
     expect(after).toMatchObject({ shells: 1, closed: true, outward: true, problems: [] });
     expect(m.build(doc).bodies.find((b) => b.id === "c")!.mesh.open).toBeFalsy();

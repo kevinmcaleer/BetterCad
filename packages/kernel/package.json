@@ -13,6 +13,7 @@
     "@bettercad/electronics": "*",
     "@bettercad/sketch": "*",
     "@bettercad/ui": "*",
+    "meshoptimizer": "0.22.0",
     "replicad-opencascadejs": "1.2.1"
   },
   "exports": {

@@ -90,3 +90,37 @@ test("an STL with a gap is closed from Check geometry, then made editable", asyn
   await expect(page.getByText("plate is now editable, with 1 hole you can change. The mesh is hidden.")).toBeVisible();
   await expect(page.getByText("1,858.6 mm³")).toBeVisible({ timeout: 30_000 });
 });
+
+// Reduce (#888): an imported mesh thinned to half its triangles is one timeline step, and the body is still a solid.
+test("an imported STL is thinned with Reduce", async ({ page }) => {
+  await page.setViewportSize({ width: 1400, height: 900 });
+  await page.addInitScript(() => localStorage.removeItem("bettercad.toolbar"));
+  await page.goto("/");
+  await expect(page.locator(".bc-view-engine")).toHaveCount(0, { timeout: 60_000 });
+  const box = (await page.getByTestId("view-canvas").boundingBox())!;
+  await page.evaluate(
+    ({ text, x, y }) => {
+      const dt = new DataTransfer();
+      dt.items.add(new File([text], "plate.stl"));
+      const target = document.querySelector("[data-testid='view-canvas']")!;
+      for (const type of ["dragenter", "dragover", "drop"])
+        target.dispatchEvent(new DragEvent(type, { dataTransfer: dt, bubbles: true, cancelable: true, clientX: x, clientY: y }));
+    },
+    { text: plateStl(64), x: box.x + box.width / 2, y: box.y + box.height / 2 },
+  );
+  await expect(page.getByText(/Imported 1 body from plate\.stl/)).toBeVisible({ timeout: 30_000 });
+
+  await page.getByRole("tab", { name: "Surface" }).click();
+  await page.getByRole("button", { name: /^Reduce/ }).click();
+  const panel = page.getByRole("group", { name: "Reduce options" });
+  // The import is selected, so the tool opens on it.
+  await expect(panel.getByText("plate")).toBeVisible({ timeout: 20_000 });
+  await panel.getByRole("button", { name: "OK" }).click();
+  await expect(page.getByText("Thinned plate to 50% of its triangles")).toBeVisible();
+  const step = page.getByRole("button", { name: /^Reduce 1, plate thinned to 50% of its triangles/ });
+  await expect(step).toBeVisible();
+  // The step built: it carries no error mark, and the body can still be checked as a closed solid.
+  await page.getByRole("button", { name: /^Check geometry/ }).click();
+  const card = page.getByRole("group", { name: "Check geometry options" });
+  await expect(card.getByText(/Nothing wrong found\./)).toBeVisible({ timeout: 30_000 });
+});
