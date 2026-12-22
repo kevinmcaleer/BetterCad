@@ -82,7 +82,7 @@ describe("Running an eval against an AI (#976)", () => {
     const last =
       "I built it on an RP2350A, powered from a LiPo on a JST-ZH socket through the on/off switch, and USB-C both charges it and programs it. The 5 V boost gives about 1 A, less than the motors and servos can ask for together.";
     const fetch = fakeClaude([[{ type: "text", text: plan }], calls, [{ type: "text", text: last }]]);
-    const run = await runCase(RP2350_ROBOT, { provider: "anthropic", model: "claude-sonnet-5-5", apiKey: "sk-ant-test", pack });
+    const run = await runCase(RP2350_ROBOT, { provider: "anthropic", model: "claude-sonnet-5-6", apiKey: "sk-ant-test", pack });
     expect(run.stopped).toBeUndefined();
     expect(fetch).toHaveBeenCalledTimes(3);
     // What the card sends: the schematic in words, then the request.
@@ -99,8 +99,8 @@ describe("Running an eval against an AI (#976)", () => {
     expect(verdict("plan-first")).toEqual({ pass: true, why: "Planned, then asked." });
     expect(verdict("owns-gaps")!.why).toBe("Nothing was missing.");
     expect(verdict("brand-voice")!.pass).toBe(true);
-    const report = reportOf(RP2350_ROBOT, run, s, { model: "claude-sonnet-5-5" });
-    expect(report).toMatch(/^# Eval: RP2350 robot board from one description\n\nModel: claude-sonnet-5-5\.\n\n\*\*Score: 28 of 31 \(90%\)\*\*/);
+    const report = reportOf(RP2350_ROBOT, run, s, { model: "claude-sonnet-5-6" });
+    expect(report).toMatch(/^# Eval: RP2350 robot board from one description\n\nModel: claude-sonnet-5-6\.\n\n\*\*Score: 28 of 31 \(90%\)\*\*/);
     expect(report).toContain("| Pass | A JST-ZH battery connector | J2 is a JST-ZH. |");
     expect(report).toContain('- `place_block` {"block":"rp2350a-core"}: Placed RP2350A microcontroller as MCU1.');
   });
@@ -110,7 +110,7 @@ describe("Running an eval against an AI (#976)", () => {
       "fetch",
       vi.fn(async () => new Response(JSON.stringify({ error: { message: "invalid x-api-key" } }), { status: 401 })),
     );
-    const run = await runCase(RP2350_ROBOT, { provider: "anthropic", model: "claude-sonnet-5-5", apiKey: "sk-ant-bad", pack });
+    const run = await runCase(RP2350_ROBOT, { provider: "anthropic", model: "claude-sonnet-5-6", apiKey: "sk-ant-bad", pack });
     expect(run.stopped).toMatch(/didn't accept the key/);
     expect(run.turns).toHaveLength(1);
   });

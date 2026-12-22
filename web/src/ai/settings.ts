@@ -41,10 +41,12 @@ function stores(): { session: Store | null; local: Store | null } {
 }
 
 export function readSettings(s = stores()): AiSettings {
-  const saved = safe(() => s.local?.getItem(PROVIDER_KEY) ?? null);
-  const provider = (PROVIDERS.some((p) => p.id === saved) ? saved : "anthropic") as ProviderId;
+  const savedProvider = safe(() => s.local?.getItem(PROVIDER_KEY) ?? null);
+  const provider = (PROVIDERS.some((p) => p.id === savedProvider) ? savedProvider : "anthropic") as ProviderId;
   const info = providerInfo(provider);
-  const model = safe(() => s.local?.getItem(MODEL_KEY(provider)) ?? null) || info.defaultModel;
+  const saved = safe(() => s.local?.getItem(MODEL_KEY(provider)) ?? null);
+  // A model the list no longer offers moves to its newer one, so an old choice doesn't pin an old model.
+  const model = !saved ? info.defaultModel : info.models.some((m) => m.id === saved) ? saved : (info.replaced?.[saved] ?? info.defaultModel);
   const local = safe(() => s.local?.getItem(API_KEY(provider))?.trim() || null);
   const session = safe(() => s.session?.getItem(API_KEY(provider))?.trim() || null);
   return {
