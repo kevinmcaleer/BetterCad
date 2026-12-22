@@ -45,9 +45,26 @@ describe("Build a board, the guided path (#944)", () => {
     expect(step("Your circuit")).toBeDisabled();
     expect(step("Lay it out")).toBeDisabled();
     // A board has to do something.
-    await userEvent.click(within(card).getByLabelText("Two DC motors"));
+    const parts = () =>
+      within(within(card).getByRole("list", { name: "Parts on the board" }))
+        .queryAllByRole("listitem")
+        .map((li) => `${li.querySelector(".bc-ec-guide-part")?.textContent} ${li.querySelector("select")?.value ?? 1}`);
+    expect(parts()).toEqual(["DC motors 2"]);
+    expect(card).toHaveTextContent("Uses 4 of the Pico's 26 pins.");
+    // A board has to do something.
+    await userEvent.click(within(card).getByRole("button", { name: "Remove DC motors" }));
+    expect(parts()).toEqual([]);
     expect(within(card).getByRole("button", { name: /Pick my circuits/ })).toHaveAttribute("aria-disabled", "true");
-    expect(card).toHaveTextContent("Pick at least one thing for the board to do.");
+    expect(card).toHaveTextContent("Add at least one thing for the board to do.");
+    // Add to the list, say how many, or start from a ready one.
+    await userEvent.selectOptions(within(card).getByLabelText("Add a part"), "servo");
+    expect(parts()).toEqual(["Servos 4"]);
+    await userEvent.selectOptions(within(card).getByLabelText("How many: Servos"), "8");
+    expect(card).toHaveTextContent("Uses 8 of the Pico's 26 pins.");
+    expect(within(card).getByLabelText("Add a part")).not.toHaveTextContent("Servos");
+    await userEvent.click(within(card).getByRole("button", { name: "Line follower" }));
+    expect(parts()).toEqual(["DC motors 2", "Line sensors 2"]);
+    expect(within(card).getByRole("button", { name: /Pick my circuits/ })).not.toHaveAttribute("aria-disabled", "true");
   });
 
   it("shows only the tools a step needs, until you ask for them all", async () => {
@@ -69,7 +86,7 @@ describe("Build a board, the guided path (#944)", () => {
     const at = setup();
     const card = await screen.findByRole("group", { name: "What are you making? options" });
     await userEvent.selectOptions(within(card).getByLabelText("Brain"), "pico-w");
-    await userEvent.click(within(card).getByLabelText("Qwiic sensor port"));
+    await userEvent.selectOptions(within(card).getByLabelText("Add a part"), "qwiic");
     await userEvent.click(within(card).getByRole("button", { name: /Pick my circuits/ }));
 
     const circuit = await screen.findByRole("group", { name: "Your circuit options" }, { timeout: 20_000 });
@@ -77,7 +94,7 @@ describe("Build a board, the guided path (#944)", () => {
     const names = within(within(circuit).getByRole("list", { name: "Circuits" }))
       .getAllByRole("listitem")
       .map((li) => li.querySelector("strong")?.textContent);
-    expect(names).toEqual(["Raspberry Pi Pico W", "Two DC motors", "Two motor terminals", "Qwiic sensor port"]);
+    expect(names).toEqual(["Raspberry Pi Pico W", "Motor driver", "Two motor terminals", "Qwiic sensor port"]);
     expect(at.design()!.parts.length).toBeGreaterThan(5);
     expect(await within(circuit).findByText("The rules check found nothing wrong.")).toBeInTheDocument();
     expect(step("Your circuit")).toHaveAttribute("aria-current", "step");
@@ -122,7 +139,7 @@ describe("Build a board, the guided path (#944)", () => {
     await userEvent.click(within(circuit).getByRole("button", { name: "Change my answers" }));
     const again = await screen.findByRole("group", { name: "What are you making? options" });
     expect(again).toHaveTextContent("This builds the circuit again. Undo brings it back.");
-    await userEvent.click(within(again).getByLabelText("Four servos"));
+    await userEvent.selectOptions(within(again).getByLabelText("Add a part"), "servo");
     expect(again).toHaveTextContent("USB power runs one or two small servos.");
     await userEvent.click(within(again).getByRole("button", { name: /Pick my circuits/ }));
     await screen.findByRole("group", { name: "Your circuit options" }, { timeout: 20_000 });

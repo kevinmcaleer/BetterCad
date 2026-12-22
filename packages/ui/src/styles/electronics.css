@@ -1612,6 +1612,25 @@ button.bc-ec-ready {
   display: grid;
   gap: 0;
 }
+.bc-ec-guide-starters {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--bc-space-2);
+}
+.bc-ec-guide-parts {
+  display: grid;
+  gap: var(--bc-space-2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.bc-ec-guide-parts li {
+  display: grid;
+  grid-template-columns: 1fr auto auto;
+  align-items: center;
+  gap: var(--bc-space-2);
+}
 .bc-ec-guide-error {
   color: var(--bc-color-danger);
 }

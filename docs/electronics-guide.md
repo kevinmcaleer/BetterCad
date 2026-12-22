@@ -20,8 +20,11 @@ empty schematic to files you can order. Start it from the welcome card ("Build a
 empty schematic, or with **Build a board** on the Electronics toolbar.
 
 1. **What you are making.** Pick the brain (a Pico, Pico W, Pico 2 or Pico 2 W), the power (USB only, a LiPo
-   battery charged over USB, or three AA batteries) and what the board does: two DC motors, four servos, a Qwiic
-   sensor port, a distance sensor header, a button and a light, two line sensors, a buzzer.
+   battery charged over USB, or three AA batteries), then list what the board drives and reads. **Add** puts a part
+   on the list (DC motors, servos, distance sensors, line sensors, a Qwiic sensor port, buttons with a light, a
+   buzzer), each row says how many, and the bin takes a row off. **Two-wheel robot**, **Line follower** and
+   **Robot arm** fill the list in with one tap. The card counts the pins the list takes, and says so when the brain
+   has none left. Motors and line sensors come in twos and servos in fours, so three motors get room for four.
 2. **Your circuit.** The circuits for your answers are placed and joined for you: power, ground, and each signal on a
    pin that can do the job. The rules check has already run. Change my answers builds it again.
 3. **Board shape.** The board is sized to fit your parts, with a hole for an M3 screw near each corner. Pick a credit
