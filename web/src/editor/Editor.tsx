@@ -6212,6 +6212,20 @@ export function Editor({ active = true, model, share: shareToken, sample, frame 
             files={files.store}
             say={say}
             onGroup={(ids) => group(ids)}
+            gaps={parts
+              .filter((x) => {
+                // A surface is drawn open; an imported mesh with gaps is not, but it holds no solid.
+                const b = kernel.bodies.get(x.id);
+                return !!b && (!!b.mesh.open || b.measure.solids === 0);
+              })
+              .map((x) => x.id)}
+            onCheck={(id) => {
+              setExportOpen(false);
+              setExportFormat(undefined);
+              setExportBodies(null);
+              setSelection([id]);
+              setTool("checkGeometry");
+            }}
           />
         </Suspense>
       )}

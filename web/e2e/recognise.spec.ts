@@ -339,3 +339,34 @@ test("an STL drawn in inches is scaled to millimetres", async ({ page }) => {
   await page.getByRole("button", { name: /^Check geometry/ }).click();
   await expect(page.getByRole("group", { name: "Check geometry options" }).getByText(/Nothing wrong found\./)).toBeVisible({ timeout: 60_000 });
 });
+
+// Check before export (#869): exporting a mesh with a gap to STL warns that it may print wrong, and takes you to the check.
+test("exporting an STL with a gap warns, and offers Check geometry", async ({ page }) => {
+  test.setTimeout(120_000);
+  await page.setViewportSize({ width: 1400, height: 900 });
+  await page.addInitScript(() => localStorage.removeItem("bettercad.toolbar"));
+  await page.goto("/");
+  await expect(page.locator(".bc-view-engine")).toHaveCount(0, { timeout: 60_000 });
+  const box = (await page.getByTestId("view-canvas").boundingBox())!;
+  await page.evaluate(
+    ({ text, x, y }) => {
+      const dt = new DataTransfer();
+      dt.items.add(new File([text], "plate.stl"));
+      const target = document.querySelector("[data-testid='view-canvas']")!;
+      for (const type of ["dragenter", "dragover", "drop"])
+        target.dispatchEvent(new DragEvent(type, { dataTransfer: dt, bubbles: true, cancelable: true, clientX: x, clientY: y }));
+    },
+    { text: plateStl(32, 3, true), x: box.x + box.width / 2, y: box.y + box.height / 2 },
+  );
+  await expect(page.getByText(/plate\.stl has gaps or loose bits/)).toBeVisible({ timeout: 30_000 });
+
+  await page.getByRole("button", { name: "File", exact: true }).click();
+  await page.getByRole("menuitem", { name: /^Export…/ }).click();
+  const dialog = page.getByRole("dialog", { name: "Export" });
+  await dialog.getByRole("button", { name: "STL" }).click();
+  await expect(dialog.getByText("plate has gaps, so a slicer may print it wrong. You can still export.")).toBeVisible({ timeout: 30_000 });
+  await expect(dialog.getByRole("button", { name: "Export", exact: true })).toBeEnabled({ timeout: 30_000 });
+  await dialog.getByRole("button", { name: "Check geometry" }).click();
+  await expect(dialog).toHaveCount(0);
+  await expect(page.getByRole("group", { name: "Check geometry options" }).getByText("No, 1 hole")).toBeVisible({ timeout: 30_000 });
+});
