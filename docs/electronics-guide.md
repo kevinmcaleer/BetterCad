@@ -279,6 +279,23 @@ Choose Order in the PCB view. [Ordering a board](electronics-ordering.md) goes t
 and JLCPCB. For PCBWay the card fills in their order form for you: each field, with the value to pick. It can also make a panel of several boards, save an assembly drawing of each side, and save the whole
 board as one IPC-2581 file for an assembler that asks for one.
 
+## Test it
+
+When the boards arrive, choose **Test the board** in the PCB view, or from the Order card.
+
+1. **Check the voltages.** The card lists each supply the design makes, what it should read and where to put the red
+   probe, with the black probe on ground. Do this with nothing plugged in, before anything else. **Add test points**
+   puts a small pad on each supply and on ground, near its own pads, so a probe has somewhere to land: route them, or
+   press Lay it out again.
+2. **Run the tests.** Save the script and open it in Thonny on the board's Raspberry Pi Pico, RP2040, RP2350 or
+   ESP32, running MicroPython. It tries each thing in turn on the pins the board really joins it to: the board's own
+   LED, colour LEDs, LEDs, buttons and switches, buzzers, I2C sensors (it looks for each one at its address), distance
+   and temperature sensors, knobs, then servos and motors last. Each test tells you what to do and asks what you saw,
+   and the end lists what passed.
+
+A pin the card can't tell the job of is listed as not tested, with where it goes, rather than guessed at. Arduino Unos
+and Nanos and Raspberry Pi HATs get the voltages but no script yet.
+
 ## Bring a design in, or take it out
 
 - **Open project**, in the schematic's tools, opens a KiCad project (.kicad_sch, .kicad_pcb, .kicad_pro) or an Eagle

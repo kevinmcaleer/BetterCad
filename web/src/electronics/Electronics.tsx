@@ -56,6 +56,7 @@ const FindCard = lazy(() => import("./Find"));
 const Calculators = lazy(() => import("./Calculators"));
 const Simulate = lazy(() => import("./Simulate"));
 const Script = lazy(() => import("./Script"));
+const TestBoard = lazy(() => import("./TestBoard"));
 const PartPreview = lazy(() => import("./PartPreview").then((m) => ({ default: m.PartPreview })));
 
 type Card = NonNullable<ReturnType<typeof eui.get>["card"]>;
@@ -526,6 +527,16 @@ function useTools(view: EView, readOnly: boolean): Tool[] {
       on: ui.card === "order",
       run: toggle("order"),
     },
+    {
+      id: "test",
+      group: "Board",
+      label: "Test the board",
+      short: "Test",
+      icon: "testPoint",
+      tip: "When the boards arrive: the voltages to check, and a MicroPython script that tries each light, button, sensor, servo and motor",
+      on: ui.card === "test",
+      run: toggle("test"),
+    },
     calc,
     script,
     {
@@ -717,6 +728,16 @@ function commands(design: () => ElectronicsDesign): Command[] {
       when: pcb,
       run: toggle("order"),
       keywords: "gerber drill excellon bom bill of materials pick and place centroid cpl jlcpcb pcbway export manufacture fab",
+    },
+    {
+      ...e,
+      id: "electronics.pcb.test",
+      label: "Test the board",
+      group: "Tools",
+      icon: "testPoint",
+      when: pcb,
+      run: toggle("test"),
+      keywords: "micropython python script bring up bring-up multimeter voltage test points thonny pico esp32",
     },
     {
       ...e,
@@ -1232,8 +1253,15 @@ export default function ElectronicsView({
           {ui.card === "autoroute" && <AutoRoute design={design} edit={edit} readOnly={readOnly} onClose={() => eui.set({ card: null })} />}
           {ui.card === "table" && <PartsTable design={design} edit={edit} readOnly={readOnly} onClose={() => eui.set({ card: "order" })} />}
           {ui.card === "order" && (
-            <OrderBoard design={design} name={name || "Board"} onClose={() => eui.set({ card: null })} onParts={() => eui.set({ card: "table" })} />
+            <OrderBoard
+              design={design}
+              name={name || "Board"}
+              onClose={() => eui.set({ card: null })}
+              onParts={() => eui.set({ card: "table" })}
+              onTest={() => eui.set({ card: "test" })}
+            />
           )}
+          {ui.card === "test" && <TestBoard design={design} name={name || "Board"} edit={edit} readOnly={readOnly} onClose={() => eui.set({ card: null })} />}
           {ui.card === "board" && (
             <BoardSetup
               design={design}
