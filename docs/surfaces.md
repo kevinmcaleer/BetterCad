@@ -60,6 +60,18 @@ Takes away the separate skins the check counts as loose: under 2% of the body's 
 
 Not built yet: triangles that cross each other (overlaps), normals stored in the file that disagree with the winding, the checks that only exact bodies need (#860), progress and cancel on a very large mesh, and most repairs (#863 onwards). The problems are drawn in the danger and warn colours for now; their own tokens and patterns are #862.
 
+## Mesh tools
+
+The Mesh group on the Surface tab holds the tools that work on an imported mesh as triangles.
+
+| Tool | What it does |
+| --- | --- |
+| Reduce | Thins an imported STL or 3MF to a share of its triangles (50% unless you say) in the same shape, so a heavy mesh is lighter to work with. Open edges stay where they are. |
+
+A mesh step works on the file's triangles before they are sewn into a body, so it comes before any other step on that body: Reduce first, then repairs, Recognise features and solid tools. Asked for later, it says so. This is the start of meshes that keep their triangles (#854): the step stores its setting, not a mesh, and the body after each step is kept by the builder like any other step, so scrubbing the timeline does not thin it again.
+
+Reduce is the `reduce` finish step (`size` is the percentage kept). The thinning is meshoptimizer's simplifier (MIT), in `packages/kernel/src/mesh/reduce.ts`: a chunk the kernel worker loads the first time a model has a mesh step, and hands to `ModelBuilder.meshTools`. The panel is `web/src/mesh/ReduceTool.tsx`, loaded when first opened. Not built: a target count or a largest deviation in mm, showing the distance moved, a picked area, a preview, and the triangle counts before and after (#888).
+
 ## How it's built
 
 - A surface body is a part with `sheet` (`SheetSpec` in `packages/kernel/src/document.ts`): the body and faces it was taken from, by number and by name (#47), the offset, and where the source stood when it was made. The `surface` feature makes one; `thicken` is a body op like Shell.

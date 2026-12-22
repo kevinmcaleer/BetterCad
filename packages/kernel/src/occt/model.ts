@@ -59,6 +59,7 @@ import {
 } from "./surfaces";
 import { fromPartLocal } from "../extrude";
 import type { checkMesh, MeshProblemKind, MeshReport } from "../check/mesh";
+import type { MeshTools } from "../mesh/reduce";
 import type { Recognition, RecogniseOptions, V3 } from "../recognise";
 import { build, poseNesting, printed, type BodyOp, type ModelDoc, type Part } from "../document";
 import { opMoves, undoMove } from "../pattern";
@@ -68,7 +69,7 @@ import { scaledTo, shellAndInfill, type MassMethod, type MassProps, type VolumeP
 import { moveMesh, type BodyMesh } from "../mesh";
 import { KernelError, isKernelError } from "../errors";
 import { between, describe, subShape, type MeasureResult, type TopoRef } from "./measure";
-import { importTriangles, readImport, type ImportedBody, type Progress } from "./imports";
+import { importTriangles, meshSolid, readImport, type ImportedBody, type Progress } from "./imports";
 import { findMates, type Mate } from "./mates";
 import { findClashes, moved, overlapsAt, type Clash } from "./clashes";
 import type { projectView } from "./project";
@@ -387,7 +388,7 @@ export class ModelBuilder {
     if (!p.imported?.mesh) throw new KernelError("failed", "Recognise features works on an imported STL or 3MF body.");
     const place = { position: p.position, rotation: p.rotation };
     // A repaired mesh (#864, #865) is read as it stands, from the body the repairs left; any other step changes too much.
-    if (p.copy || p.ops?.some((o) => o.op !== "closeHoles" && o.op !== "removeLoose"))
+    if (p.copy || p.ops?.some((o) => o.op !== "closeHoles" && o.op !== "removeLoose" && o.op !== "reduce"))
       throw new KernelError("failed", "Recognise features reads a body as it was imported or repaired. Use it before other steps change the body.");
     if (p.ops?.length) {
       const made = this.solid(p);
@@ -448,6 +449,31 @@ export class ModelBuilder {
       }
     }
     return report;
+  }
+
+  /** The mesh steps' code (#854), handed over by whoever loads it: the worker, when a model has such a step. */
+  meshTools: MeshTools | null = null;
+
+  /**
+   * An imported mesh after its mesh steps (#854): the file's triangles, where the body stands in its own coordinates,
+   * put through each step in turn and sewn again. Mesh steps work on the triangles, so they come before any step on
+   * the sewn body.
+   */
+  private meshAfter(p: Part, ops: BodyOp[]): { shape: TopoDS_Shape; open: boolean } {
+    const im = this.importedShape(p);
+    const data = this.blobs[p.imported!.blob];
+    const file = data ? importTriangles(p.imported!.format, fromBase64(data), p.imported!.index) : null;
+    if (!file) throw new KernelError("failed", "The imported file is missing from this model.");
+    if (!this.meshTools) throw new KernelError("failed", "The mesh tools are still loading. Try again in a moment.");
+    const at = im.at ?? { x: 0, y: 0, z: 0 };
+    let t = new Float32Array(file.length);
+    for (let i = 0; i < file.length; i += 3) {
+      t[i] = file[i]! + at.x;
+      t[i + 1] = file[i + 1]! + at.y;
+      t[i + 2] = file[i + 2]! + at.z;
+    }
+    for (const o of ops) t = this.meshTools.reduce(t, (o.size ?? 100) / 100);
+    return meshSolid(this.oc, t);
   }
 
   /** An imported body. */
@@ -665,6 +691,13 @@ export class ModelBuilder {
           } else if (o.op === "unface") {
             s = withoutFaces(oc, s, refs);
             open = true;
+          } else if (o.op === "reduce") {
+            if (!p.imported?.mesh || p.copy) throw new KernelError("failed", "Reduce thins an imported mesh. This body is not one.");
+            if (ops.slice(0, i).some((x) => x.op !== "reduce"))
+              throw new KernelError("failed", "Reduce works on the mesh as it was imported. Move it before the body's other steps on the timeline.");
+            const made = this.meshAfter(p, ops.slice(0, i + 1));
+            s = made.shape;
+            open = made.open;
           } else if (o.op === "hole") s = holes(oc, s, o.holes!, namer);
           else if (o.op === "plug") {
             s = plug(oc, s, o.plugs ?? []);

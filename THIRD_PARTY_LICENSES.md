@@ -34,6 +34,7 @@ The OCCT WASM ships as `assets/replicad_single-*.wasm`; see `packages/kernel/VER
 | eecircuit-engine | 1.9.0 | MIT | npm |
 | js-tokens | 4.0.0 | MIT | npm |
 | loose-envify | 1.4.0 | MIT | npm |
+| meshoptimizer | 0.22.0 | MIT | npm |
 | mp4-muxer | 5.2.2 | MIT | npm |
 | opentype.js | 1.3.4 | MIT | npm |
 | react | 18.3.1 | MIT | npm |

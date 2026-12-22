@@ -3,6 +3,7 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { beforeAll, describe, expect, it } from "vitest";
 import { loadOCCT, type OC } from "./occt/oc";
+import { loadMeshTools, type MeshTools } from "./mesh/reduce";
 import {
   boolean,
   boundingBox,
@@ -232,8 +233,10 @@ const DIR = join(dirname(fileURLToPath(import.meta.url)), "..", "golden");
 const UPDATE = !!process.env.UPDATE_GOLDEN;
 
 let oc: OC;
+let meshTools: MeshTools;
 beforeAll(async () => {
   oc = await loadOCCT();
+  meshTools = await loadMeshTools();
 }, 60_000);
 
 const XY = { origin: [0, 0, 0], x: [1, 0, 0], normal: [0, 0, 1] } as PrismSpec["frame"];
@@ -769,6 +772,8 @@ const cases: Record<string, (oc: OC) => TopoDS_Shape> = {
     });
     return closeHoles(oc, withoutFaces(oc, b, off)).shape;
   },
+  // Reduce (#888): a 20 mm ball's mesh thinned to a quarter of its triangles and sewn back into a solid.
+  "reduce-ball": (oc) => meshSolid(oc, meshTools.reduce(triangles(oc, sphere(oc, { x: 20, y: 20, z: 20 }), 0.05), 0.25)).shape,
   // Remove loose bits (#865): a cube sewn from triangles with a 0.1 mm speck beside it; the speck goes, a solid is left.
   "remove-loose-speck": (oc) => {
     const c = (i: number) => [i & 1 ? 10 : 0, i & 2 ? 10 : 0, i & 4 ? 10 : 0];
