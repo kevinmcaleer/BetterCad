@@ -136,10 +136,12 @@ export const RIBBON: Record<Exclude<RibbonTab, "sketch">, Group[]> = {
           [
             { id: "print.overhangs", short: "Overhangs" },
             { id: "print.thin", short: "Thin walls" },
+            // Gaps and loose bits stop a print as surely as an overhang does (#869).
+            { id: "tool.checkGeometry", short: "Geometry" },
           ],
         ],
       ],
-      pins: ["print.overhangs", "print.thin"],
+      pins: ["print.overhangs", "print.thin", "tool.checkGeometry"],
     },
     {
       id: "check",

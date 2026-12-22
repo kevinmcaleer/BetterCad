@@ -645,7 +645,9 @@ export class ModelBuilder {
           if (open && (o.op === "join" || o.op === "cut" || o.op === "intersect") && !((surfaced || p.imported?.mesh) && (o.along || o.half)))
             throw new KernelError(
               "failed",
-              surfaced ? "This is a surface, so it can't be combined. Thicken it first." : "This mesh has holes, so it can't be combined",
+              surfaced
+                ? "This is a surface, so it can't be combined. Thicken it first."
+                : "This mesh has gaps, so it can't be combined. Check geometry finds them and offers the fix.",
             );
           if (open && surfaced && SURFACE_REFUSAL[o.op]) throw new KernelError("failed", SURFACE_REFUSAL[o.op]!);
           // A mirrored, turned or moved op (Mirror or Pattern of features): move the body the other way, make the op as

@@ -73,3 +73,19 @@ test("check a box, open it, find the hole and close it", async ({ page }) => {
   await expect(card.getByText(/Nothing wrong found\./)).toBeVisible({ timeout: 20_000 });
   await expect(page.getByRole("button", { name: /^Close holes 1, Every hole of Box 1/ })).toBeVisible();
 });
+
+// Check geometry sits with the other print checks (#869): the Inspect tab's Print group opens the same card.
+test("the Inspect tab's Print group opens Check geometry", async ({ page }) => {
+  await page.setViewportSize({ width: 1400, height: 900 });
+  await page.addInitScript(() => localStorage.removeItem("bettercad.toolbar"));
+  await page.goto("/");
+  await page.getByRole("button", { name: "Library" }).click();
+  await page.getByRole("button", { name: "Box", exact: true }).click();
+  await expect(page.locator(".bc-view-engine")).toHaveCount(0, { timeout: 60_000 });
+
+  await page.getByRole("tab", { name: "Inspect" }).click();
+  const print = page.getByRole("banner").getByRole("group", { name: "Print" });
+  await expect(print.getByRole("button", { name: /^Check overhangs/ })).toBeVisible();
+  await print.getByRole("button", { name: /^Check geometry/ }).click();
+  await expect(page.getByRole("group", { name: "Check geometry options" })).toBeVisible({ timeout: 20_000 });
+});
