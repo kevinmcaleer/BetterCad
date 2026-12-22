@@ -273,7 +273,8 @@ export function check(d: ElectronicsDesign, nl: Netlist = netlist(d)): CheckResu
         );
       }
 
-    const outside = open.has(net.name) || insideBlock(net.name);
+    // By any of its names: a label such as "5V" on a block's output takes the net's name, and the block still drives it.
+    const outside = [net.name, ...net.names].some((n) => open.has(n) || insideBlock(n));
     const driven = outside || net.power.length > 0 || net.pins.some((p) => DRIVES.has(p.type));
     for (const p of net.pins)
       if (p.type === "input" && !driven)

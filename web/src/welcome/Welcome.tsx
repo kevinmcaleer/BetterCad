@@ -18,6 +18,8 @@ export interface WelcomeProps {
   onOpen: () => void;
   /** Describe it with AI: opens Ask AI. */
   onDescribe?: () => void;
+  /** Build a circuit board: opens Electronics on the guided path. */
+  onBoard?: () => void;
   onSample: (id: string) => void;
   /** Starts the first-run tour, which makes a part from sketch to STL. */
   onTour: () => void;
@@ -98,6 +100,12 @@ export function Welcome(p: WelcomeProps) {
                   <span>{a.label}</span>
                 </button>
               ))}
+              {p.onBoard && (
+                <button type="button" className="bc-welcome-new-btn" onClick={p.onBoard}>
+                  <Icon name="pcb" size={24} />
+                  <span>Build a circuit board</span>
+                </button>
+              )}
               {p.onDescribe && (
                 <button type="button" className="bc-welcome-new-btn bc-welcome-describe" onClick={p.onDescribe}>
                   <Icon name="sparkle" size={20} />

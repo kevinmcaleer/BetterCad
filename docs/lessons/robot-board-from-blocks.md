@@ -13,6 +13,9 @@ You will build the power and motor circuit for a small robot without drawing a s
 charges a LiPo cell, a 5 V supply for the Pico and two servos, a 3.3 V supply for a Qwiic sensor, and a driver for
 two motors. Each of those is a block, and you join the blocks together. It takes about 15 minutes.
 
+In a hurry? **Build a board** on the Electronics toolbar asks what you are making and places and joins these blocks
+for you. This lesson does it by hand, so you see what each join is for.
+
 The steps are written for the lesson player (#239): each `##` heading is a step, `bettercad:` links open a tool, and
 the comment under a step says how the player knows it is done. Until the player is built, read it as a page and
 follow along in the app.

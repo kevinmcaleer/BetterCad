@@ -190,7 +190,7 @@ import type { StripController, StripDeps } from "../render/strip";
 import type { DrawingApi, DrawingTool, NoteTool, SelectedSize, SheetChoice, ViewCall } from "../drawing/DrawingView";
 import type { DrawingSheet } from "@bettercad/kernel/drawing";
 import { eui } from "../electronics/ui";
-import { showView, type EEdit } from "../electronics/actions";
+import { showView, startGuide, type EEdit } from "../electronics/actions";
 import { DEFAULT_CAMERA, type CameraState } from "../viewport/camera";
 import type { PrintCheck, Suggestion } from "../print/PrintPanel";
 import { Page } from "../pages/Page";
@@ -5099,6 +5099,7 @@ export function Editor({ active = true, model, share: shareToken, sample, frame 
                   library={() => setPanel("library")}
                   sketch={() => armTool("sketch")}
                   describe={() => setAi({})}
+                  board={() => startGuide(live.current.doc.electronics)}
                   open={open}
                   api={accountsOn ? api : null}
                   signedIn={!!account}

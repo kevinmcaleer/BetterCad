@@ -364,6 +364,34 @@ function byName(d: ElectronicsDesign, sheet: Id, at: P2, name: string): Electron
   return null;
 }
 
+/**
+ * Joins two points whatever their rails are called: USB's 5 V into a charger's input, a cell into a boost. For a
+ * caller that knows the chain is right (the guided path's recipe); the AI's own `wire` refuses such a join as a
+ * short. Null when there is no clear way for a wire or a label, or the two ends do not end up on one net.
+ */
+export function joinRails(d: ElectronicsDesign, fromText: string, toText: string): ElectronicsDesign | null {
+  const sheet = d.sheets[0];
+  if (!sheet) return null;
+  let from: Spot, to: Spot;
+  try {
+    from = spot(d, fromText, true);
+    to = spot(d, toText, true);
+  } catch {
+    return null;
+  }
+  let next = joinPoint(d, sheet.id, from.at, to.at);
+  if (next === d) {
+    const label = to.text.replace(/[^\w+]/g, "_");
+    const there = byName(d, sheet.id, to.at, label);
+    const both = there && byName(there, sheet.id, from.at, label);
+    if (!both) return null;
+    next = both;
+  }
+  const after = netlist(next);
+  const [a, b] = [netAt(after, sheet.id, from.at), netAt(after, sheet.id, to.at)];
+  return a && a === b ? next : null;
+}
+
 const pointLine = (p: { name: string; kind: string; volts?: string; note?: string; required?: boolean }) =>
   `${p.name} (${p.kind}${p.volts ? `, ${p.volts}` : ""}${p.required ? ", needed" : ""}${p.note ? `: ${p.note}` : ""})`;
 
