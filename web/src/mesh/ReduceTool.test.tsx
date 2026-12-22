@@ -47,5 +47,6 @@ describe("Reduce panel (#888)", () => {
       /has other steps on it\. Reduce comes before them/,
     );
     expect(reduceRefusal({ ...mesh, ops: [{ op: "reduce", feature: "f" }] } as unknown as Part)).toBeNull();
+    expect(reduceRefusal({ ...mesh, ops: [{ op: "smooth", feature: "f" }] } as unknown as Part)).toBeNull();
   });
 });

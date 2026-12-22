@@ -34,6 +34,7 @@ export type ToolId =
   | "closeHoles"
   | "reduce"
   | "separate"
+  | "smooth"
   | "hole"
   | "mount"
   | "gear"
@@ -216,6 +217,13 @@ export const TOOLS: Tool[] = [
     help: "Click an imported mesh to thin.",
   },
   {
+    id: "smooth",
+    label: "Smooth",
+    icon: "smooth",
+    title: "Even out an imported mesh's bumps without shrinking it",
+    help: "Click an imported mesh to smooth.",
+  },
+  {
     id: "separate",
     label: "Separate",
     icon: "separate",
@@ -303,6 +311,7 @@ export const TOOL_GROUPS: { id: string; label: string; tools: Tool[] }[] = [
       "closeHoles",
       "reduce",
       "separate",
+      "smooth",
     ]),
   },
 ];

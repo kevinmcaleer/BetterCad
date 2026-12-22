@@ -93,3 +93,34 @@ describe("Reduce (#888)", () => {
     expect(cold.failed[0]?.[1]).toMatch(/still loading/);
   }, 120_000);
 });
+
+describe("Smooth as a timeline step (#890)", () => {
+  it("smooths an imported mesh: same triangles, still a solid of the same size, and it mixes with Reduce", () => {
+    const m = builder();
+    const d0 = imported(sphere);
+    const whole = m.build(d0).bodies[0]!;
+    const doc = addFinish(d0, { type: "smooth", part: "m", refs: [], size: 50 }, "s1");
+    expect(doc.features.at(-1)!.name).toBe("Smooth 1");
+    expect(featureSummary(doc, doc.features.at(-1)!)).toBe("ball smoothed, strength 50%");
+    const r = m.build(doc);
+    expect(r.failed).toEqual([]);
+    const b = r.bodies[0]!;
+    expect(b.mesh.open).toBeFalsy();
+    expect(b.measure.solids).toBe(1);
+    expect(b.measure.faces).toBe(whole.measure.faces);
+    expect(Math.abs(b.measure.volume - whole.measure.volume) / whole.measure.volume).toBeLessThan(0.02);
+    const both = m.build(addFinish(doc, { type: "reduce", part: "m", refs: [], size: 50 }, "r1"));
+    expect(both.failed).toEqual([]);
+    expect(both.bodies[0]!.measure.faces).toBeLessThan(b.measure.faces * 0.6);
+  }, 120_000);
+  it("says what is wrong: a strength out of range, a step in the wrong place", () => {
+    const d0 = imported(sphere);
+    expect([...build(addFinish(d0, { type: "smooth", part: "m", refs: [], size: 0 }, "s1")).failed.values()]).toEqual(["Set the strength between 1% and 100%"]);
+    const late = addFinish(addFinish(d0, { type: "mergeFaces", part: "m", refs: [], size: 0 }, "mf"), { type: "smooth", part: "m", refs: [], size: 50 }, "s1");
+    expect(
+      builder()
+        .build(late)
+        .failed.find(([id]) => id === "s1")?.[1],
+    ).toBe("Smooth works on the mesh as it was imported. Move it before the body's other steps on the timeline.");
+  }, 120_000);
+});

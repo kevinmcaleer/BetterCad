@@ -389,7 +389,7 @@ export class ModelBuilder {
     if (!p.imported?.mesh) throw new KernelError("failed", "Recognise features works on an imported STL or 3MF body.");
     const place = { position: p.position, rotation: p.rotation };
     // A repaired mesh (#864, #865) is read as it stands, from the body the repairs left; any other step changes too much.
-    if (p.copy || p.ops?.some((o) => o.op !== "closeHoles" && o.op !== "removeLoose" && o.op !== "reduce"))
+    if (p.copy || p.ops?.some((o) => o.op !== "closeHoles" && o.op !== "removeLoose" && o.op !== "reduce" && o.op !== "smooth"))
       throw new KernelError("failed", "Recognise features reads a body as it was imported or repaired. Use it before other steps change the body.");
     if (p.ops?.length) {
       const made = this.solid(p);
@@ -473,7 +473,7 @@ export class ModelBuilder {
       t[i + 1] = file[i + 1]! + at.y;
       t[i + 2] = file[i + 2]! + at.z;
     }
-    for (const o of ops) t = this.meshTools.reduce(t, (o.size ?? 100) / 100);
+    for (const o of ops) t = o.op === "smooth" ? this.meshTools.smooth(t, o.size ?? 50).triangles : this.meshTools.reduce(t, (o.size ?? 100) / 100);
     return meshSolid(this.oc, t);
   }
 
@@ -696,10 +696,12 @@ export class ModelBuilder {
           } else if (o.op === "unface") {
             s = withoutFaces(oc, s, refs);
             open = true;
-          } else if (o.op === "reduce") {
-            if (!p.imported?.mesh || p.copy) throw new KernelError("failed", "Reduce thins an imported mesh. This body is not one.");
-            if (ops.slice(0, i).some((x) => x.op !== "reduce"))
-              throw new KernelError("failed", "Reduce works on the mesh as it was imported. Move it before the body's other steps on the timeline.");
+          } else if (o.op === "reduce" || o.op === "smooth") {
+            const name = o.op === "reduce" ? "Reduce" : "Smooth";
+            if (!p.imported?.mesh || p.copy)
+              throw new KernelError("failed", `${name} ${o.op === "reduce" ? "thins" : "works on"} an imported mesh. This body is not one.`);
+            if (ops.slice(0, i).some((x) => x.op !== "reduce" && x.op !== "smooth"))
+              throw new KernelError("failed", `${name} works on the mesh as it was imported. Move it before the body's other steps on the timeline.`);
             const made = this.meshAfter(p, ops.slice(0, i + 1));
             s = made.shape;
             open = made.open;

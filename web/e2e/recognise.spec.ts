@@ -92,7 +92,8 @@ test("an STL with a gap is closed from Check geometry, then made editable", asyn
 });
 
 // Reduce (#888): an imported mesh thinned to half its triangles is one timeline step, and the body is still a solid.
-test("an imported STL is thinned with Reduce", async ({ page }) => {
+test("an imported STL is thinned with Reduce, then smoothed", async ({ page }) => {
+  test.setTimeout(120_000);
   await page.setViewportSize({ width: 1400, height: 900 });
   await page.addInitScript(() => localStorage.removeItem("bettercad.toolbar"));
   await page.goto("/");
@@ -123,6 +124,16 @@ test("an imported STL is thinned with Reduce", async ({ page }) => {
   await page.getByRole("button", { name: /^Check geometry/ }).click();
   const card = page.getByRole("group", { name: "Check geometry options" });
   await expect(card.getByText(/Nothing wrong found\./)).toBeVisible({ timeout: 30_000 });
+
+  // Smooth (#890) follows Reduce on the same mesh, as a step of its own, and the body is still sound.
+  await page.getByRole("button", { name: /^Smooth/ }).click();
+  const smooth = page.getByRole("group", { name: "Smooth options" });
+  await expect(smooth.getByText("plate")).toBeVisible({ timeout: 20_000 });
+  await smooth.getByRole("button", { name: "OK" }).click();
+  await expect(page.getByText("Smoothed plate, strength 50%")).toBeVisible();
+  await expect(page.getByRole("button", { name: /^Smooth 1, plate smoothed, strength 50%/ })).toBeVisible();
+  await page.getByRole("button", { name: /^Check geometry/ }).click();
+  await expect(page.getByRole("group", { name: "Check geometry options" }).getByText(/Nothing wrong found\./)).toBeVisible({ timeout: 30_000 });
 });
 
 /** Two cubes, 10 and 6 mm, 20 mm apart, in one STL solid: a download that is two parts in one file. */
