@@ -15,7 +15,8 @@ import type { ModelDoc } from "@bettercad/kernel/document";
 import { AiError, ask, keyProblem, providerInfo, type Picture } from "./providers";
 import { readSettings } from "./settings";
 import { AiSetup, useSavedKeys, type AccountKeys } from "./AiSetup";
-import { describeModel, runTool, type SketchSolver } from "./tools";
+import { describeModel, runTool, type AiCard, type SketchSolver } from "./tools";
+import { AiCardView } from "./AiCards";
 import { loadSolver } from "../sketch/solver";
 import { Reply } from "./Reply";
 import "./askAi.css";
@@ -66,7 +67,8 @@ type Entry =
   | { kind: "step"; text: string; error?: boolean }
   | { kind: "problem"; text: string }
   | { kind: "done"; label: string; changed: boolean }
-  | { kind: "plan"; steps: string[]; done: number[] };
+  | { kind: "plan"; steps: string[]; done: number[] }
+  | { kind: "card"; card: AiCard };
 
 /** Where a plan has got to: how many steps are ticked and which one is next (from 1), or null when all are. (pure) */
 export function planProgress(plan: { steps: string[]; done: number[] }): { done: number; next: number | null } {
@@ -302,11 +304,29 @@ export function AskAi(p: AskAiProps) {
             // Laying a board out runs in the router's worker and takes a while (#961).
             const laying = !!board && name === "lay_out_board";
             if (laying) add({ kind: "step", text: "Laying the board out. This can take half a minute." });
+            // A second opinion is a fresh conversation with the same AI, which sees only the circuit and the request.
+            const reading = !!board && name === "second_opinion";
+            if (reading) add({ kind: "step", text: "Asking a second reader, who sees only the circuit, what it does." });
             const out = laying
               ? await board.layOutTool(d, (design) => layOutInWorker(design, controller.signal))
-              : board
-                ? board.runElectronicsTool(d, name, input, pack)
-                : runTool(d, name, input, solver);
+              : reading
+                ? await board.secondOpinionTool(d, (system, text, tools, onTool) =>
+                    ask(s.provider, {
+                      apiKey,
+                      model: s.model,
+                      history: [],
+                      text,
+                      pictures: [],
+                      signal: round.signal,
+                      system,
+                      tools,
+                      onText: () => undefined,
+                      onTool,
+                    }),
+                  )
+                : board
+                  ? board.runElectronicsTool(d, name, input, pack)
+                  : runTool(d, name, input, solver);
             if (out.doc !== d) {
               p.apply(() => out.doc, label, key);
               changed = true;
@@ -316,6 +336,7 @@ export function AskAi(p: AskAiProps) {
             if (board && !out.error && name === "push_to_board") p.onView?.("pcb");
             if (board && !out.error && name === "lay_out_board") laidOut = true;
             if (out.plan) showPlan(out.plan);
+            else if (out.card) add({ kind: "card", card: out.card });
             else if (name !== "get_model" && name !== "get_circuit") add({ kind: "step", text: out.note ?? out.result, error: out.error });
             // A circuit board asked for in Model: stop here and ask again in Electronics, from the schematic.
             if (!board && "electronics" in out && out.electronics) {
@@ -499,6 +520,8 @@ export function AskAi(p: AskAiProps) {
                     })}
                   </ol>
                 </div>
+              ) : e.kind === "card" ? (
+                <AiCardView key={i} card={e.card} />
               ) : e.kind === "problem" ? (
                 <p key={i} className="bc-ai-problem" role="alert">
                   {e.text}

@@ -5,7 +5,7 @@
 import type { ElectronicsDesign, LibraryPack } from "@bettercad/electronics";
 import { layOut } from "@bettercad/electronics/pcb/layout";
 import { newDoc } from "@bettercad/kernel/document";
-import { ELECTRONICS_PROMPT, ELECTRONICS_TOOLS, describeCircuit, layOutTool, runElectronicsTool, type LaidOut } from "../electronicsTools";
+import { ELECTRONICS_PROMPT, ELECTRONICS_TOOLS, describeCircuit, layOutTool, runElectronicsTool, secondOpinionTool, type LaidOut } from "../electronicsTools";
 import { ask, type ProviderId } from "../providers";
 import type { EvalCase, EvalRun, EvalTurn } from "./types";
 
@@ -57,7 +57,25 @@ export async function runCase(c: EvalCase, o: RunOptions): Promise<EvalRun> {
           log(`AI: ${t.trim().slice(0, 200)}`);
         },
         onTool: async (name, input) => {
-          const out = name === "lay_out_board" ? await layOutTool(doc, layHere) : runElectronicsTool(doc, name, input, o.pack);
+          const out =
+            name === "lay_out_board"
+              ? await layOutTool(doc, layHere)
+              : name === "second_opinion"
+                ? await secondOpinionTool(doc, (system, text, tools, onTool) =>
+                    ask(o.provider, {
+                      apiKey: o.apiKey,
+                      model: o.model,
+                      history: [],
+                      text,
+                      pictures: [],
+                      signal: new AbortController().signal,
+                      system,
+                      tools,
+                      onText: () => undefined,
+                      onTool,
+                    }),
+                  )
+                : runElectronicsTool(doc, name, input, o.pack);
           if (out.doc !== doc) turn.changed = true;
           doc = out.doc;
           turn.calls.push({ name, input, result: out.result, ...(out.error ? { error: true } : {}) });

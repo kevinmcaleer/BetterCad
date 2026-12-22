@@ -98,7 +98,7 @@ function purposes(d: ElectronicsDesign): Map<Id, string> {
   for (const sheet of d.sheets) for (const g of sheet.groups ?? []) for (const [id, note] of Object.entries(g.block?.notes ?? {})) if (note) out.set(id, note);
   // A part's own note (Ask AI's loose parts) wins over its block's.
   for (const p of d.parts) {
-    const own = (p as { note?: string }).note;
+    const own = p.note;
     if (own) out.set(p.id, own);
   }
   return out;
@@ -106,7 +106,7 @@ function purposes(d: ElectronicsDesign): Map<Id, string> {
 
 /** What the person asked the board to do, and the second opinion's summary, where Ask AI built it. */
 function briefOf(d: ElectronicsDesign): { asked?: string; does?: string } {
-  const b = (d as { brief?: { asked?: string; review?: { does?: string } } }).brief;
+  const b = d.brief;
   return { asked: b?.asked?.trim() || undefined, does: b?.review?.does?.trim() || undefined };
 }
 
