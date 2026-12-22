@@ -155,6 +155,8 @@ test("click another size while typing to link to it by name, and it follows", as
   await expect(input).toHaveValue("d1");
   await expect(input).toBeFocused();
   await input.pressSequentially(" / 2");
+  // Enter must not land before the field holds everything typed.
+  await expect(input).toHaveValue("d1 / 2");
   await input.press("Enter");
   await expect(page.getByRole("button", { name: "15 mm", exact: true })).toBeVisible();
 

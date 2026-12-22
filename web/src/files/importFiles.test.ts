@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from "vitest";
 import { writeStl } from "@bettercad/kernel/mesh-files";
 import { newDoc, type ModelDoc } from "../state/document";
 import { quickMeshes } from "../viewport/quickMeshes";
-import { importFiles, quickMesh, type ImportContext, type ImportProgress } from "./importFiles";
+import { importFiles, looksLikeInches, quickMesh, sizeAcross, type ImportContext, type ImportProgress } from "./importFiles";
 
 /** A 10 mm cube from (0,0,0), as 12 triangles. */
 function cube(): Float32Array {
@@ -77,6 +77,23 @@ describe("importing with progress", () => {
     expect(bar).toEqual([...bar].sort((a, b) => a - b));
   });
 
+  it("says an STL under 10 mm across may be in inches, and where to scale it (#160)", async () => {
+    const k = setup();
+    const small = cube().map((v) => v / 4);
+    const done = importFiles([fileOf("knob.stl", writeStl("knob", [{ name: "knob", triangles: small }]))], undefined, k.ctx);
+    await tick();
+    k.finish({ bodies: [{ name: "knob", open: false, triangles: 12 }] });
+    await tick();
+    k.release();
+    await done;
+    expect(k.ctx.say).toHaveBeenCalledWith(
+      "knob.stl is only 2.5 mm across. If it was drawn in inches, Scale in the Surface tab's Mesh group makes it 25.4 times bigger.",
+    );
+    // A 10 mm cube is an ordinary size, and a speck is more likely broken than in inches.
+    expect(looksLikeInches(sizeAcross([cube()]))).toBe(false);
+    expect(looksLikeInches(0.05)).toBe(false);
+    expect(looksLikeInches(9.9)).toBe(true);
+  });
   it("adds a STEP file once the kernel has read it", async () => {
     const k = setup();
     const done = importFiles([fileOf("kit.step", new TextEncoder().encode("ISO-10303-21;").buffer as ArrayBuffer)], undefined, k.ctx);
