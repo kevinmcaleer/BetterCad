@@ -212,6 +212,9 @@ export function datasheetFacts(d: ElectronicsDesign, title: string): DatasheetFa
     if (blocks.length) does.push(`It is built from these circuit blocks: ${listed(blocks)}.`);
     const chips = real.filter((p) => /^(U|IC)\d/i.test(p.ref)).map((p) => `${p.value || d.defs[p.def]?.name} (${p.ref})`);
     if (chips.length) does.push(`Its main ${chips.length === 1 ? "chip is" : "chips are"} ${listed(chips)}.`);
+    // What plugs into it, by the names its connectors were given: "Servo 1 (J3)".
+    const plugs = connectors.filter((c) => !c.host).map((c) => `${c.value && c.value !== c.name ? c.value : c.name} (${c.ref})`);
+    if (plugs.length) does.push(`It connects to the outside through ${listed(plugs)}.`);
   }
   const summary = `${mm(box.w)} × ${mm(box.h)}, ${mm(board.thickness)} thick, ${board.copperLayers} copper layers, ${real.length} part${real.length === 1 ? "" : "s"}${holes.length ? `, ${holes.length} mounting hole${holes.length === 1 ? "" : "s"}` : ""}.`;
 
