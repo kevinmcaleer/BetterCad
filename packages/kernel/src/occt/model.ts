@@ -613,7 +613,8 @@ export class ModelBuilder {
               "This mesh has gaps, so it can't be converted. Close them first: Check geometry finds them and offers Close holes.",
             );
           // A surface can be split, along a plane or another surface (#882), but not joined or cut.
-          if (open && (o.op === "join" || o.op === "cut" || o.op === "intersect") && !(surfaced && (o.along || o.half)))
+          // A mesh with gaps is split the same way (#887): what is left stays open, for Close holes to fill.
+          if (open && (o.op === "join" || o.op === "cut" || o.op === "intersect") && !((surfaced || p.imported?.mesh) && (o.along || o.half)))
             throw new KernelError(
               "failed",
               surfaced ? "This is a surface, so it can't be combined. Thicken it first." : "This mesh has holes, so it can't be combined",

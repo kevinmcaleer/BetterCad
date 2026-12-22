@@ -43,6 +43,7 @@ import {
   closeHoles,
   removeLoose,
   pieceOf,
+  splitAlong,
   deleteFaces,
   extend,
   mergeFaces,
@@ -799,6 +800,18 @@ const cases: Record<string, (oc: OC) => TopoDS_Shape> = {
       [0, 3, 2],
     ].flatMap((t) => t.flatMap((i) => p[i]!));
     return removeLoose(oc, meshSolid(oc, Float32Array.from([...cube, ...speck])).shape).shape;
+  },
+  // Plane cut (#887): a 10 mm cube sewn from triangles with its top left out, cut at 4 mm: the lower part, open on top.
+  "split-open-mesh": (oc) => {
+    const c = (i: number) => [i & 1 ? 10 : 0, i & 2 ? 10 : 0, i & 4 ? 10 : 0];
+    const soup = [
+      [0, 2, 3, 1],
+      [0, 1, 5, 4],
+      [2, 6, 7, 3],
+      [0, 4, 6, 2],
+      [1, 3, 7, 5],
+    ].flatMap(([a, b, d, e]) => [a!, b!, d!, a!, d!, e!].flatMap(c));
+    return splitAlong(oc, meshSolid(oc, Float32Array.from(soup)).shape, { origin: { x: 0, y: 0, z: 4 }, normal: { x: 0, y: 0, z: 1 } }, "back");
   },
   // Separate (#893): three cubes sewn from one mesh, 3, 10 and 6 mm; the second biggest piece is the 6 mm one.
   "separate-second-piece": (oc) => {
