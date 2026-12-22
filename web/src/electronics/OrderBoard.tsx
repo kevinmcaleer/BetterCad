@@ -27,7 +27,20 @@ const mm = (n: number | null) => (n === null ? "none" : `${Math.round(n * 1000) 
  * Order the board (#660): pick a board house, read the checklist, look at the files as the house will see them, and
  * save them named and laid out its way. Nothing is uploaded: a link opens the house's own site.
  */
-export default function OrderBoard({ design, name, onClose, onParts }: { design: ElectronicsDesign; name: string; onClose: () => void; onParts?: () => void }) {
+export default function OrderBoard({
+  design,
+  name,
+  onClose,
+  onParts,
+  onTest,
+}: {
+  design: ElectronicsDesign;
+  name: string;
+  onClose: () => void;
+  onParts?: () => void;
+  /** Opens Test the board: what to check when the boards come back. */
+  onTest?: () => void;
+}) {
   const id = useId();
   const [house, setHouseId] = useState(lastHouse);
   const setHouse = (next: string) => {
@@ -388,6 +401,12 @@ export default function OrderBoard({ design, name, onClose, onParts }: { design:
           <a href={pack.house.site} target="_blank" rel="noreferrer">
             Open {pack.house.name}
           </a>
+        )}
+        {onTest && (
+          <p className="bc-ec-order-test">
+            <span>When the boards arrive, check them with a test script made from this design.</span>
+            <Button label="Test the board" onClick={onTest} />
+          </p>
         )}
       </div>
     </Dialog>

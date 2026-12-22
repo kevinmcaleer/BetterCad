@@ -45,6 +45,7 @@
     "./pcb/corners": "./src/pcb/corners.ts",
     "./pcb/resize": "./src/pcb/resize.ts",
     "./standards": "./src/standards/index.ts",
+    "./bringup": "./src/bringup.ts",
     "./standards/hosts": "./src/standards/hosts.ts",
     "./pcb/teardrops": "./src/pcb/teardrops.ts",
     "./pcb/shove": "./src/pcb/shove.ts",

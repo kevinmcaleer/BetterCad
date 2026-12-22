@@ -50,6 +50,7 @@ export interface EUi {
     | "calc"
     | "sim"
     | "script"
+    | "test"
     | "standard"
     | null;
   /** A place a check points at: the view brings it into the middle and rings it. On the board its sheet is "board". */

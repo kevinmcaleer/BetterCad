@@ -1481,3 +1481,30 @@ button.bc-ec-ready {
   padding-left: var(--bc-space-8);
   font-size: var(--bc-type-small-size);
 }
+
+/* ---- Test the board: the voltages to check, then the tests the script runs */
+.bc-ec-test-head {
+  margin: var(--bc-space-3) 0 var(--bc-space-1);
+  font-size: inherit;
+  font-weight: 600;
+}
+.bc-ec-test-table td {
+  vertical-align: top;
+}
+.bc-ec-test-from,
+.bc-ec-test-pins {
+  color: var(--bc-color-muted);
+}
+.bc-ec-test-list {
+  margin: 0 0 var(--bc-space-2);
+  padding-left: var(--bc-space-5);
+}
+.bc-ec-test-list li {
+  margin-bottom: var(--bc-space-1);
+}
+.bc-ec-order-test {
+  display: flex;
+  align-items: center;
+  gap: var(--bc-space-2);
+  margin: var(--bc-space-2) 0 0;
+}
