@@ -344,7 +344,7 @@ function useTools(view: EView, readOnly: boolean): Tool[] {
         group: "Sync",
         label: "Export",
         icon: "download",
-        tip: "Save the schematic as a PDF, an SVG or a netlist, or the whole design as a KiCad project",
+        tip: "Save the schematic as a PDF, an SVG or a netlist, the board's datasheet, or the whole design as a KiCad project",
         on: ui.card === "export",
         run: toggle("export"),
       },
@@ -882,7 +882,7 @@ function commands(design: () => ElectronicsDesign): Command[] {
       icon: "download",
       when: schematic,
       run: toggle("export"),
-      keywords: "pdf svg netlist kicad print",
+      keywords: "pdf svg netlist kicad print datasheet pinout",
     },
     {
       ...e,
