@@ -5064,7 +5064,7 @@ export function Editor({ active = true, model, share: shareToken, sample, frame 
                 <AskAi
                   start={ai.start}
                   workspace={eview ? "electronics" : "model"}
-                  onElectronics={() => showView("schematic", store.get().electronics)}
+                  onView={(view) => showView(view, store.get().electronics)}
                   getDoc={store.get}
                   apply={(fn, label, key) => store.edit(fn, label, key)}
                   seal={store.seal}

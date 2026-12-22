@@ -13,7 +13,7 @@ on:
       model:
         description: Claude model
         required: false
-        default: claude-opus-5-5
+        default: claude-opus-5-6
       runs:
         description: Runs of each eval (an AI answers differently each time)
         required: false

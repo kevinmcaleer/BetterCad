@@ -9,7 +9,19 @@ const mem = () => {
 describe("Ask AI settings", () => {
   it("starts with Claude and no key", () => {
     const s = { session: mem(), local: mem() };
-    expect(readSettings(s)).toMatchObject({ provider: "anthropic", model: "claude-opus-5-5", key: null, adult: false });
+    expect(readSettings(s)).toMatchObject({ provider: "anthropic", model: "claude-opus-5-6", key: null, adult: false });
+  });
+
+  it("moves a saved older Claude model to its newer one", () => {
+    const s = { session: mem(), local: mem() };
+    s.local.setItem("bettercad.ai.model.anthropic", "claude-opus-5-5");
+    expect(readSettings(s).model).toBe("claude-opus-5-6");
+    s.local.setItem("bettercad.ai.model.anthropic", "claude-sonnet-5-5");
+    expect(readSettings(s).model).toBe("claude-sonnet-5-6");
+    s.local.setItem("bettercad.ai.model.anthropic", "claude-fable-5-2");
+    expect(readSettings(s).model).toBe("claude-fable-5-2");
+    s.local.setItem("bettercad.ai.model.anthropic", "claude-unknown");
+    expect(readSettings(s).model).toBe("claude-opus-5-6");
   });
 
   it("keeps the key in this tab unless remembered", () => {

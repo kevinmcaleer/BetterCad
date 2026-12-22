@@ -10,8 +10,8 @@ import { itemOf, partsTable, type PartsRow } from "../parts";
 
 /**
  * A sheet as plain lines and text, for export (#569). Millimetres from the page's bottom left corner with y up, the
- * way PDF and DXF count, so each writer only has to spell the same shapes its own way. No DOM, no colours: an
- * export is black on white whatever the theme.
+ * way PDF and DXF count, so each writer only has to spell the same shapes its own way. No DOM, and black on white
+ * whatever the theme, but for a schematic, which can print in the design system's colours.
  */
 export type Layer = "visible" | "hidden" | "centre" | "dimension" | "border" | "title" | "section";
 
@@ -22,6 +22,8 @@ export interface Stroke {
   /** Dash and gap lengths, mm. */
   dash?: readonly number[];
   curve: ViewCurve;
+  /** A colour of the design system's, as #rrggbb (a schematic in colour); left out, black. */
+  colour?: string;
 }
 export interface Label {
   layer: Layer;
@@ -34,11 +36,17 @@ export interface Label {
   text: string;
   /** Turned anticlockwise about `at`, radians: a dimension's size along its line. */
   turn?: number;
+  /** #rrggbb; left out, black. */
+  colour?: string;
 }
 /** A filled shape: an arrowhead. */
 export interface Fill {
   layer: Layer;
   pts: V2[];
+  /** #rrggbb; left out, black. */
+  colour?: string;
+  /** Painted before the lines, as the paper-coloured inside of a schematic symbol is. */
+  under?: boolean;
 }
 export interface Scene {
   w: number;

@@ -46,3 +46,22 @@ export function outline(label: Label, font: GlyphFont): PathCommand[] {
 
 /** Every label of a scene as one run of outlines. */
 export const outlines = (labels: Label[], font: GlyphFont): PathCommand[] => labels.flatMap((l) => outline(l, font));
+
+/** Letters of one colour, as one run of outlines. */
+export interface TextRun {
+  /** #rrggbb; left out, black. */
+  colour?: string;
+  path: PathCommand[];
+}
+
+/** Every label of a scene as outlines, a run for each colour, so a writer can paint each run its colour. */
+export function textRuns(labels: Label[], font: GlyphFont): TextRun[] {
+  const by = new Map<string, TextRun>();
+  for (const l of labels) {
+    const key = l.colour ?? "";
+    let run = by.get(key);
+    if (!run) by.set(key, (run = { ...(l.colour ? { colour: l.colour } : {}), path: [] }));
+    run.path.push(...outline(l, font));
+  }
+  return [...by.values()];
+}

@@ -17,6 +17,7 @@ import { readSettings } from "./settings";
 import { AiSetup, useSavedKeys, type AccountKeys } from "./AiSetup";
 import { describeModel, runTool, type SketchSolver } from "./tools";
 import { loadSolver } from "../sketch/solver";
+import { Reply } from "./Reply";
 import "./askAi.css";
 
 export type { AccountKeys } from "./AiSetup";
@@ -51,8 +52,12 @@ export interface AskAiProps {
   account?: AccountKeys | null;
   /** Where the person is working: in Electronics the AI places and joins circuit blocks instead of building a part (#946). */
   workspace?: "model" | "electronics";
-  /** Opens the schematic: a circuit board asked for in Model is built in Electronics, from its schematic. */
-  onElectronics?: () => void;
+  /**
+   * Shows the schematic, the board or the 3D model. A circuit board is built in that order (Kev, 2026-12-21): the
+   * schematic while blocks are placed and joined, the board while it is laid out, then the 3D model made from each
+   * part's own body.
+   */
+  onView?: (view: "schematic" | "pcb" | null) => void;
 }
 
 type Entry =
@@ -106,6 +111,18 @@ async function readPicture(file: File): Promise<Picture> {
     if (!types.includes(file.type)) throw new Error(`${file.name} isn't a picture this page can send. Try a PNG or JPEG.`);
   }
   return { mediaType, data, name: file.name };
+}
+
+/** Words that ask for a printed part to hold a board, not the board itself. */
+const HOLDER = /\b(case|enclosure|housing|mount|holder|bracket|stand|lid|cover|box|tray|shell|clip)(e?s)?\b/i;
+const BOARD = /\b(pcbs?|printed circuit|circuit ?boards?|schematics?|circuits?|perf ?boards?|strip ?boards?|hats?|shields?)\b/i;
+
+/**
+ * True when a question asks for a circuit or a circuit board to be designed, so it is built in Electronics from its
+ * schematic, whichever workspace it was asked in. A case or mount for a board is a printed part, so it stays. (pure)
+ */
+export function wantsBoard(question: string): boolean {
+  return BOARD.test(question) && !HOLDER.test(question);
 }
 
 /** The first few words of a question, for the undo label. (pure) */
@@ -247,6 +264,7 @@ export function AskAi(p: AskAiProps) {
     const label = answerLabel(question);
     const made = new Set<string>();
     let changed = false;
+    let laidOut = false;
 
     /** One conversation with the AI, with the model's tools or the circuit's. True when it handed over to Electronics. */
     const talk = async (circuit: boolean): Promise<boolean> => {
@@ -294,6 +312,9 @@ export function AskAi(p: AskAiProps) {
               changed = true;
             }
             out.made?.forEach((id) => made.add(id));
+            // The board, once the schematic is on it; the 3D model once it is laid out.
+            if (board && !out.error && name === "push_to_board") p.onView?.("pcb");
+            if (board && !out.error && name === "lay_out_board") laidOut = true;
             if (out.plan) showPlan(out.plan);
             else if (name !== "get_model" && name !== "get_circuit") add({ kind: "step", text: out.note ?? out.result, error: out.error });
             // A circuit board asked for in Model: stop here and ask again in Electronics, from the schematic.
@@ -313,12 +334,24 @@ export function AskAi(p: AskAiProps) {
     };
 
     try {
-      if ((await talk(p.workspace === "electronics")) && !controller.signal.aborted) {
+      // A circuit board starts from its schematic. Asked for in Model, it goes straight to Electronics; failing that, the
+      // AI can hand it over itself (open_electronics).
+      const toBoard = p.workspace !== "electronics" && wantsBoard(question);
+      if (toBoard) {
+        add({ kind: "step", text: "A circuit board starts from its schematic, so this opens Electronics." });
+        p.onView?.("schematic");
+      }
+      if ((await talk(toBoard || p.workspace === "electronics")) && !controller.signal.aborted) {
         // This conversation stopped part way, so the Model one starts afresh next time.
         history.current = [];
         historyFor.current = "";
-        p.onElectronics?.();
+        p.onView?.("schematic");
         await talk(true);
+      }
+      // Laid out: the board in 3D, each part as its own body.
+      if (laidOut && !controller.signal.aborted) {
+        p.onView?.(null);
+        p.show([]);
       }
     } catch (e) {
       add({ kind: "problem", text: e instanceof Error ? e.message : String(e) });
@@ -442,9 +475,7 @@ export function AskAi(p: AskAiProps) {
                   {e.text && <p>{e.text}</p>}
                 </div>
               ) : e.kind === "ai" ? (
-                <p key={i} className="bc-ai-said">
-                  {e.text}
-                </p>
+                <Reply key={i} text={e.text} />
               ) : e.kind === "step" ? (
                 <p key={i} className={e.error ? "bc-ai-step bc-ai-step-error" : "bc-ai-step"}>
                   <Icon name={e.error ? "warning" : "check"} size={14} />

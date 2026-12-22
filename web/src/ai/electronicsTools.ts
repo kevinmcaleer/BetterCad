@@ -9,6 +9,7 @@
  *
  * Pure, like `tools.ts`: `runElectronicsTool(doc, name, input, pack)` returns the next document and a short result.
  */
+import { onDesign } from "../electronics/design";
 import {
   addLabel,
   addMountingHoles,
@@ -32,6 +33,7 @@ import type { ModelDoc } from "@bettercad/kernel/document";
 import { buildBlock } from "@bettercad/electronics/blocks";
 import { placeBlockKept } from "@bettercad/electronics/blockUpdate";
 import { joinAll, joinPoint, pointsJoined } from "@bettercad/electronics/connect";
+import { layOutSchematic } from "@bettercad/electronics/schematicLayout";
 import { check } from "@bettercad/electronics/erc";
 import { addFanOutRules } from "@bettercad/electronics/pcb/partRules";
 import { STARTER_BLOCKS } from "@bettercad/electronics/library/blocks";
@@ -412,6 +414,7 @@ export async function layOutTool(doc: ModelDoc, lay: (d: ElectronicsDesign) => P
   const d = designOf(doc);
   if (!d.board) return { doc, result: "There is no board yet. Call push_to_board first.", error: true };
   if (!d.board.placements.length) return { doc, result: "The board has no parts on it. Call push_to_board first.", error: true };
+  const board = d.board;
   let laid: LaidOut | null = null;
   try {
     laid = await lay(d);
@@ -422,7 +425,7 @@ export async function layOutTool(doc: ModelDoc, lay: (d: ElectronicsDesign) => P
   const lost = laid.lost.length ? ` No way was found for ${laid.lost.join(", ")}: tell the person these need their parts moved apart, or routing by hand.` : "";
   const said = `${laid.poured ? `Poured ${laid.ground} on ${laid.poured === 2 ? "both sides" : "one side"}. ` : ""}Routed ${laid.routed} of ${laid.total} connections.${laid.stitched ? ` ${laid.stitched} vias join the pours.` : ""}`;
   return {
-    doc: { ...doc, electronics: { ...d, board: { ...d.board, ...laid.copper } } },
+    doc: onDesign(() => ({ ...d, board: { ...board, ...laid.copper } }))(doc),
     result: `${said}${lost}`,
     note: `Laid the board out: ${laid.routed} of ${laid.total} connections routed.`,
   };
@@ -449,7 +452,9 @@ function run(doc: ModelDoc, name: string, a: Record<string, unknown>, pack: Libr
     return part && pack ? inflate(pack, part) : undefined;
   };
   const done = (next: ElectronicsDesign, result: string, note: string): ToolOutcome => ({
-    doc: next === d ? doc : { ...doc, electronics: next },
+    // As the workspace's own edits do: a new board gets its Board step, so it stands in the 3D model, and parts bring
+    // their STEP files.
+    doc: next === d ? doc : onDesign(() => next)(doc),
     result,
     note,
   });
@@ -712,14 +717,19 @@ function run(doc: ModelDoc, name: string, a: Record<string, unknown>, pack: Libr
       return done(next, `Marked ${n} of ${part.ref} Not connected.`, `Marked ${part.ref}'s ${n} Not connected.`);
     }
     case "check_circuit": {
-      const found = check(d).filter((r) => r.waived === undefined);
-      if (!found.length) return { doc, result: "No problems found.", note: "Ran the rules check: no problems found." };
+      // With the joining done, the sheet is drawn again as a person would lay it out (#1000): supplies along the top,
+      // inputs left and outputs right of the microcontroller, on buses. The nets stay as they are.
+      const laid = layOutSchematic(d, sheet.id);
+      const now = laid.done ? laid.design : d;
+      const tidied = laid.done ? " Laid the schematic out tidily." : "";
+      const answer = (result: string, note: string): ToolOutcome => (laid.done ? done(now, result, `${note}${tidied}`) : { doc, result, note });
+      const found = check(now).filter((r) => r.waived === undefined);
+      if (!found.length) return answer("No problems found.", "Ran the rules check: no problems found.");
       const errors = found.filter((r) => r.level === "error").length;
-      return {
-        doc,
-        result: found.map((r) => `${r.level}: ${r.text} Fix: ${r.fix}`).join("\n"),
-        note: `Ran the rules check: ${errors} ${errors === 1 ? "error" : "errors"} and ${found.length - errors} ${found.length - errors === 1 ? "warning" : "warnings"}.`,
-      };
+      return answer(
+        found.map((r) => `${r.level}: ${r.text} Fix: ${r.fix}`).join("\n"),
+        `Ran the rules check: ${errors} ${errors === 1 ? "error" : "errors"} and ${found.length - errors} ${found.length - errors === 1 ? "warning" : "warnings"}.`,
+      );
     }
     default:
       throw new ToolError(`There is no tool called ${name}.`);

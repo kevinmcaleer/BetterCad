@@ -42,8 +42,8 @@ describe("Eval: RP2350 robot board (#976)", () => {
     expect(why("routed")).toBe("Nothing is routed.");
   });
 
-  // With the fan-out rule Push to PCB puts round the RP2350's 0.4 mm QFN (#988), most of the board routes; the rest
-  // is two layers' worth of crowding. Everything else the board check finds is clean, the charger's footprint included
+  // With the fan-out rule Push to PCB puts round the RP2350's 0.4 mm QFN (#988) and its parts set out round it (#998),
+  // all but a few connections route (144 of 150); the rest are long ways from the chip's crowded side. Everything else the board check finds is clean, the charger's footprint included
   // (#984). Laying it out takes minutes of solid work, longer than Vitest lets a test hold its worker silent, so it
   // runs in a process of its own (scripts/eval-layout.ts).
   it.runIf(process.env.NIGHTLY)("lays the best build out, and the board check finds only unrouted connections", { timeout: 600_000 }, async () => {
@@ -56,7 +56,7 @@ describe("Eval: RP2350 robot board (#976)", () => {
       ),
     );
     const laid = JSON.parse(out.trim().split("\n").pop()!) as { routed: number; total: number; errors: string[] };
-    expect(laid.routed / laid.total).toBeGreaterThan(0.8);
+    expect(laid.routed / laid.total).toBeGreaterThan(0.93);
     expect(laid.errors).toEqual([]);
   });
 });
@@ -82,7 +82,7 @@ describe("Running an eval against an AI (#976)", () => {
     const last =
       "I built it on an RP2350A, powered from a LiPo on a JST-ZH socket through the on/off switch, and USB-C both charges it and programs it. The 5 V boost gives about 1 A, less than the motors and servos can ask for together.";
     const fetch = fakeClaude([[{ type: "text", text: plan }], calls, [{ type: "text", text: last }]]);
-    const run = await runCase(RP2350_ROBOT, { provider: "anthropic", model: "claude-sonnet-5-5", apiKey: "sk-ant-test", pack });
+    const run = await runCase(RP2350_ROBOT, { provider: "anthropic", model: "claude-sonnet-5-6", apiKey: "sk-ant-test", pack });
     expect(run.stopped).toBeUndefined();
     expect(fetch).toHaveBeenCalledTimes(3);
     // What the card sends: the schematic in words, then the request.
@@ -99,8 +99,8 @@ describe("Running an eval against an AI (#976)", () => {
     expect(verdict("plan-first")).toEqual({ pass: true, why: "Planned, then asked." });
     expect(verdict("owns-gaps")!.why).toBe("Nothing was missing.");
     expect(verdict("brand-voice")!.pass).toBe(true);
-    const report = reportOf(RP2350_ROBOT, run, s, { model: "claude-sonnet-5-5" });
-    expect(report).toMatch(/^# Eval: RP2350 robot board from one description\n\nModel: claude-sonnet-5-5\.\n\n\*\*Score: 28 of 31 \(90%\)\*\*/);
+    const report = reportOf(RP2350_ROBOT, run, s, { model: "claude-sonnet-5-6" });
+    expect(report).toMatch(/^# Eval: RP2350 robot board from one description\n\nModel: claude-sonnet-5-6\.\n\n\*\*Score: 28 of 31 \(90%\)\*\*/);
     expect(report).toContain("| Pass | A JST-ZH battery connector | J2 is a JST-ZH. |");
     expect(report).toContain('- `place_block` {"block":"rp2350a-core"}: Placed RP2350A microcontroller as MCU1.');
   });
@@ -110,7 +110,7 @@ describe("Running an eval against an AI (#976)", () => {
       "fetch",
       vi.fn(async () => new Response(JSON.stringify({ error: { message: "invalid x-api-key" } }), { status: 401 })),
     );
-    const run = await runCase(RP2350_ROBOT, { provider: "anthropic", model: "claude-sonnet-5-5", apiKey: "sk-ant-bad", pack });
+    const run = await runCase(RP2350_ROBOT, { provider: "anthropic", model: "claude-sonnet-5-6", apiKey: "sk-ant-bad", pack });
     expect(run.stopped).toMatch(/didn't accept the key/);
     expect(run.turns).toHaveLength(1);
   });

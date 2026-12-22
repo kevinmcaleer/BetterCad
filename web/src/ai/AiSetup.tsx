@@ -151,9 +151,9 @@ export function AiSetup({ settings, onDone, onCancel, account, saved, onSaved, i
       <label className="bc-ai-field">
         <span>Model</span>
         <select value={model} onChange={(e) => setModel(e.target.value)}>
-          {(info.models.some((m) => m.id === model) ? info.models : [{ id: model, label: model }, ...info.models]).map((m) => (
+          {(info.models.some((m) => m.id === model) ? info.models : [{ id: model, label: model, note: undefined }, ...info.models]).map((m) => (
             <option key={m.id} value={m.id}>
-              {m.label}
+              {m.note ? `${m.label} (${m.note})` : m.label}
             </option>
           ))}
         </select>

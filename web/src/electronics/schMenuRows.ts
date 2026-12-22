@@ -14,6 +14,7 @@ export type SchMenuId =
   | "text"
   | "paste"
   | "selectAll"
+  | "tidy"
   | "fit"
   | "inspect"
   | "renameLabel"
@@ -87,6 +88,7 @@ export function schMenuRows({ design, sheet, selected, readOnly, canPaste }: Sch
             { id: "text", label: "Text note here" },
             sep("s1"),
             { id: "paste", label: "Paste here", keys: "Ctrl+V", disabled: !canPaste },
+            { id: "tidy", label: "Tidy up the layout" },
           ] satisfies SchMenuRow[])),
       { id: "selectAll", label: "Select all", keys: "Ctrl+A" },
       { id: "fit", label: "Fit in the view", keys: "F" },
