@@ -183,7 +183,8 @@ from. Star the ones you use.
 Choose Push to PCB in the schematic. It lists what it will do (make the board, add each part) before you say yes.
 The parts land on the board, each block's parts together and blocks that join each other side by side, and a new
 board grows to hold them. Sockets a cable plugs into (USB, battery, screw terminals) go to the outside, at the
-board's edge. On a board you have already worked on, new parts take the first clear space; only what
+board's edge. A socket a cable enters from the side is turned so its opening faces that edge and moved out to it,
+where the way is clear. On a board you have already worked on, new parts take the first clear space; only what
 has no room is set down beside the board. When the board is first made the Autoroute card opens. For a simple
 board, press **Lay it out**: it pours
 ground on both sides, routes every connection and joins the two pours with vias, as one step you can undo.
