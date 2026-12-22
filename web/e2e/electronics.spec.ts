@@ -414,6 +414,13 @@ test.describe("on a wide screen", () => {
     expect(kicad.name).toBe("Untitled model KiCad.zip");
     expect(kicad.text.slice(0, 2)).toBe("PK");
     for (const file of ["Untitled_model.kicad_sch", "Untitled_model.kicad_sym", "Untitled_model.kicad_pro", "CREDITS.md"]) expect(kicad.text).toContain(file);
+    // A datasheet (#1004) needs a board first.
+    await tools(page).getByRole("button", { name: "Export" }).click();
+    const card = page.getByRole("dialog", { name: "Export schematic" });
+    await card.getByRole("button", { name: "Datasheet", exact: true }).click();
+    await expect(card.getByText("Push to PCB first to make a datasheet.")).toBeVisible();
+    await expect(card.getByRole("button", { name: "Export", exact: true })).toHaveAttribute("aria-disabled", "true");
+    await card.getByRole("button", { name: "Cancel" }).click();
   });
 
   // The whole way (#667): two parts, a wire, a board, a routed track, a clean check and the files to order.
@@ -1125,6 +1132,14 @@ test.describe("on a wide screen", () => {
     await dialog.getByText(/files in .*-gerbers\.zip/).click();
     const [drawing] = await Promise.all([page.waitForEvent("download"), dialog.getByRole("button", { name: "Save the assembly drawing" }).click()]);
     expect(drawing.suggestedFilename()).toMatch(/-assembly\.pdf$/);
+    // The datasheet (#1004): a PDF with the board's picture in it.
+    const [sheet] = await Promise.all([page.waitForEvent("download"), dialog.getByRole("button", { name: "Save the datasheet" }).click()]);
+    expect(sheet.suggestedFilename()).toMatch(/-datasheet\.pdf$/);
+    const chunks: Buffer[] = [];
+    for await (const c of await sheet.createReadStream()) chunks.push(c as Buffer);
+    const bytes = Buffer.concat(chunks).toString("latin1");
+    expect(bytes.slice(0, 5)).toBe("%PDF-");
+    expect(bytes).toContain("/Subtype /Image");
     const [ipc] = await Promise.all([page.waitForEvent("download"), dialog.getByRole("button", { name: "Save as IPC-2581" }).click()]);
     expect(ipc.suggestedFilename()).toMatch(/\.xml$/);
     await dialog.getByRole("checkbox", { name: "Order a panel of boards" }).check();

@@ -100,6 +100,22 @@ export default function OrderBoard({
       setBusy(false);
     }
   };
+  /** The board's datasheet (#1004): a picture, what it does, its power, pinout, size, holes and parts. */
+  const saveDatasheet = async () => {
+    setBusy(true);
+    setBad(false);
+    try {
+      const { datasheetPdf } = await import("./datasheet");
+      const base = pack.zipName.replace(/-gerbers\.zip$/, "");
+      const saved = await createFileStore().saveFiles([{ name: `${base}-datasheet.pdf`, mime: "application/pdf", data: datasheetPdf(design, name) }]);
+      if (saved) setNote(`Saved ${saved.names.join(", ")}.`);
+    } catch (e) {
+      setBad(true);
+      setNote((e as Error)?.message || "That didn't save.");
+    } finally {
+      setBusy(false);
+    }
+  };
   const f = pack.facts;
 
   const copyForm = async () => {
@@ -340,6 +356,12 @@ export default function OrderBoard({
               onClick={() => void saveDrawing()}
             />
           )}
+          <Button
+            label="Save the datasheet"
+            title="A PDF for whoever wires or uses the board: a picture, what it does, its power, pinout, size, holes and parts"
+            disabled={busy}
+            onClick={() => void saveDatasheet()}
+          />
           {pack.house.notes.map((n) => (
             <p key={n} className="bc-note">
               {n}
