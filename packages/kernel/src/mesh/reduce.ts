@@ -1,9 +1,12 @@
 import { MeshoptSimplifier } from "meshoptimizer/meshopt_simplifier.module.js";
+import { smooth } from "./smooth";
 
 /** The mesh steps that need code loaded on demand: the model builder is handed these once they are ready. */
 export interface MeshTools {
   /** Fewer triangles in the same shape (#888): `keep` is the share kept, 0 to 1. Open edges stay where they are. */
   reduce(triangles: Float32Array, keep: number): Float32Array;
+  /** Bumps evened out without shrinking (#890): `strength` is 1 to 100. Open edges stay where they are. */
+  smooth(triangles: Float32Array, strength: number): { triangles: Float32Array; moved: number };
 }
 
 /** Corners in exactly the same place made one, so the triangles share edges: positions, and three numbers a triangle. */
@@ -38,5 +41,5 @@ function reduce(t: Float32Array, keep: number): Float32Array {
 /** Loads the simplifier (a small WebAssembly module inside its script) and hands back the mesh tools. */
 export async function loadMeshTools(): Promise<MeshTools> {
   await MeshoptSimplifier.ready;
-  return { reduce };
+  return { reduce, smooth };
 }

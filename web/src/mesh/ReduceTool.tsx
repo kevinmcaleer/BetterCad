@@ -17,7 +17,8 @@ export interface ReduceToolProps {
 /** Why Reduce can't thin this body, or null when it can: it works on an imported mesh, before other steps change it. */
 export function reduceRefusal(p: Part): string | null {
   if (!p.imported?.mesh || p.copy) return `${p.name} is not an imported mesh. Reduce thins STL and 3MF bodies`;
-  if (p.ops?.some((o) => o.op !== "reduce")) return `${p.name} has other steps on it. Reduce comes before them: roll the timeline back first`;
+  if (p.ops?.some((o) => o.op !== "reduce" && o.op !== "smooth"))
+    return `${p.name} has other steps on it. Reduce comes before them: roll the timeline back first`;
   return null;
 }
 

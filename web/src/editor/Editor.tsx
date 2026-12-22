@@ -263,7 +263,9 @@ const SweepTool = lazy(() => import("../sweep/SweepTool").then((m) => ({ default
 const SurfaceTool = lazy(() => import("../surface/SurfaceTool").then((m) => ({ default: m.SurfaceTool })));
 const SplitTool = lazy(() => import("../split/SplitTool").then((m) => ({ default: m.SplitTool })));
 /** A mesh body Recognise features can read (#437): as it was imported, or with only repairs on it (#864, #865). */
-const asImported = (p: Part) => !!p.imported?.mesh && !p.copy && !p.ops?.some((o) => o.op !== "closeHoles" && o.op !== "removeLoose" && o.op !== "reduce");
+const asImported = (p: Part) =>
+  !!p.imported?.mesh && !p.copy && !p.ops?.some((o) => o.op !== "closeHoles" && o.op !== "removeLoose" && o.op !== "reduce" && o.op !== "smooth");
+const SmoothTool = lazy(() => import("../mesh/SmoothTool").then((m) => ({ default: m.SmoothTool })));
 const SeparateTool = lazy(() => import("../mesh/SeparateTool").then((m) => ({ default: m.SeparateTool })));
 const ReduceTool = lazy(() => import("../mesh/ReduceTool").then((m) => ({ default: m.ReduceTool })));
 const CheckTool = lazy(() => import("../check/CheckTool").then((m) => ({ default: m.CheckTool })));
@@ -1197,7 +1199,7 @@ export function Editor({ active = true, model, share: shareToken, sample, frame 
   // Check geometry (#861) says what it is waiting for.
   const [checkUiHelp, setCheckHelp] = useState<string | null>(null);
   const [reduceUiHelp, setReduceHelp] = useState<string | null>(null);
-  const checkHelp = tool === "checkGeometry" ? checkUiHelp : tool === "reduce" || tool === "separate" ? reduceUiHelp : null;
+  const checkHelp = tool === "checkGeometry" ? checkUiHelp : tool === "reduce" || tool === "separate" || tool === "smooth" ? reduceUiHelp : null;
 
   // Construction geometry (#265): the Construct menu arms the tool for one kind.
   const [constructKind, setConstructKind] = useState<ConstructKind | null>(null);
@@ -5465,6 +5467,19 @@ export function Editor({ active = true, model, share: shareToken, sample, frame 
                     failed={failed}
                     scope={scope}
                     onCancel={() => setTool("select")}
+                  />
+                </Suspense>
+              )}
+              {tool === "smooth" && (
+                <Suspense fallback={null}>
+                  <SmoothTool
+                    parts={parts}
+                    first={parts.find((p) => selection.includes(p.id))?.id ?? null}
+                    view={vp.ref}
+                    record={record}
+                    say={say}
+                    onHelp={setReduceHelp}
+                    onClose={() => setTool("select")}
                   />
                 </Suspense>
               )}

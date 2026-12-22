@@ -279,6 +279,7 @@ export interface BodyOp {
     | "closeHoles"
     | "removeLoose"
     | "reduce"
+    | "smooth"
     | "piece"
     | "hole"
     | "plug";
@@ -648,6 +649,7 @@ export interface FinishFeature extends FeatureBase {
     | "closeHoles"
     | "removeLoose"
     | "reduce"
+    | "smooth"
     | "deleteFace"
     | "replaceFace";
   part: string;
@@ -1222,6 +1224,7 @@ export const FEATURE_LABEL: Record<FeatureType, string> = {
   closeHoles: "Close holes",
   removeLoose: "Remove loose bits",
   reduce: "Reduce",
+  smooth: "Smooth",
   surface: "Offset surface",
   revolve: "Revolve",
   loft: "Loft",
@@ -1379,6 +1382,7 @@ const BUILT = new Set<string>([
   "closeHoles",
   "removeLoose",
   "reduce",
+  "smooth",
   "deleteFace",
   "replaceFace",
   "surface",
@@ -2327,6 +2331,19 @@ export function build(doc: ModelDoc, upTo = doc.features.length): Build {
         t.ops = [...(t.ops ?? []), { op: "reduce", refs: [], size: f.size, feature: f.id }];
         break;
       }
+      case "smooth": {
+        const t = parts[find(f.part)];
+        if (!t) {
+          failed.set(f.id, "The mesh it smooths is gone");
+          break;
+        }
+        if (!(f.size >= 1 && f.size <= 100)) {
+          failed.set(f.id, "Set the strength between 1% and 100%");
+          break;
+        }
+        t.ops = [...(t.ops ?? []), { op: "smooth", refs: [], size: f.size, feature: f.id }];
+        break;
+      }
       case "closeHoles":
       case "removeLoose": {
         const t = parts[find(f.part)];
@@ -3019,6 +3036,7 @@ export function featureParts(f: Feature): string[] {
     case "closeHoles":
     case "removeLoose":
     case "reduce":
+    case "smooth":
     case "deleteFace":
     case "hole":
     case "mount":
@@ -3207,6 +3225,8 @@ export function featureSummary(doc: ModelDoc, f: Feature): string {
       return `Faces of ${who([f.part])} on the same surface`;
     case "closeHoles":
       return f.size > 0 ? `Holes of ${who([f.part])} up to ${f.size} mm across` : `Every hole of ${who([f.part])}`;
+    case "smooth":
+      return `${who([f.part])} smoothed, strength ${Math.round(f.size)}%`;
     case "reduce":
       return `${who([f.part])} thinned to ${Math.round(f.size)}% of its triangles`;
     case "removeLoose":
@@ -3366,6 +3386,7 @@ export function updateFinish(doc: ModelDoc, id: string, change: Partial<FinishPa
           f.type !== "closeHoles" &&
           f.type !== "removeLoose" &&
           f.type !== "reduce" &&
+          f.type !== "smooth" &&
           f.type !== "deleteFace" &&
           f.type !== "replaceFace")
       )

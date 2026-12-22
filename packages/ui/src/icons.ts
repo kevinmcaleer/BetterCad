@@ -156,6 +156,8 @@ export const trimSurface = "M3 14l6-3v6l-6 3zM21 10l-6 3v6l6-3zM12 3v18M10 9l4 4
 export const extendSurface = "M3 9l8-4v12l-8 4zM11 5l6-3M11 17l6-3M17 2v12M19 8h3M20.5 6.5 22 8l-1.5 1.5";
 export const untrim = "M3 12l9-5 9 5-9 5zM12 10.2a2.6 1.5 0 1 0 0 3.6 2.6 1.5 0 1 0 0-3.6M12 2v4M10.5 4.5 12 6l1.5-1.5";
 export const reduce = "M12 3l8 5v8l-8 5-8-5V8zM4 8l8 5 8-5M12 13v8";
+/** Smooth (#890): a jagged line over the even curve it becomes. */
+export const smooth = "M3 9l3-3 3 3 3-3 3 3 3-3 3 3M3 17c4-4 14-4 18 0";
 /** Separate (#893): two blocks drawn apart. */
 export const separate = "M3 8h7v9H3zM14 5h7v7h-7zM11 20l-2-2M11 20l2-2M11 20v-4";
 export const closeHoles = "M3 12l9-5 9 5-9 5zM9.5 12l2.5-1.4 2.5 1.4-2.5 1.4zM12 3v4M10 5h4";
@@ -385,6 +387,7 @@ export const ICONS = {
   closeHoles,
   reduce,
   separate,
+  smooth,
   ruled,
   deleteFace,
   replaceFace,
