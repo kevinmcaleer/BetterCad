@@ -110,6 +110,9 @@ and a LiPo battery". It places the blocks, joins them and runs the rules check, 
    pin for PWM, GP26 to GP28 for analogue, the serial pins for TX and RX). It shows the list first, and says why it
    left the rest: a motor supply that takes a range of voltages, a motor's own connector, or a 5 V output that a
    3.3 V pin must not see.
+   It knows the pins of the Pico family and the Arduino Nano. On a Nano, I2C goes to A4 and A5, analogue to A0 to
+   A7 and PWM to D3, D5, D6, D9, D10 and D11; D0 and D1 are left for uploading, and a 3.3 V block's I2C is left
+   for a level shifter, because the Nano's pins work at 5 V.
 3. **Check it.** The rules check (E) says when a Needed point is open, when two outputs drive one net, when a 5 V
    output feeds a 3.3 V input, and when an I2C bus has no pull-ups or too many.
 4. **Tidy up.** Drag the outline to move the whole block. Fold to a box hides its inside and leaves its points;

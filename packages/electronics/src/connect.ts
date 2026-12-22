@@ -8,6 +8,7 @@ import type { BlockPoint, ElectronicsDesign, Id, P2, PinType } from "./model";
 import { netAt, netlist, placedPins, type Netlist } from "./nets";
 import { isJoined, pointsJoined, voltRange, voltsOf } from "./points";
 import { pinsByNumber, standardOf, type BoardStandard, type PinJob, type StandardPin } from "./standards";
+import { modulePin, moduleOf } from "./standards/modules";
 
 export type Target =
   | { kind: "pin"; part: Id; pin: string; ref: string; name: string; at: P2; text: string; note: string; score: number }
@@ -85,12 +86,14 @@ export function suggestTargets(d: ElectronicsDesign, sheetId: Id, groupId: Id, l
           break;
         }
         if (isPico(def.name) && n !== null) score = (sda ? PICO_SDA : PICO_SCL).has(n) ? 70 : 0;
+        // A module with a pin table (#943): the pins its maker gives the bus.
+        if (can(modulePin(moduleOf(def.name), name), sda ? "i2c-sda" : "i2c-scl")) score = 70;
         if (norm(name).includes(sda ? "SDA" : "SCL")) score = 80;
         break;
       }
       case "signal-in":
         if (onHost) score = can(hp, "digital") ? 40 + (same ? 30 : 0) : 0;
-        else if (DRIVES.includes(pin.type) && (n !== null || pin.type !== "bidirectional")) score = 40 + (same ? 30 : 0);
+        else if (DRIVES.includes(pin.type) && (n !== null || pin.type !== "bidirectional" || modulePin(moduleOf(def.name), name))) score = 40 + (same ? 30 : 0);
         break;
       case "signal-out":
         if (onHost) score = can(hp, "digital") || can(hp, "analogue-in") ? 35 + (same ? 30 : 0) : 0;
@@ -218,6 +221,8 @@ export function joinPoint(d: ElectronicsDesign, sheetId: Id, from: P2, to: P2): 
   return d;
 }
 
+const defName = (d: ElectronicsDesign, part: Id) => d.defs[d.parts.find((p) => p.id === part)?.def ?? ""]?.name;
+
 /**
  * Joins a block's open I2C points at once: SDA and SCL to the best pair, the same bus for both (a Pico's SDA on
  * GPIO 4 goes with SCL on GPIO 5).
@@ -244,7 +249,7 @@ export function joinI2c(d: ElectronicsDesign, sheetId: Id, groupId: Id): { desig
   if (tSda && tScl) {
     const pair = tScl.find((t) =>
       tSda.kind === "pin" && t.kind === "pin"
-        ? t.part === tSda.part && (t.part === host?.part || gpio(t.name) === (gpio(tSda.name) ?? -9) + 1)
+        ? t.part === tSda.part && (t.part === host?.part || gpio(t.name) === (gpio(tSda.name) ?? -9) + 1 || !!moduleOf(defName(d, t.part)))
         : tSda.kind === "point" && t.kind === "point" && t.group === tSda.group,
     );
     if (pair) tScl = [pair];
@@ -294,7 +299,9 @@ export function joinAll(
   groupId: Id,
 ): { design: ElectronicsDesign; joined: string[]; left: { name: string; why: string }[] } {
   const host = hostOf(d);
-  const logic = host?.std.logic.volts ?? null;
+  // A module whose pin table gives its voltage (#943) is held to it as a host is.
+  const brain = host ? undefined : d.parts.map((p) => moduleOf(d.defs[p.def]?.name)).find((m) => m);
+  const logic = host?.std.logic.volts ?? brain?.volts ?? null;
   const left: { name: string; why: string }[] = [];
   const done = new Set<Id>();
   // A 3.3 V part's I2C lines must not go straight to a 5 V host, nor a 5 V part's to a 3.3 V one.
@@ -307,7 +314,7 @@ export function joinAll(
         done.add(p.label);
         left.push({
           name: p.name,
-          why: `The ${host!.std.host}'s I2C pins work at ${logic} V and this block runs on ${start.find((x) => x.kind === "power-in")?.volts}. Put the I2C level shifter block between them.`,
+          why: `The ${host?.std.host ?? brain!.name}'s I2C pins work at ${logic} V and this block runs on ${start.find((x) => x.kind === "power-in")?.volts}. Put the I2C level shifter block between them.`,
         });
       }
   const first = clash ? { design: d, joined: [] as string[] } : joinI2c(d, sheetId, groupId);
@@ -425,6 +432,9 @@ export function joinAll(
     const job = signalJob(point);
     const pwm = job === "pwm";
     let tooHigh = false;
+    // The voltage the pins take where a signal is too high for them, and the module whose pin table was read.
+    let takes = logic ?? 3.3;
+    let named: string | undefined;
     const free = targets.filter((t) => {
       if (t.kind !== "pin" || nl.of.get(`${t.part}:${t.pin}`)) return false;
       const hp = hostPin(t);
@@ -438,6 +448,17 @@ export function joinAll(
       }
       const def = defOf(t);
       const n = gpio(t.name);
+      const mod = moduleOf(def?.name);
+      if (mod) {
+        if (out && high !== null && high > mod.volts + 0.3) {
+          tooHigh = true;
+          takes = mod.volts;
+          return false;
+        }
+        const mp = modulePin(mod, t.name);
+        named = mod.name;
+        return can(mp, job) && !(pwm && servos && mp?.loses?.when === "servos");
+      }
       if (!def || n === null) return false;
       const logic = logicVolts(def.name);
       if (out && high !== null && logic !== null && high > logic + 0.3) {
@@ -448,23 +469,25 @@ export function joinAll(
       return !analogue || (isPico(def.name) && PICO_ADC.has(n));
     });
     // On a host, a plain signal takes the pin with the fewest other jobs, so PWM, analogue and bus pins stay free.
-    const jobs = (t: Target) => hostPin(t)?.jobs.length ?? 0;
-    const pin = host ? [...free].sort((a, b) => jobs(a) - jobs(b))[0] : free[0];
+    const jobs = (t: Target) => (hostPin(t) ?? modulePin(moduleOf(defOf(t)?.name), t.kind === "pin" ? t.name : ""))?.jobs.length ?? 0;
+    const pin = host || named ? [...free].sort((a, b) => jobs(a) - jobs(b))[0] : free[0];
     if (!pin) {
       const has = host && [...host.pins.values()].some((x) => x.jobs.includes(job));
       const kept = host && [...host.pins.values()].find((x) => x.jobs.includes(job) && x.avoid);
       leave(
         tooHigh
-          ? `It puts out ${point.volts}, and the ${host ? `${host.std.host}'s` : "microcontroller's"} pins take ${logic ?? 3.3} V. Put a level shifter between them.`
+          ? `It puts out ${point.volts}, and the ${host ? `${host.std.host}'s` : "microcontroller's"} pins take ${takes} V. Put a level shifter between them.`
           : host && !has
             ? `A ${host.std.host} has no ${analogue ? "analogue" : pwm ? "PWM" : "serial"} pins of its own. Add a chip that does that job.`
             : host && kept && ![...host.pins.values()].some((x) => can(x, job))
               ? `The ${host.std.host}'s pins for this are best left alone. ${kept.avoid}`
               : host
                 ? `No ${analogue ? "analogue " : pwm ? "PWM " : uart ? "serial " : ""}pin is free on the ${host.std.host}.`
-                : analogue
-                  ? "No analogue pin is free. On a Pico those are GP26, GP27 and GP28."
-                  : "No microcontroller pin is free for it. Place a microcontroller first.",
+                : named
+                  ? `No ${analogue ? "analogue " : pwm ? "PWM " : uart ? "serial " : ""}pin is free on the ${named}.`
+                  : analogue
+                    ? "No analogue pin is free. On a Pico those are GP26, GP27 and GP28."
+                    : "No microcontroller pin is free for it. Place a microcontroller first.",
       );
       continue;
     }
