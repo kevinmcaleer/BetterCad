@@ -25,8 +25,12 @@ export const COMMON_PARTS: readonly CommonPart[] = data.parts;
 /** The day the list was read from the supplier's pages. */
 export const COMMON_CHECKED: string = data.checked;
 
-/** A chip package's size code, from the footprint's name: "R_0603_1608Metric" is "0603". */
-const sizeOf = (footprint: string): string | undefined => /(?:^|[_ ])(\d{4})(?:[_ ]|$)/.exec(footprint)?.[1];
+/**
+ * A package's size code, from the footprint's name: "R_0603_1608Metric" is "0603", and a radial can is its width and
+ * lead spacing, "CP_Radial_D8.0mm_P3.50mm" is "D8.0mm_P3.50mm".
+ */
+const sizeOf = (footprint: string): string | undefined =>
+  /(?:^|[_ ])(\d{4})(?:[_ ]|$)/.exec(footprint)?.[1] ?? /Radial_(D[\d.]+mm_P[\d.]+mm)/.exec(footprint)?.[1];
 
 /** The common part that is this part exactly: same kind, value and package. */
 export function commonFor(d: ElectronicsDesign, part: Part): CommonPart | undefined {

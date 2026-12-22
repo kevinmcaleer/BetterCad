@@ -6,6 +6,7 @@ import { placePart } from "./edit";
 import { STARTER_BLOCKS } from "./library/blocks";
 import { emptyDesign } from "./model";
 import { netlist } from "./nets";
+import { ARDUINO_NANO, modulePin, moduleOf } from "./standards/modules";
 
 const spec = (id: string) => STARTER_BLOCKS.find((b) => b.id === id)!;
 /** A Pico on the left and a block on the right. */
@@ -151,5 +152,68 @@ describe("hooking a block up (#770)", () => {
     const r = joinAll(five, "sh1", g.id);
     expect(r.joined).toEqual([]);
     expect(r.left[0]!.why).toMatch(/level shifter/);
+  });
+
+  describe("on an Arduino Nano, from its own pin table (#943)", () => {
+    /** A Nano on the left and a block on the right. */
+    const nanoAnd = (id: string) => {
+      const nano = placePart(emptyDesign(), "sh1", lookup("arduino-nano-v3-x")!, { x: 0, y: 0 });
+      const placed = placeBlock(nano.design, "sh1", buildBlock(spec(id), lookup), [70, 40]);
+      const pinOf = (design: typeof placed.design, net: string) => {
+        const nl = netlist(design);
+        const def = design.defs[nano.part.def]!;
+        const pin = def.symbol.pins.find((x) => nl.of.get(`${nano.part.id}:${x.number}`) === net);
+        return pin?.name;
+      };
+      return { d: placed.design, g: placed.design.sheets[0]!.groups![0]!, pinOf, ref: nano.part.ref };
+    };
+
+    it("puts I2C on A4 and A5", () => {
+      const { d, g, pinOf, ref } = nanoAnd("qwiic");
+      const q = joinI2c(d, "sh1", g.id);
+      expect(q.joined).toEqual([`SDA to ${ref} A4`, `SCL to ${ref} A5`]);
+      expect(pinOf(q.design, "QW1.SDA")).toBe("A4");
+      expect(pinOf(q.design, "QW1.SCL")).toBe("A5");
+    });
+
+    it("leaves a 3.3 V block's I2C off the Nano's 5 V pins, and says what goes between", () => {
+      const { d, g } = nanoAnd("qwiic");
+      const q = joinAll(d, "sh1", g.id);
+      expect(q.joined.filter((t) => /SDA|SCL/.test(t))).toEqual([]);
+      expect(q.left.find((x) => x.name === "SDA")!.why).toBe(
+        "The Arduino Nano's I2C pins work at 5 V and this block runs on 3.3 V. Put the I2C level shifter block between them.",
+      );
+    });
+
+    it("gives a motor driver's inputs to pins that can do them, and never the upload pins", () => {
+      const { d, g, ref } = nanoAnd("drv8833");
+      const q = joinAll(d, "sh1", g.id);
+      const pins = q.joined.filter((t) => t.includes(` to ${ref} `)).map((t) => t.split(" ").pop()!);
+      expect(pins.length).toBeGreaterThan(3);
+      for (const name of pins) {
+        const pin = modulePin(ARDUINO_NANO, name)!;
+        expect(pin, name).toBeDefined();
+        expect(pin.avoid, name).toBeUndefined();
+        expect(pin.jobs, name).toContain("digital");
+      }
+      // Nothing is on a pin twice.
+      expect(new Set(pins).size).toBe(pins.length);
+    });
+
+    it("puts an analogue signal on an analogue pin", () => {
+      const { d, g, ref } = nanoAnd("battery-monitor");
+      const q = joinAll(d, "sh1", g.id);
+      const adc = q.joined.find((t) => t.includes(` to ${ref} `));
+      expect(adc, JSON.stringify(q)).toMatch(/ A[0-7]$/);
+    });
+
+    it("names every pin on the Nano's symbol that takes a signal, and says where each fact was read", () => {
+      const def = lookup("arduino-nano-v3-x")!;
+      const named = def.symbol.pins.filter((x) => /^[AD]\d/.test(x.name)).map((x) => x.name);
+      expect(named.length).toBe(22);
+      for (const name of named) expect(modulePin(ARDUINO_NANO, name), name).toBeDefined();
+      expect(moduleOf("Arduino Nano ESP32")).toBeUndefined();
+      for (const src of ARDUINO_NANO.sources) expect(src.url && src.checked).toBeTruthy();
+    });
   });
 });

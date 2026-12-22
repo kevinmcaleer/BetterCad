@@ -33,6 +33,9 @@ export const STARTER_VERSIONS: Readonly<Record<string, number>> = {
   "power-led": 1,
   "status-led": 1,
   button: 1,
+  "battery-terminal": 1,
+  "line-sensors": 1,
+  buzzer: 1,
   "hat-id-memory": 1,
   "hat-back-power": 1,
 };
