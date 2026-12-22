@@ -260,3 +260,42 @@
   flex: none;
   margin-top: 2px;
 }
+/* The circuit's own words in the chat: parts and what each is for, the request ticked off, a second opinion. */
+.bc-ai-card summary {
+  cursor: pointer;
+}
+.bc-ai-card ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+  gap: var(--bc-space-2);
+}
+.bc-ai-card-group {
+  margin-top: var(--bc-space-3);
+}
+.bc-ai-card-block,
+.bc-ai-card-what {
+  color: var(--bc-color-muted);
+}
+.bc-ai-card-block {
+  font-size: var(--bc-type-small-size);
+  margin-bottom: var(--bc-space-2) !important;
+}
+.bc-ai-card-flags {
+  margin-top: var(--bc-space-3) !important;
+}
+.bc-ai-card-flags li {
+  display: flex;
+  gap: var(--bc-space-3);
+}
+.bc-ai-card-flags li > svg,
+.bc-ai-plan li.bc-ai-card-open > svg {
+  flex: none;
+  margin-top: 2px;
+  color: var(--bc-color-danger);
+}
+.bc-ai-plan li.bc-ai-card-open {
+  color: var(--bc-color-ink);
+}

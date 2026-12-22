@@ -317,6 +317,59 @@ describe("Ask AI", () => {
     expect(screen.getByText(/starts from its schematic/)).toBeInTheDocument();
   });
 
+  it("shows every part's reason, the request ticked off and a second opinion from a fresh conversation", async () => {
+    localStorage.setItem("bettercad.ai.adult", "1");
+    sessionStorage.setItem("bettercad.ai.key.anthropic", "sk-ant-test");
+    const calls: AskArgs[] = [];
+    ask.mockImplementation(async (_p, a) => {
+      calls.push(a);
+      // The second reader: a fresh conversation with its own tool, handing back what it found.
+      if (a.tools?.[0]?.name === "report") {
+        expect(a.history).toEqual([]);
+        await a.onTool("report", { does: "A Pico with a battery socket.", missing: ["No motors."], concerns: [] });
+        return;
+      }
+      await a.onTool("place_module", { module: "pico" });
+      await a.onTool("place_block", { block: "jst-zh-battery" });
+      await a.onTool("explain_parts", {});
+      await a.onTool("tick_off", {
+        request: "A Pico robot with two motors",
+        needs: [
+          { need: "Runs from a LiPo", parts: ["BAT1"] },
+          { need: "Two motors", parts: [] },
+        ],
+      });
+      const second = await a.onTool("second_opinion", {});
+      expect(second.result).toMatch(/Missing:\n- No motors\./);
+      a.onText("Motors are still to add.");
+    });
+    const store = createStore<ModelDoc>(newDoc());
+    render(
+      <AskAi
+        getDoc={store.get}
+        apply={(fn, label, key) => store.edit(fn, label, key)}
+        seal={store.seal}
+        undoLabel={store.undoLabel}
+        undo={store.undo}
+        show={vi.fn()}
+        onClose={vi.fn()}
+        workspace="electronics"
+      />,
+    );
+    await userEvent.type(screen.getByLabelText("Describe what to build or change"), "A Pico robot with two motors{Enter}");
+    expect(await screen.findByText("Motors are still to add.")).toBeInTheDocument();
+    expect(calls).toHaveLength(2);
+    expect(screen.getByText(/What each part is for, 2 parts/)).toBeInTheDocument();
+    expect(within(screen.getByRole("list", { name: "Parts" })).getByText(/The microcontroller: runs your program/)).toBeInTheDocument();
+    expect(within(screen.getByRole("list", { name: "Design checks" })).getByText(/plugged in backwards/)).toBeInTheDocument();
+    const request = screen.getByRole("list", { name: "Your request" });
+    expect(within(request).getByText(/Runs from a LiPo/)).toHaveTextContent("Runs from a LiPo: BAT1");
+    expect(within(request).getByText(/Two motors/)).toHaveTextContent("nothing delivers this yet");
+    expect(screen.getByText("A Pico with a battery socket.")).toBeInTheDocument();
+    expect(within(screen.getByRole("list", { name: "Second opinion" })).getByText("Missing: No motors.")).toBeInTheDocument();
+    expect(store.get().electronics?.brief?.review?.missing).toEqual(["No motors."]);
+  });
+
   it("tells a circuit board from a printed part that holds one", () => {
     for (const q of [
       "Design a PCB for my robot",

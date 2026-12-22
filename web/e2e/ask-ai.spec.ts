@@ -120,6 +120,9 @@ test.describe("on a wide screen", () => {
       "lay_out_board",
       "check_board",
       "check_circuit",
+      "explain_parts",
+      "tick_off",
+      "second_opinion",
     ]);
     expect(sent[0]!.body.system[0]!.text).toContain("Electronics workspace");
     expect(JSON.stringify(sent[0]!.body.messages[0]!.content)).toContain("The schematic is empty.");

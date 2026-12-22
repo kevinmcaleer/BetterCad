@@ -7,7 +7,8 @@ import { build, newDoc, type ModelDoc } from "@bettercad/kernel/document";
 import { boardStep } from "@bettercad/kernel/board";
 import { layOut } from "@bettercad/electronics/pcb/layout";
 import { checkBoard } from "@bettercad/electronics/drc";
-import { ELECTRONICS_PROMPT, ELECTRONICS_TOOLS, describeCircuit, layOutTool, runElectronicsTool, type LaidOut } from "./electronicsTools";
+import { ELECTRONICS_PROMPT, ELECTRONICS_TOOLS, describeCircuit, layOutTool, runElectronicsTool, secondOpinionTool, type LaidOut } from "./electronicsTools";
+import { needState } from "@bettercad/electronics/purpose";
 
 const pack = JSON.parse(readFileSync(join(__dirname, "../../../packages/electronics/library/starter.json"), "utf8")) as LibraryPack;
 
@@ -41,6 +42,9 @@ describe("Ask AI's electronics tools (#946)", () => {
       "lay_out_board",
       "check_board",
       "check_circuit",
+      "explain_parts",
+      "tick_off",
+      "second_opinion",
     ]);
   });
 
@@ -237,5 +241,93 @@ describe("Ask AI builds a board to a standard, all the way to a laid-out board (
     expect(ELECTRONICS_TOOLS.map((t) => t.name)).toEqual(
       expect.arrayContaining(["list_standards", "start_board", "push_to_board", "lay_out_board", "check_board"]),
     );
+  });
+});
+
+describe("what each part is for, and whether it does what was asked (Kev, 2026-12-22)", () => {
+  const robot = () => {
+    let doc = newDoc();
+    const step = (name: string, input: unknown = {}) => {
+      const out = run(doc, name, input);
+      doc = out.doc;
+      return out;
+    };
+    step("place_module", { module: "pico" });
+    step("place_block", { block: "jst-zh-battery" });
+    // An LED wired straight to a pin, with nothing to limit its current.
+    const led = step("place_part", { part: "led", value: "Red", why: "Shows the robot is awake" }).result.match(/^Placed (\w+)/)![1]!;
+    const pins = step("get_circuit").result;
+    expect(pins).toMatch(/GPIO15/);
+    step("wire", { from: `${led}.K`, to: "GND" });
+    step("wire", { from: `${led}.A`, to: "A1.GPIO15" });
+    // And a part nobody said anything about.
+    step("place_part", { part: "resistor", value: "10k" });
+    return { doc: () => doc, step, led };
+  };
+
+  it("explains every part, from the block, the module and the AI's own reason", () => {
+    const r = robot();
+    const out = r.step("explain_parts");
+    expect(out.result).toMatch(/^A1 Raspberry Pi Pico.*: The microcontroller: runs your program/m);
+    expect(out.result).toMatch(new RegExp(`^${r.led} LED Red: Shows the robot is awake\\.`, "m"));
+    expect(out.result).toMatch(/^J1 .*, in BAT1 \(.*\): Pin 1 is the cell's \+/m);
+    expect(out.result).toMatch(/^R1 Resistor 10k: NO REASON GIVEN\./m);
+    // The plain design checks find each of the three.
+    expect(out.result).toMatch(/Nobody has said what R1 is for\./);
+    expect(out.result).toMatch(new RegExp(`${r.led} is an LED with no resistor in series`));
+    expect(out.result).toMatch(/Nothing protects the board if the battery on J1 is plugged in backwards/);
+    expect(out.card?.kind).toBe("parts");
+    // Kept with the design, for its datasheet.
+    expect(r.doc().electronics!.parts.find((p) => p.ref === r.led)?.note).toBe("Shows the robot is awake");
+  });
+
+  it("ticks off the request against parts and blocks, and shows what nothing delivers", () => {
+    const r = robot();
+    const bad = runElectronicsTool(r.doc(), "tick_off", { request: "x", needs: [{ need: "Motors", parts: ["MD9"] }] }, pack);
+    expect(bad.error).toBe(true);
+    expect(bad.result).toMatch(/^There is no part or block called MD9\./);
+    const out = r.step("tick_off", {
+      request: "A Pico robot on a LiPo with a red light and two motors",
+      needs: [
+        { need: "Runs from a LiPo", parts: ["BAT1"] },
+        { need: "A red light", parts: [r.led], how: "On GPIO15" },
+        { need: "Two DC motors", parts: [] },
+      ],
+    });
+    expect(out.result).toMatch(/^Runs from a LiPo: delivered by BAT1\.$/m);
+    expect(out.result).toMatch(/^Two DC motors: MISSING, nothing delivers it\.$/m);
+    expect(out.note).toBe("Ticked off the request: 2 of 3 delivered.");
+    const brief = r.doc().electronics!.brief!;
+    expect(brief.asked).toBe("A Pico robot on a LiPo with a red light and two motors");
+    expect(brief.needs.map((n) => needState(r.doc().electronics!, n))).toEqual(["met", "met", "missing"]);
+  });
+
+  it("asks a second reader who sees the circuit and the request but none of the reasons", async () => {
+    const r = robot();
+    expect((await secondOpinionTool(r.doc(), async () => undefined)).result).toMatch(/^Call tick_off first/);
+    r.step("tick_off", { request: "A robot with two motors", needs: [{ need: "Two motors", parts: [] }] });
+    let seen = "";
+    const out = await secondOpinionTool(r.doc(), async (system, text, tools, onTool) => {
+      seen = text;
+      expect(system).toMatch(/judge from the circuit alone/);
+      expect(tools.map((t) => t.name)).toEqual(["report"]);
+      onTool("report", { does: "A Pico with a battery socket and an LED.", missing: ["No motors or motor driver."], concerns: [`${r.led} has no resistor.`] });
+    });
+    expect(seen).toMatch(/^The request:\nA robot with two motors/);
+    expect(seen).toMatch(/A1\.GPIO15/);
+    expect(seen).not.toMatch(/Shows the robot is awake|Pin 1 is the cell/);
+    expect(out.error).toBeFalsy();
+    expect(out.result).toMatch(/Missing:\n- No motors or motor driver\./);
+    expect(out.note).toBe("Second opinion: 2 things to look at.");
+    expect(out.doc.electronics!.brief!.review).toMatchObject({ missing: ["No motors or motor driver."] });
+    // A reader that fails or says nothing leaves the design as it was.
+    const failed = await secondOpinionTool(r.doc(), async () => {
+      throw new Error("offline");
+    });
+    expect(failed).toMatchObject({ error: true, result: "The second reader could not be asked: offline" });
+  });
+
+  it("is told to explain, tick off and get a second opinion before the board", () => {
+    expect(ELECTRONICS_PROMPT).toMatch(/explain_parts[\s\S]*tick_off[\s\S]*second_opinion[\s\S]*Then push_to_board/);
   });
 });

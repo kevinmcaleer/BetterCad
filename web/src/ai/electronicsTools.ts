@@ -39,6 +39,18 @@ import { addFanOutRules } from "@bettercad/electronics/pcb/partRules";
 import { STARTER_BLOCKS } from "@bettercad/electronics/library/blocks";
 import { checkBoard } from "@bettercad/electronics/drc";
 import { STANDARDS, applyStandard, standardOf, type BoardStandard, type PinJob } from "@bettercad/electronics/standards";
+import {
+  circuitForReview,
+  intentChecks,
+  needParts,
+  needState,
+  partLines,
+  partsInWords,
+  setPartNote,
+  tickOff,
+  type NeedInput,
+} from "@bettercad/electronics/purpose";
+import type { ToolSaid } from "./providers";
 import type { AiTool, ToolOutcome } from "./tools";
 
 /** Microcontroller modules the AI may place as a part. Everything else comes as a block. */
@@ -155,8 +167,12 @@ export const ELECTRONICS_TOOLS: AiTool[] = [
       properties: {
         part: { type: "string", description: "The part's id from find_parts." },
         value: { type: "string", description: "A value for a resistor, capacitor or LED colour, such as 10k, 100nF or Red." },
+        why: {
+          type: "string",
+          description: "What the part is there for, in a beginner's words, under 15 words: \"Limits the status LED's current to about 4 mA\".",
+        },
       },
-      required: ["part"],
+      required: ["part", "why"],
       additionalProperties: false,
     },
   },
@@ -206,6 +222,45 @@ export const ELECTRONICS_TOOLS: AiTool[] = [
   {
     name: "check_circuit",
     description: "Run the rules check and list what it finds, each with what to do about it. Call it when you have finished joining, and fix what you can.",
+    input_schema: { type: "object", properties: {}, additionalProperties: false },
+  },
+  {
+    name: "explain_parts",
+    description:
+      "Show the person every part on the schematic and what it is there for, and run the plain design checks: parts nobody gave a reason for, an LED with no resistor, a battery with nothing to stop it going in backwards, a chip with no capacitor on its supply. Call it once check_circuit has no errors, and fix what it finds.",
+    input_schema: { type: "object", properties: {}, additionalProperties: false },
+  },
+  {
+    name: "tick_off",
+    description:
+      "Tick off the request: list each thing the person asked for (and each thing the board needs to work, such as power) and name the parts or blocks that deliver it. Anything nothing delivers shows as missing. Call it after explain_parts. Sending it again replaces the list.",
+    input_schema: {
+      type: "object",
+      properties: {
+        request: { type: "string", description: "The person's request in their own words, with any changes they asked for since." },
+        needs: {
+          type: "array",
+          items: {
+            type: "object",
+            properties: {
+              need: { type: "string", description: 'One thing asked for, under 10 words: "Two DC motors, forwards and back".' },
+              parts: { type: "array", items: { type: "string" }, description: "Parts (R7, J3) or block tags (MD1) that deliver it. Empty if nothing does." },
+              nets: { type: "array", items: { type: "string" }, description: "Nets it rides on, as get_circuit names them, if any." },
+              how: { type: "string", description: "How they deliver it, in one short sentence." },
+            },
+            required: ["need", "parts"],
+            additionalProperties: false,
+          },
+        },
+      },
+      required: ["request", "needs"],
+      additionalProperties: false,
+    },
+  },
+  {
+    name: "second_opinion",
+    description:
+      "Ask a second reader, who sees only the finished circuit and the person's request and none of your reasons, what the circuit does and what it misses. Call it after tick_off, before push_to_board. Fix what it finds that you agree with; tell the person about the rest.",
     input_schema: { type: "object", properties: {}, additionalProperties: false },
   },
 ];
@@ -431,6 +486,89 @@ export async function layOutTool(doc: ModelDoc, lay: (d: ElectronicsDesign) => P
   };
 }
 
+/** The second reader's one tool: how it hands back what it found (#second opinion, Kev 2026-12-22). */
+export const REVIEW_TOOLS: AiTool[] = [
+  {
+    name: "report",
+    description: "Hand back what you found. Call it once.",
+    input_schema: {
+      type: "object",
+      properties: {
+        does: { type: "string", description: "What the circuit does, in two or three plain sentences, as you read it from the parts and nets." },
+        missing: {
+          type: "array",
+          items: { type: "string" },
+          description: "Each thing the request asks for that the circuit does not do, in one short sentence.",
+        },
+        concerns: {
+          type: "array",
+          items: { type: "string" },
+          description:
+            "Each thing that looks wrong or risky (a wrong voltage, a missing resistor or capacitor, a pin used for the wrong job), in one short sentence naming the parts.",
+        },
+      },
+      required: ["does", "missing", "concerns"],
+      additionalProperties: false,
+    },
+  },
+];
+
+/** The second reader's instructions: it sees the circuit and the request, never the first AI's reasons. */
+export const REVIEW_PROMPT = `You check circuit boards for beginners before they are ordered. You get the person's request and a finished schematic as a list of parts and the pins on each net. You did not design it and do not see why anyone chose anything: judge from the circuit alone.
+
+Work out what the circuit really does from the parts and how their pins are joined, then compare it with the request.
+- missing: each thing the request asks for that the circuit does not do. Only what was asked for, or what the board cannot work without (power to every chip, a way to program the microcontroller).
+- concerns: real problems only: a chip on the wrong voltage, a 5 V signal into a 3.3 V pin, an LED with no resistor, a chip with no capacitor on its supply, a motor driven straight from a pin, a battery with nothing to stop it going in backwards, two outputs on one net. Name the parts. Do not list style or nice-to-haves.
+- Empty lists are a good answer when nothing is missing or wrong.
+Call report once. Plain words, second person is not needed, no emoji.`;
+
+/** How the second reader is asked: one fresh conversation with these instructions and tools, nothing carried over. */
+export type ReadCircuit = (system: string, text: string, tools: AiTool[], onTool: (name: string, input: unknown) => ToolSaid) => Promise<void>;
+
+/**
+ * Second opinion: a fresh AI reads only the finished circuit and the request, says what the circuit does and what
+ * it misses, and its answer is kept in the design's brief. Never throws.
+ */
+export async function secondOpinionTool(doc: ModelDoc, read: ReadCircuit): Promise<ToolOutcome> {
+  const d = designOf(doc);
+  if (!d.brief?.asked) return { doc, result: "Call tick_off first, so the reader knows what was asked.", error: true };
+  if (!partLines(d).length) return { doc, result: "The schematic has no parts yet.", error: true };
+  let said: { does: string; missing: string[]; concerns: string[] } | null = null;
+  const list = (x: unknown) =>
+    Array.isArray(x)
+      ? x
+          .map(String)
+          .map((t) => t.trim())
+          .filter(Boolean)
+      : [];
+  try {
+    await read(REVIEW_PROMPT, `The request:\n${d.brief.asked}\n\nThe finished circuit:\n${circuitForReview(d)}`, REVIEW_TOOLS, (name, input) => {
+      if (name !== "report") return { result: "The only tool is report.", error: true };
+      const i = (input ?? {}) as Record<string, unknown>;
+      said = { does: String(i.does ?? "").trim(), missing: list(i.missing), concerns: list(i.concerns) };
+      return { result: "Thanks." };
+    });
+  } catch (e) {
+    return { doc, result: `The second reader could not be asked: ${e instanceof Error ? e.message : String(e)}`, error: true };
+  }
+  const got = said as { does: string; missing: string[]; concerns: string[] } | null;
+  if (!got) return { doc, result: "The second reader gave no report.", error: true };
+  const review = { ...got, at: new Date().toISOString() };
+  const next: ElectronicsDesign = { ...d, brief: { ...d.brief, review } };
+  const lines = [
+    `What it does: ${got.does}`,
+    got.missing.length ? `Missing:\n${got.missing.map((m) => `- ${m}`).join("\n")}` : "Missing: nothing.",
+    got.concerns.length ? `Concerns:\n${got.concerns.map((m) => `- ${m}`).join("\n")}` : "Concerns: none.",
+  ];
+  const n = got.missing.length + got.concerns.length;
+  return {
+    doc: onDesign(() => next)(doc),
+    result: `${lines.join("\n")}${n ? "\nFix what you agree with, then call tick_off again. Tell the person about the rest." : ""}`,
+    note: n ? `Second opinion: ${n} ${n === 1 ? "thing" : "things"} to look at.` : "Second opinion: nothing missing or wrong.",
+    card: { kind: "review", ...got },
+  };
+}
+
 /**
  * Runs one electronics tool call against the document. Never throws: a bad call comes back as an error for the AI to
  * fix. `pack` is the starter parts library, which the blocks are built from.
@@ -491,9 +629,10 @@ function run(doc: ModelDoc, name: string, a: Record<string, unknown>, pack: Libr
         throw new ToolError("The parts library did not load, so the board cannot be started. Tell the person to check their connection and try again.");
       const made = applyStandard(d, to, lookup, Array.isArray(a.options) ? a.options.map(String) : []);
       if (!made) throw new ToolError(`The parts library has no ${to.connector.value}.`);
-      const ref = made.design.parts.find((x) => x.id === made.design.board?.standard?.host)?.ref ?? "A1";
+      const host = made.design.board?.standard?.host;
+      const ref = made.design.parts.find((x) => x.id === host)?.ref ?? "A1";
       return done(
-        made.design,
+        host ? setPartNote(made.design, host, `Plugs the board into the ${to.host}, which runs the program and gives its pins`) : made.design,
         `The board is ${to.article} ${to.name} now. ${hostWords(to, ref)} Its pins are named ${ref}.NAME: call get_circuit for the list.`,
         `Started ${to.article} ${to.name}.`,
       );
@@ -554,7 +693,10 @@ function run(doc: ModelDoc, name: string, a: Record<string, unknown>, pack: Libr
       let grounded = put.design;
       for (const pin of placedPins(grounded).filter((x) => x.part === put.part.id && x.name === "GND"))
         grounded = addLabel(grounded, sheet.id, "GND", pin.at[0], pin.at[1]);
-      const placed = { ...put, design: grounded };
+      const placed = {
+        ...put,
+        design: setPartNote(grounded, put.part.id, `The microcontroller: runs your program, with its own USB socket, Boot button and 3.3 V supply`),
+      };
       return done(
         placed.design,
         `Placed ${placed.part.ref} (${MODULES[id]}). Its pins are named ${placed.part.ref}.GPIO0 and so on: call get_circuit for the list.`,
@@ -624,8 +766,9 @@ function run(doc: ModelDoc, name: string, a: Record<string, unknown>, pack: Libr
       const at = freeSpot(d);
       const value = typeof a.value === "string" && a.value.trim() ? a.value.trim() : undefined;
       const put = placePart(d, sheet.id, def, { x: at[0], y: at[1] }, { value });
+      const why = typeof a.why === "string" ? a.why.trim() : "";
       // Its ground pins join the blocks' ground by name, as a block's own do.
-      let next = put.design;
+      let next = why ? setPartNote(put.design, put.part.id, why) : put.design;
       for (const pin of placedPins(next).filter((x) => x.part === put.part.id && /^(GND|VSS)$/i.test(x.name)))
         next = addLabel(next, sheet.id, "GND", pin.at[0], pin.at[1]);
       const pins = placedPins(next).filter((x) => x.part === put.part.id && !x.hidden);
@@ -731,6 +874,50 @@ function run(doc: ModelDoc, name: string, a: Record<string, unknown>, pack: Libr
         `Ran the rules check: ${errors} ${errors === 1 ? "error" : "errors"} and ${found.length - errors} ${found.length - errors === 1 ? "warning" : "warnings"}.`,
       );
     }
+    case "explain_parts": {
+      const lines = partLines(d);
+      if (!lines.length) throw new ToolError("The schematic has no parts yet.");
+      const found = intentChecks(d);
+      const checks = found.length ? `\n\nDesign checks:\n${found.map((f) => `${f.text} Fix: ${f.fix}`).join("\n")}` : "\n\nDesign checks: nothing found.";
+      return {
+        doc,
+        result: `${partsInWords(d)}${checks}`,
+        note: `Explained ${lines.length} parts.${found.length ? ` ${found.length} design ${found.length === 1 ? "check needs" : "checks need"} a look.` : ""}`,
+        card: {
+          kind: "parts",
+          rows: lines.map((l) => ({
+            ref: l.ref,
+            what: `${l.name}${l.value && l.value !== l.name ? `, ${l.value}` : ""}`,
+            why: l.purpose ?? null,
+            ...(l.block ? { block: l.block } : {}),
+          })),
+          flags: found.map((f) => `${f.text} ${f.fix}`),
+        },
+      };
+    }
+    case "tick_off": {
+      const request = String(a.request ?? "").trim();
+      if (!request) throw new ToolError("Give the person's request in their own words.");
+      const needs = (Array.isArray(a.needs) ? a.needs : []) as NeedInput[];
+      if (!needs.length) throw new ToolError("List at least one need.");
+      let next: ElectronicsDesign;
+      try {
+        next = tickOff(d, request, needs);
+      } catch (e) {
+        throw new ToolError(`${e instanceof Error ? e.message : String(e)} Call get_circuit for the names.`);
+      }
+      const rows = next.brief!.needs.map((n) => ({ text: n.text, state: needState(next, n), by: needParts(next, n).join(", ") }));
+      const word = { met: "delivered by", missing: "MISSING, nothing delivers it", broken: "BROKEN: a part is gone or joined to nothing" } as const;
+      const met = rows.filter((r) => r.state === "met").length;
+      return {
+        ...done(
+          next,
+          `${rows.map((r) => `${r.text}: ${word[r.state]}${r.state === "met" ? ` ${r.by}` : ""}.`).join("\n")}${met < rows.length ? "\nAdd what is missing or broken, or tell the person why it can't be done." : ""}`,
+          `Ticked off the request: ${met} of ${rows.length} delivered.`,
+        ),
+        card: { kind: "needs", rows },
+      };
+    }
     default:
       throw new ToolError(`There is no tool called ${name}.`);
   }
@@ -763,8 +950,13 @@ How to build:
 - Start the board (start_board) or place the microcontroller, then the power blocks (how it is powered, then the regulators), then the blocks that do the work.
 - After placing a block, call join_block on it: it joins what has one clear place to go and tells you what it left and why. Join what it left with join or wire, when you are sure where it goes. Leave load points (motor wires) open unless the person named what they go to.
 - When everything is joined, call mark_unused_pins on the microcontroller or the host's connector, then check_circuit. Fix errors you can fix with join. Tell the person about warnings you cannot fix, such as a supply asked for more current than it gives, in plain words.
+- Give every part you place with place_part a reason (why), in a beginner's words.
+- Then check the circuit does what was asked, before it goes on a board:
+  1. explain_parts: shows the person every part and what it is for, and runs the design checks. Fix what they find (add the resistor, the capacitor, the reverse protection block), or say why not.
+  2. tick_off: each thing the person asked for, and each thing the board needs to work, with the parts or blocks that deliver it. Add what is missing, then tick_off again.
+  3. second_opinion: a reader who never saw your reasons says what the circuit does and what it misses. Fix what you agree with and tick_off again; tell the person about the rest. Ask for one second opinion per answer.
 - Then push_to_board (a new board gets M3 mounting holes in its corners), lay_out_board and check_board. If parts found no room on a shield or HAT, say which blocks do not fit; never suggest making a shield or HAT bigger.
 
 How to answer:
 - If a request is too vague to plan, ask one short question.
-- Finish with two or three short sentences: what you placed, how it is powered, how the board check went, and what is left for the person to do (for example fix what the check found, then Order). Second person, sentence case, units shown ("5 V"), no emoji, no exclamation marks.`;
+- Finish with two or three short sentences: what you placed, how it is powered, how the tick-off, second opinion and board check went, and what is left for the person to do (for example fix what the check found, then Order). The parts list and the tick-off are already on screen, so don't repeat them. Second person, sentence case, units shown ("5 V"), no emoji, no exclamation marks.`;
