@@ -58,6 +58,7 @@
     "./swap": "./src/swap.ts",
     "./sample": "./src/sample.ts",
     "./sample-blocks": "./src/sampleBlocks.ts",
+    "./sample-standards": "./src/sampleStandards.ts",
     "./sheets": "./src/sheets.ts",
     "./blocks": "./src/blocks.ts",
     "./connect": "./src/connect.ts",
@@ -76,6 +77,7 @@
     "./fab/font": "./src/fab/font.ts",
     "./find": "./src/find.ts",
     "./calc": "./src/calc.ts",
+    "./amps": "./src/amps.ts",
     "./library/starter.json": "./library/starter.json"
   },
   "scripts": {
