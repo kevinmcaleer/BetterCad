@@ -270,7 +270,9 @@ test("a camera move orbits the Render view's camera round the model, and Esc sto
 
 /** Video render: the camera move path-traced frame by frame and saved as a video. */
 test("Video render path-traces a camera move's frames and saves a video", async ({ page }) => {
-  test.setTimeout(480_000);
+  // Path tracing without a graphics card is slow, and slower still beside another worker's kernel-heavy test: the three
+  // frames have run past six minutes on a CI runner (PRs #973 and #1016) against half a minute on a desk machine.
+  test.setTimeout(840_000);
   await page.addInitScript(() => {
     Object.assign(window, { __bcRenderMax: 1, __bcVideoFrames: 3 });
     (window as unknown as Record<string, unknown>).showSaveFilePicker = async (o: { suggestedName: string }) => ({
@@ -301,7 +303,7 @@ test("Video render path-traces a camera move's frames and saves a video", async 
   await page.keyboard.press("Escape");
   await page.keyboard.press("Escape");
   await expect(bar).toBeHidden();
-  await expect(page.getByText(/Saved .* orbit render\.(mp4|webm)/)).toBeVisible({ timeout: 360_000 });
+  await expect(page.getByText(/Saved .* orbit render\.(mp4|webm)/)).toBeVisible({ timeout: 600_000 });
   const head = await page.evaluate(() => (window as unknown as { __bcSavedVideo: number[] }).__bcSavedVideo);
   // An MP4 says "ftyp" at byte 4; a WebM starts with the EBML magic number.
   const ftyp = String.fromCharCode(...head.slice(4, 8)) === "ftyp";
