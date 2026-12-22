@@ -39,6 +39,8 @@
   flex: 1;
   min-height: 80px;
   overflow-y: auto;
+  overflow-x: hidden;
+  scrollbar-gutter: stable;
   padding: var(--bc-space-4) var(--bc-space-6);
   display: flex;
   flex-direction: column;
@@ -46,6 +48,11 @@
 }
 .bc-ai-list p {
   margin: 0;
+}
+/* Long words, paths and part lists wrap inside the card instead of widening it under the scrollbar. */
+.bc-ai-list > * {
+  min-width: 0;
+  overflow-wrap: anywhere;
 }
 .bc-ai-empty,
 .bc-ai-hint,
@@ -71,7 +78,27 @@
   border-radius: var(--bc-radius-sm);
 }
 .bc-ai-said {
-  white-space: pre-wrap;
+  display: flex;
+  flex-direction: column;
+  gap: var(--bc-space-3);
+}
+.bc-ai-said-head {
+  margin-top: var(--bc-space-2);
+}
+.bc-ai-said ul,
+.bc-ai-said ol {
+  display: flex;
+  flex-direction: column;
+  gap: var(--bc-space-2);
+  margin: 0;
+  padding-left: var(--bc-space-7);
+}
+.bc-ai-said code {
+  padding: 0 var(--bc-space-1);
+  font-family: var(--bc-font-mono);
+  font-size: 0.92em;
+  background: var(--bc-color-accent-soft);
+  border-radius: var(--bc-radius-sm);
 }
 .bc-ai-step {
   display: flex;

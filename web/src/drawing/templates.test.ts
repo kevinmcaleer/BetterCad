@@ -134,7 +134,8 @@ describe("a title block of your own", () => {
     );
     expect(pdf.match(/\/Subtype \/Image/g)).toHaveLength(1);
     expect(pdf).toContain("/Width 300 /Height 100 /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /DCTDecode /Length 4");
-    expect(pdf.match(/\/XObject << \/Im0 7 0 R >>/g)).toHaveLength(2);
+    // Helvetica, for the words a reader can search, is object 7, so the picture is 8.
+    expect(pdf.match(/\/XObject << \/Im0 8 0 R >>/g)).toHaveLength(2);
     // Without a logo a page's resources stay empty.
     expect(sheetScene(sheet, plain, () => undefined, 2, {}).images).toBeUndefined();
   });
