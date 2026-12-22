@@ -1,3 +1,4 @@
+import { robotBlocksBoard } from "../sampleBlocks";
 import { describe, expect, it } from "vitest";
 import { BASICS } from "../basics";
 import { changePart, placePart } from "../edit";
@@ -76,5 +77,14 @@ describe("common parts and their LCSC numbers (#661)", () => {
     expect(supplierOf(done, part(done, "R2"))).toEqual({ lcsc: "C99999" });
     expect(supplierOf(done, part(done, "R3"))).toEqual({});
     expect(commonMatches(done)).toEqual([]);
+  });
+
+  it("leaves only the robot board's coil without a number, which needs a current rating picked for it (#937)", () => {
+    const d = robotBlocksBoard();
+    const none = d.parts.filter((p) => !supplierOf(d, p).mpn && !supplierOf(d, p).lcsc).map((p) => p.ref);
+    expect(none).toEqual(["L1"]);
+    // The big can on the 5 V rail takes the common part for its width and lead spacing.
+    const can = d.parts.find((p) => p.value === "470 µF")!;
+    expect(commonFor(d, can)).toMatchObject({ lcsc: "C59413", package: "D8.0mm_P3.50mm" });
   });
 });

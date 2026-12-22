@@ -341,7 +341,29 @@
         "Connector_PinSocket_2.54mm:PinSocket_1x{nn}_P2.54mm_Vertical",
         "Connector_PinHeader_2.54mm:PinHeader_1x{nn}_P2.54mm_Horizontal"
       ],
-      "keywords": ["header", "socket", "pins", "2.54", "0.1 in"]
+      "keywords": ["header", "socket", "pins", "2.54", "0.1 in"],
+      "buyEach": {
+        "2": {
+          "PinHeader_1x02_P2.54mm_Vertical": {
+            "manufacturer": "XFCN",
+            "mpn": "PZ254V-11-02P",
+            "lcsc": "C492401",
+            "type": "Extended",
+            "source": "https://jlcpcb.com/partdetail/PZ254V-11-02P/C492401",
+            "read": "2026-10-12"
+          }
+        },
+        "3": {
+          "PinHeader_1x03_P2.54mm_Vertical": {
+            "manufacturer": "XFCN",
+            "mpn": "PZ254V-11-03P",
+            "lcsc": "C2937625",
+            "type": "Extended",
+            "source": "https://jlcpcb.com/partdetail/PZ254V-11-03P/C2937625",
+            "read": "2026-10-25"
+          }
+        }
+      }
     },
     {
       "id": "header-2x{nn}",
@@ -380,7 +402,19 @@
         "to": 8
       },
       "footprints": ["Connector_JST:JST_PH_B{n}B-PH-K_1x{nn}_P2.00mm_Vertical", "Connector_JST:JST_PH_S{n}B-PH-K_1x{nn}_P2.00mm_Horizontal"],
-      "keywords": ["jst", "battery", "2 mm", "lipo"]
+      "keywords": ["jst", "battery", "2 mm", "lipo"],
+      "buyEach": {
+        "2": {
+          "JST_PH_B2B-PH-K_1x02_P2.00mm_Vertical": {
+            "manufacturer": "JST",
+            "mpn": "B2B-PH-K-S(LF)(SN)",
+            "lcsc": "C131337",
+            "type": "Extended",
+            "source": "https://jlcpcb.com/partdetail/Jst-B2B_PH_K_S_LF_SN/C131337",
+            "read": "2026-10-16"
+          }
+        }
+      }
     },
     {
       "id": "jst-xh-{n}",
@@ -509,7 +543,17 @@
       "name": "Servo header",
       "value": "Servo",
       "footprints": ["Connector_PinHeader_2.54mm:PinHeader_1x03_P2.54mm_Vertical"],
-      "keywords": ["servo", "pwm", "robot"]
+      "keywords": ["servo", "pwm", "robot"],
+      "buy": {
+        "PinHeader_1x03_P2.54mm_Vertical": {
+          "manufacturer": "XFCN",
+          "mpn": "PZ254V-11-03P",
+          "lcsc": "C2937625",
+          "type": "Extended",
+          "source": "https://jlcpcb.com/partdetail/PZ254V-11-03P/C2937625",
+          "read": "2026-10-25"
+        }
+      }
     },
     {
       "id": "motor-dc",
@@ -522,7 +566,25 @@
         "TerminalBlock:TerminalBlock_bornier-2_P5.08mm",
         "Connector_JST:JST_PH_B2B-PH-K_1x02_P2.00mm_Vertical"
       ],
-      "keywords": ["motor", "robot"]
+      "keywords": ["motor", "robot"],
+      "buy": {
+        "PinHeader_1x02_P2.54mm_Vertical": {
+          "manufacturer": "XFCN",
+          "mpn": "PZ254V-11-02P",
+          "lcsc": "C492401",
+          "type": "Extended",
+          "source": "https://jlcpcb.com/partdetail/PZ254V-11-02P/C492401",
+          "read": "2026-10-12"
+        },
+        "JST_PH_B2B-PH-K_1x02_P2.00mm_Vertical": {
+          "manufacturer": "JST",
+          "mpn": "B2B-PH-K-S(LF)(SN)",
+          "lcsc": "C131337",
+          "type": "Extended",
+          "source": "https://jlcpcb.com/partdetail/Jst-B2B_PH_K_S_LF_SN/C131337",
+          "read": "2026-10-16"
+        }
+      }
     },
     {
       "id": "stepper",
@@ -1038,7 +1100,41 @@
         "Module:RaspberryPi_Pico_Common_THT",
         "Module:RaspberryPi_Pico_SMD_HandSolder"
       ],
-      "keywords": ["rp2040", "raspberry", "pi", "pico", "micropython"]
+      "keywords": ["rp2040", "raspberry", "pi", "pico", "micropython"],
+      "buy": {
+        "RaspberryPi_Pico_Common_Unspecified": {
+          "manufacturer": "Raspberry Pi",
+          "mpn": "Raspberry Pi Pico",
+          "lcsc": "C7203002",
+          "type": "Extended",
+          "source": "https://jlcpcb.com/partdetail/RaspberryPi-PICO/C7203002",
+          "read": "2026-12-22"
+        },
+        "RaspberryPi_Pico_SMD": {
+          "manufacturer": "Raspberry Pi",
+          "mpn": "Raspberry Pi Pico",
+          "lcsc": "C7203002",
+          "type": "Extended",
+          "source": "https://jlcpcb.com/partdetail/RaspberryPi-PICO/C7203002",
+          "read": "2026-12-22"
+        },
+        "RaspberryPi_Pico_Common_THT": {
+          "manufacturer": "Raspberry Pi",
+          "mpn": "Raspberry Pi Pico",
+          "lcsc": "C7203002",
+          "type": "Extended",
+          "source": "https://jlcpcb.com/partdetail/RaspberryPi-PICO/C7203002",
+          "read": "2026-12-22"
+        },
+        "RaspberryPi_Pico_SMD_HandSolder": {
+          "manufacturer": "Raspberry Pi",
+          "mpn": "Raspberry Pi Pico",
+          "lcsc": "C7203002",
+          "type": "Extended",
+          "source": "https://jlcpcb.com/partdetail/RaspberryPi-PICO/C7203002",
+          "read": "2026-12-22"
+        }
+      }
     },
     {
       "id": "pico-w",
