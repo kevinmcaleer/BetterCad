@@ -42,6 +42,7 @@ import {
   boundaryFill,
   closeHoles,
   removeLoose,
+  pieceOf,
   deleteFaces,
   extend,
   mergeFaces,
@@ -798,6 +799,21 @@ const cases: Record<string, (oc: OC) => TopoDS_Shape> = {
       [0, 3, 2],
     ].flatMap((t) => t.flatMap((i) => p[i]!));
     return removeLoose(oc, meshSolid(oc, Float32Array.from([...cube, ...speck])).shape).shape;
+  },
+  // Separate (#893): three cubes sewn from one mesh, 3, 10 and 6 mm; the second biggest piece is the 6 mm one.
+  "separate-second-piece": (oc) => {
+    const cube = (size: number, x: number) => {
+      const c = (i: number) => [x + (i & 1 ? size : 0), i & 2 ? size : 0, i & 4 ? size : 0];
+      return [
+        [0, 2, 3, 1],
+        [4, 5, 7, 6],
+        [0, 1, 5, 4],
+        [2, 6, 7, 3],
+        [0, 4, 6, 2],
+        [1, 3, 7, 5],
+      ].flatMap(([a, b, d, e]) => [a!, b!, d!, a!, d!, e!].flatMap(c));
+    };
+    return pieceOf(oc, meshSolid(oc, Float32Array.from([...cube(3, 0), ...cube(10, 10), ...cube(6, 30)])).shape, 1);
   },
   // Replace face (#884): a box's top gives way to the crest of a tube lying across it, 40 mm wide with its axis
   // 10 mm above the floor, so the sides grow up to meet it.

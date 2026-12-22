@@ -124,3 +124,58 @@ test("an imported STL is thinned with Reduce", async ({ page }) => {
   const card = page.getByRole("group", { name: "Check geometry options" });
   await expect(card.getByText(/Nothing wrong found\./)).toBeVisible({ timeout: 30_000 });
 });
+
+/** Two cubes, 10 and 6 mm, 20 mm apart, in one STL solid: a download that is two parts in one file. */
+function kitStl(): string {
+  const cube = (size: number, x: number) => {
+    const c = (i: number) => [x + (i & 1 ? size : 0), i & 2 ? size : 0, i & 4 ? size : 0];
+    return [
+      [0, 2, 3, 1],
+      [4, 5, 7, 6],
+      [0, 1, 5, 4],
+      [2, 6, 7, 3],
+      [0, 4, 6, 2],
+      [1, 3, 7, 5],
+    ].flatMap(([a, b, d, e]) => [
+      [c(a!), c(b!), c(d!)],
+      [c(a!), c(d!), c(e!)],
+    ]);
+  };
+  const tri = (t: number[][]) => `facet normal 0 0 0\n outer loop\n${t.map((v) => `  vertex ${v.join(" ")}`).join("\n")}\n endloop\nendfacet\n`;
+  return `solid kit\n${[...cube(10, 0), ...cube(6, 30)].map(tri).join("")}endsolid kit\n`;
+}
+
+test("an STL holding two parts is separated into a body for each", async ({ page }) => {
+  await page.setViewportSize({ width: 1400, height: 900 });
+  await page.addInitScript(() => localStorage.removeItem("bettercad.toolbar"));
+  await page.goto("/");
+  await expect(page.locator(".bc-view-engine")).toHaveCount(0, { timeout: 60_000 });
+  const box = (await page.getByTestId("view-canvas").boundingBox())!;
+  await page.evaluate(
+    ({ text, x, y }) => {
+      const dt = new DataTransfer();
+      dt.items.add(new File([text], "kit.stl"));
+      const target = document.querySelector("[data-testid='view-canvas']")!;
+      for (const type of ["dragenter", "dragover", "drop"])
+        target.dispatchEvent(new DragEvent(type, { dataTransfer: dt, bubbles: true, cancelable: true, clientX: x, clientY: y }));
+    },
+    { text: kitStl(), x: box.x + box.width / 2, y: box.y + box.height / 2 },
+  );
+  await expect(page.getByRole("treeitem", { name: /^kit/ })).toBeVisible({ timeout: 30_000 });
+
+  await page.getByRole("tab", { name: "Surface" }).click();
+  await page.getByRole("button", { name: /^Separate/ }).click();
+  const panel = page.getByRole("group", { name: "Separate options" });
+  // The import is selected, so the tool opens on it and counts its pieces before OK can be pressed.
+  await expect(panel.getByRole("status")).toHaveText("2", { timeout: 30_000 });
+  await panel.getByRole("button", { name: "OK" }).click();
+  await expect(page.getByText("Separated kit into 2 bodies")).toBeVisible();
+  await expect(page.getByRole("button", { name: /^Separate 1, kit into 2 bodies, one for each piece/ })).toBeVisible();
+  // Both bodies are in the browser, and the new one checks as a sound solid of its own.
+  await expect(page.getByRole("treeitem", { name: /^kit \(2\)/ })).toBeVisible({ timeout: 30_000 });
+  await page.getByRole("treeitem", { name: /^kit \(2\)/ }).click();
+  await page.getByRole("button", { name: /^Check geometry/ }).click();
+  const card = page.getByRole("group", { name: "Check geometry options" });
+  await expect(card.getByText("kit (2)")).toBeVisible({ timeout: 30_000 });
+  await expect(card.getByText(/Nothing wrong found\./)).toBeVisible({ timeout: 30_000 });
+});

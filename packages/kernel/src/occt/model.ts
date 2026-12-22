@@ -43,6 +43,7 @@ import {
   mergeFaces,
   closeHoles,
   removeLoose,
+  pieceOf,
   openEdges,
   patch,
   replaceFaces,
@@ -687,6 +688,9 @@ export class ModelBuilder {
             open = isSurface(oc, s);
           } else if (o.op === "removeLoose") {
             s = removeLoose(oc, s, o.size).shape;
+            open = isSurface(oc, s);
+          } else if (o.op === "piece") {
+            s = pieceOf(oc, s, o.index ?? 0, o.others ?? 0);
             open = isSurface(oc, s);
           } else if (o.op === "unface") {
             s = withoutFaces(oc, s, refs);

@@ -279,6 +279,7 @@ export interface BodyOp {
     | "closeHoles"
     | "removeLoose"
     | "reduce"
+    | "piece"
     | "hole"
     | "plug";
   /** Edges (fillet, chamfer) or faces left open (shell), numbered on the part as it was before this op. */
@@ -287,6 +288,9 @@ export interface BodyOp {
   names?: string[];
   /** The fillet radius, chamfer distance or shell wall, mm. */
   size?: number;
+  /** Piece: which of the body's separate pieces, biggest first, and how many after it are taken away instead. */
+  index?: number;
+  others?: number;
   /** A shell that grows outward instead of keeping the outer size. */
   outside?: boolean;
   /** Thicken: which way the wall grows from the surface. */
@@ -839,6 +843,15 @@ export interface SplitFeature extends FeatureBase {
   keep: SplitKeep;
   body: { id: string; name: string };
 }
+/**
+ * Separate (#893): a body that is several separate pieces becomes a body for each. The source keeps the biggest;
+ * `bodies` are the others, biggest first.
+ */
+export interface SeparateFeature extends FeatureBase {
+  type: "separate";
+  part: string;
+  bodies: { id: string; name: string }[];
+}
 /** Hole (#70): screw holes on one flat face of a part, sized from the screw table. */
 export interface HoleFeature extends FeatureBase, HoleParams {
   type: "hole";
@@ -999,6 +1012,7 @@ export type Feature =
   | MountFeature
   | ImportFeature
   | ConvertFeature
+  | SeparateFeature
   | InsertFeature
   | AddFeature
   | DuplicateFeature
@@ -1213,6 +1227,7 @@ export const FEATURE_LABEL: Record<FeatureType, string> = {
   loft: "Loft",
   sweep: "Sweep",
   split: "Split",
+  separate: "Separate",
   hole: "Hole",
   import: "Import",
   convert: "Convert",
@@ -1350,6 +1365,7 @@ const BUILT = new Set<string>([
   "loft",
   "sweep",
   "split",
+  "separate",
   "combine",
   "fillet",
   "chamfer",
@@ -2179,6 +2195,27 @@ export function build(doc: ModelDoc, upTo = doc.features.length): Build {
         src.ops = [...ops, { op: f.keep === "front" ? "intersect" : "cut", ...cutter, feature: f.id }];
         break;
       }
+      case "separate": {
+        const i = find(f.part);
+        const src = parts[i];
+        if (!src) {
+          failed.set(f.id, "The body it separates is gone");
+          break;
+        }
+        const ops = src.ops ?? [];
+        const made = f.bodies
+          .filter((b) => find(b.id) < 0)
+          .map((b) => ({
+            ...src,
+            id: b.id,
+            name: b.name,
+            size: { ...src.size },
+            ops: [...ops, { op: "piece" as const, index: f.bodies.indexOf(b) + 1, feature: f.id }],
+          }));
+        parts.splice(i + 1, 0, ...made);
+        src.ops = [...ops, { op: "piece", index: 0, others: f.bodies.length, feature: f.id }];
+        break;
+      }
       case "surface": {
         const src = parts[find(f.part)];
         if (!src) {
@@ -2744,6 +2781,7 @@ function usedNames(doc: ModelDoc): Set<string> {
     if (f.type === "convert" || ((f.type === "extrude" || f.type === "revolve" || f.type === "loft" || f.type === "sweep") && f.operation === "new"))
       names.add(f.body.name);
     if ((f.type === "split" && f.keep === "both") || f.type === "surface") names.add(f.body.name);
+    if (f.type === "separate") f.bodies.forEach((b) => names.add(b.name));
   }
   Object.values(doc.looks).forEach((l) => l.name && names.add(l.name));
   return names;
@@ -2965,6 +3003,8 @@ export function featureParts(f: Feature): string[] {
       return [f.target];
     case "split":
       return f.keep === "both" ? [f.part, f.body.id] : [f.part];
+    case "separate":
+      return [f.part, ...f.bodies.map((b) => b.id)];
     case "surface":
       return f.how === "unstitch" ? [f.body.id, f.part] : [f.body.id];
     case "fillet":
@@ -3029,6 +3069,7 @@ export function featureSummary(doc: ModelDoc, f: Feature): string {
     if (g.type === "convert" || ((g.type === "extrude" || g.type === "revolve" || g.type === "loft" || g.type === "sweep") && g.operation === "new"))
       names.set(g.body.id, g.body.name);
     if ((g.type === "split" && g.keep === "both") || g.type === "surface") names.set(g.body.id, g.body.name);
+    if (g.type === "separate") g.bodies.forEach((b) => names.set(b.id, b.name));
   }
   for (const [id, l] of Object.entries(doc.looks)) if (l.name) names.set(id, l.name);
   const who = (ids: string[]) => (ids.length === 1 ? (names.get(ids[0]!) ?? "1 part") : `${ids.length} parts`);
@@ -3092,6 +3133,8 @@ export function featureSummary(doc: ModelDoc, f: Feature): string {
     }
     case "duplicate":
       return `Copies ${who(f.copies.map((c) => c.from))}`;
+    case "separate":
+      return `${who([f.part])} into ${f.bodies.length + 1} bodies, one for each piece`;
     case "split": {
       const along = f.tool
         ? (names.get(f.tool) ?? "a gone body")
@@ -3727,6 +3770,20 @@ export function updateDecal(doc: ModelDoc, id: string, change: Partial<DecalPara
   };
 }
 
+/**
+ * Adds a Separate step (#893): `pieces` is how many separate pieces the body has (Check geometry counts them). The
+ * body keeps the biggest and each of the others becomes a body named after it.
+ */
+export function addSeparate(doc: ModelDoc, part: string, pieces: number, id = newId("f"), at?: number): ModelDoc {
+  const src = build(doc, at ?? doc.features.length).parts.find((p) => p.id === part);
+  const base = src?.name ?? "Body";
+  const taken = usedNames(doc);
+  const bodies: SeparateFeature["bodies"] = [];
+  for (let k = 2; bodies.length < Math.max(1, Math.floor(pieces) - 1); k++)
+    if (!taken.has(`${base} (${k})`)) bodies.push({ id: newId(), name: `${base} (${k})` });
+  return insert(doc, at, { id, type: "separate", name: nextFeatureName(doc, "separate"), part, bodies });
+}
+
 /** Adds a Convert step (#448): a new body from a mesh body, with its recognised holes filled. */
 export function addConvert(doc: ModelDoc, p: Pick<ConvertFeature, "part" | "body" | "plugs" | "component">, id = newId("f"), at?: number): ModelDoc {
   return insert(doc, at, { id, type: "convert", name: nextFeatureName(doc, "convert"), ...p });
@@ -4236,6 +4293,7 @@ function partsMade(f: Feature): string[] {
   }
   if (f.type === "gear" || f.type === "convert" || f.type === "surface") return [f.body.id];
   if (f.type === "split") return f.keep === "both" ? [f.body.id] : [];
+  if (f.type === "separate") return f.bodies.map((b) => b.id);
   if ((f.type === "extrude" || f.type === "revolve" || f.type === "loft" || f.type === "sweep") && f.operation === "new") return [f.body.id];
   return [];
 }

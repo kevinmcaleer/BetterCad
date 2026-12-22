@@ -48,6 +48,7 @@ const VERB: Record<Feature["type"], string> = {
   loft: "Loft",
   sweep: "Sweep",
   split: "Split",
+  separate: "Separate the pieces",
   hole: "Add holes",
   import: "Import",
   convert: "Make a mesh editable",
