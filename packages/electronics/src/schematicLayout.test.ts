@@ -5,6 +5,7 @@ import { netlist, pinKey } from "./nets";
 import { robotBlocksBoard } from "./sampleBlocks";
 import { sampleBoard } from "./sample";
 import { layOutSchematic } from "./schematicLayout";
+import { placePart } from "./edit";
 import type { ElectronicsDesign } from "./model";
 
 /** Every pair of pins that shared a net still does, and no two that were apart now share one. */
@@ -79,5 +80,26 @@ describe("Lay out a schematic as a person would (#1000)", () => {
     const out = layOutSchematic(hand, hand.sheets[0]!.id);
     if (out.done) sameNets(hand, out.design);
     else expect(out.design).toBe(hand);
+  });
+});
+
+describe("mounting holes on a tidied sheet (#1005)", () => {
+  it("go in a row in one box called Mounting holes, under the inputs", () => {
+    let d = robotBlocksBoard();
+    const sheet = d.sheets[0]!.id;
+    const hole = Object.values(d.defs).find((x) => /mounting ?hole/i.test(x.name));
+    const def = hole ?? {
+      ...Object.values(d.defs)[0]!,
+      name: "MountingHole",
+      symbol: { name: "MountingHole", units: 1, shapes: [{ kind: "circle" as const, cx: 0, cy: 0, r: 1.27 }], pins: [] },
+    };
+    for (let i = 0; i < 4; i += 1) d = placePart(d, sheet, def, { x: 300, y: -100 - i * 40 }).design;
+    const r = layOutSchematic(d, sheet);
+    expect(r.done).toBe(true);
+    const group = r.design.sheets[0]!.groups!.find((g) => g.name === "Mounting holes")!;
+    expect(group.members).toHaveLength(4);
+    const ys = new Set(r.design.sheets[0]!.symbols.filter((s) => group.members.includes(s.id)).map((s) => s.y));
+    expect(ys.size).toBe(1);
+    sameNets(d, r.design);
   });
 });
