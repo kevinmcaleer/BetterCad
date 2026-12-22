@@ -126,4 +126,15 @@ describe("RibbonTools", () => {
     expect(within(screen.getByRole("group", { name: "Show" })).getByRole("button", { name: "Render" })).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "New drawing" })).toBeNull();
   });
+
+  it("puts Geometry beside the other print checks on the Inspect tab", () => {
+    localStorage.clear();
+    const ran: string[] = [];
+    const registry = createRegistry(() => ctx);
+    const cmd = (id: string, label: string): Command => ({ id, label, group: "Tools", icon: "checkGeometry", run: () => ran.push(id) });
+    registry.register([cmd("print.overhangs", "Check overhangs"), cmd("print.thin", "Check thin walls"), cmd("tool.checkGeometry", "Check geometry")]);
+    render(<RibbonTools tab="inspect" registry={registry} tool="select" panel="parts" />);
+    fireEvent.click(within(screen.getByRole("group", { name: "Print" })).getByRole("button", { name: "Check geometry" }));
+    expect(ran).toEqual(["tool.checkGeometry"]);
+  });
 });

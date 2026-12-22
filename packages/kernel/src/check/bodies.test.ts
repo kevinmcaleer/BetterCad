@@ -1,5 +1,5 @@
 import { beforeAll, describe, expect, it } from "vitest";
-import { addFinish, addImport, addPart, addSurface, changeParts, newDoc, PRIMITIVES, type ModelDoc } from "../document";
+import { addCombine, addFinish, addImport, addPart, addSurface, changeParts, newDoc, PRIMITIVES, type ModelDoc } from "../document";
 import { loadOCCT, type OC } from "../occt/oc";
 import { ModelBuilder } from "../occt/model";
 import { writeStl } from "../export/mesh";
@@ -111,5 +111,10 @@ describe("Check geometry on the app's bodies (#859)", () => {
     const r = check(doc, "c");
     expect(r.tidied).toBeUndefined();
     expect(r.problems.map((p) => p.kind)).toEqual(["hole"]);
+  });
+  it("tells you where the fix is when Combine refuses a mesh with gaps (#869)", () => {
+    let doc = addPart(imported(cube().slice(18)), "box", "b");
+    doc = addCombine(doc, { mode: "combine", target: "c", tools: [{ id: "b", op: "join" }] }, "j");
+    expect(new Map(m.build(doc).failed).get("j")).toBe("This mesh has gaps, so it can't be combined. Check geometry finds them and offers the fix.");
   });
 });
