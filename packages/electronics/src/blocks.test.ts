@@ -6,6 +6,7 @@ import { removeFromSheet, moveOnSheet } from "./edit";
 import { groupBoxes, ungroupOnSheet } from "./groups";
 import { inflate, type LibraryPack } from "./library/pack";
 import { emptyDesign } from "./model";
+import { STARTER_BLOCKS } from "./library/blocks";
 import { netlist } from "./nets";
 
 const pack = JSON.parse(readFileSync(join(__dirname, "../library/starter.json"), "utf8")) as LibraryPack;
@@ -170,5 +171,17 @@ describe("the starter blocks' versions (#773)", () => {
     const { STARTER_VERSIONS } = await import("./library/blockVersions");
     const { STARTER_BLOCKS } = await import("./library/blocks");
     expect(STARTER_VERSIONS).toEqual(Object.fromEntries(STARTER_BLOCKS.map((b) => [b.id, b.version])));
+  });
+});
+
+describe("a block's parts packed (#1005)", () => {
+  it("fills the space beside a chip, so a microcontroller's block is wider than it is tall", () => {
+    const spec = STARTER_BLOCKS.find((b) => b.id === "rp2350a-core")!;
+    const b = buildBlock(spec, lookup);
+    expect(b.box.x2 - b.box.x1).toBeGreaterThan(b.box.y2 - b.box.y1);
+    // The chip keeps its row to itself, so the wires from its pins leave it clear of the small parts.
+    const chip = b.clip.symbols.find((s) => b.clip.parts.find((p) => p.id === s.part)?.ref === "U1")!;
+    const others = b.clip.symbols.filter((s) => s !== chip);
+    expect(others.every((s) => s.y < chip.y)).toBe(true);
   });
 });

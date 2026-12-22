@@ -212,20 +212,24 @@ describe("PDF", () => {
     const xref = Number(/startxref\n(\d+)\n%%EOF\n$/.exec(pdf)![1]);
     expect(pdf.slice(xref, xref + 4)).toBe("xref");
     const offsets = [...pdf.slice(xref).matchAll(/^(\d{10}) 00000 n $/gm)].map((m) => Number(m[1]));
-    expect(offsets).toHaveLength(5);
+    // The catalogue, the pages, the page, its stream, Helvetica for its invisible words, and the file's details.
+    expect(offsets).toHaveLength(6);
     offsets.forEach((o, i) => expect(pdf.slice(o, o + `${i + 1} 0 obj`.length)).toBe(`${i + 1} 0 obj`));
     const length = Number(/\/Length (\d+)/.exec(pdf)![1]);
     const start = pdf.indexOf("stream\n") + 7;
     expect(pdf.slice(start + length, start + length + 9)).toBe("endstream");
   });
 
-  it("draws in millimetres at paper line widths, with text filled as outlines and no fonts", () => {
+  it("draws in millimetres at paper line widths, with text filled as outlines and searchable words over them", () => {
     const content = pdfContent(scene, text);
     expect(content.startsWith("q 2.835 0 0 2.835 0 0 cm\n")).toBe(true);
     expect(content).toContain("0.5 w 1 J [] 0 d\n70 120 m 150 120 l S");
     expect(content).toContain("0.25 w 0 J [2 1] 0 d");
-    expect(content).toMatch(/ c h? ?.* f\nQ\n$/s);
-    expect(pdf).not.toContain("/Font");
+    expect(content).toMatch(/ c h? ?.* f\n(BT 3 Tr \/F1 .* Tj ET\n)+Q\n$/s);
+    // The words are Helvetica, which every reader has: nothing is embedded.
+    expect(content).toContain("BT 3 Tr /F1 3.5 Tf");
+    expect(pdf).toContain("/BaseFont /Helvetica /Encoding /WinAnsiEncoding");
+    expect(pdf).not.toContain("/FontFile");
   });
 });
 

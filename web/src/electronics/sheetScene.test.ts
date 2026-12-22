@@ -1,7 +1,12 @@
 import { describe, expect, it } from "vitest";
 import { BASICS, addBus, addBusEntry, addLabel, addNoConnect, addNote, addWire, emptyDesign, placePart } from "@bettercad/electronics";
+import { robotBlocksBoard } from "@bettercad/electronics/sample-blocks";
+import { layOutSchematic } from "@bettercad/electronics/schematicLayout";
+import { COLOURS } from "@bettercad/ui";
+import { pdfContent } from "../drawing/export/pdf";
 import { sceneSvg } from "../drawing/export/svg";
-import { schematicScene } from "./sheetScene";
+import { printPages } from "./ExportSchematic";
+import { MIN_SCALE, schematicPages, schematicScene } from "./sheetScene";
 
 function circuit() {
   let d = emptyDesign();
@@ -17,10 +22,13 @@ describe("a schematic on paper", () => {
   const d = circuit();
   const scene = schematicScene(d, d.sheets[0]!, { size: "A4", title: { title: "Blinky", author: "Ada", date: "2026-11-24" } });
 
-  it("is a sheet at its true size with the title block filled in", () => {
+  it("is a sheet at its true size with a schematic's title block: board, page, who, revision, date and size", () => {
     expect([scene.w, scene.h]).toEqual([297, 210]);
     const words = scene.labels.map((l) => l.text);
-    expect(words).toEqual(expect.arrayContaining(["Blinky", "Ada", "Schematic", "2:1"]));
+    expect(words).toEqual(expect.arrayContaining(["Board", "Blinky", "Drawn by", "Ada", "Rev", "2026-11-24", "A4", "1 of 1", "Sheet 1"]));
+    // A schematic has no scale to measure from and no projection: those belong on a part's drawing.
+    expect(words).not.toEqual(expect.arrayContaining(["Scale"]));
+    expect(words).not.toEqual(expect.arrayContaining(["Projection"]));
   });
 
   it("draws the parts' names and values, the net label and the wires inside the frame", () => {
@@ -39,11 +47,21 @@ describe("a schematic on paper", () => {
     }
   });
 
-  it("steps the scale down when the diagram is bigger than the page", () => {
-    let big = d;
-    big = placePart(big, "sh1", BASICS.resistor!(), { x: 400, y: 300 }).design;
-    const small = schematicScene(big, big.sheets[0]!, { size: "A4", title: {} });
-    expect(small.labels.map((l) => l.text)).toContain("1:4");
+  it("grows a small circuit to fill the page, up to twice full size", () => {
+    const r1 = scene.labels.find((l) => l.text === "R1")!;
+    expect(r1.size).toBeCloseTo(1.27 * 2, 5);
+  });
+
+  it("draws in the screen's colours, or all in black", () => {
+    const wire = COLOURS.light["ec-wire"];
+    const part = COLOURS.light["ec-symbol"];
+    expect(scene.strokes.some((x) => x.colour === wire)).toBe(true);
+    expect(scene.strokes.some((x) => x.colour === part)).toBe(true);
+    expect(scene.labels.find((l) => l.text === "LED_A")!.colour).toBe(wire);
+    expect(pdfContent(scene, [])).toContain(`${[1, 3, 5].map((i) => Math.round((parseInt(wire.slice(i, i + 2), 16) / 255) * 1000) / 1000).join(" ")} RG`);
+    const black = schematicScene(d, d.sheets[0]!, { size: "A4", title: {}, colour: false });
+    expect(black.strokes.every((x) => !x.colour)).toBe(true);
+    expect(black.labels.every((l) => !l.colour)).toBe(true);
   });
 
   it("writes an SVG whose text is still text", () => {
@@ -76,5 +94,38 @@ describe("a bus on paper (#756)", () => {
     expect(scene.labels.map((l) => l.text)).toEqual(expect.arrayContaining(["D[0..7]", "D0"]));
     const widths = scene.strokes.filter((s) => s.layer === "visible").map((s) => s.width);
     expect(Math.max(...widths)).toBeGreaterThan(0.5);
+  });
+});
+
+describe("a big schematic on paper (#1005)", () => {
+  const d = layOutSchematic(robotBlocksBoard(), robotBlocksBoard().sheets[0]!.id).design;
+  const sheet = d.sheets[0]!;
+
+  it("goes up to A3, then cuts into pages along the gaps between blocks, each named for what it shows", () => {
+    const plans = schematicPages(d, sheet, "fit");
+    expect(plans.length).toBeGreaterThan(1);
+    expect(plans.every((p) => p.size === "A3" && p.region && p.name)).toBe(true);
+    // One scale for all, and big enough to read.
+    expect(new Set(plans.map((p) => p.scale)).size).toBe(1);
+    expect(plans[0]!.scale!).toBeGreaterThanOrEqual(MIN_SCALE);
+    // Every block on exactly one page.
+    const pages = printPages(d, { paper: "fit", colour: true, title: { title: "Robot" } });
+    expect(pages).toHaveLength(plans.length);
+    for (const g of sheet.groups ?? []) {
+      const on = pages.filter((p) => p.labels.some((l) => l.text === g.name && l.layer === "visible"));
+      expect(on.length, g.name).toBeGreaterThanOrEqual(1);
+    }
+    expect(pages[1]!.labels.map((l) => l.text)).toContain(`2 of ${pages.length}`);
+  });
+
+  it("flags a wire cut at a page's edge with its net and the page it goes on to", () => {
+    const pages = printPages(d, { paper: "fit", colour: true, title: { title: "Robot" } });
+    const flags = pages.flatMap((p) => p.labels.map((l) => l.text)).filter((t) => /, page \d+$/.test(t));
+    expect(flags.length).toBeGreaterThan(0);
+  });
+
+  it("keeps a sheet on one page when it is asked for one size and reads there", () => {
+    const small = circuit();
+    expect(schematicPages(small, small.sheets[0]!, "A4")).toEqual([{ size: "A4" }]);
   });
 });
