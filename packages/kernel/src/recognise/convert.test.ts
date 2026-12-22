@@ -4,7 +4,7 @@ import { ModelBuilder } from "../occt/model";
 import { box, holes, measure } from "../occt/shapes";
 import { triangles } from "../occt/export";
 import { addFinish, addImport, build, placePart, newDoc, updateHole, type HoleFeature, type ModelDoc } from "../document";
-import { writeStl } from "../export/mesh";
+import { readStl, writeStl } from "../export/mesh";
 import { blobHash, toBase64 } from "../imports";
 import type { HoleSpec } from "../holes";
 import { moved, recognise } from "./index";
@@ -118,6 +118,28 @@ describe("Convert (#448) and its Hole steps (#449)", () => {
     expect(m.build(onMesh).failed).toContainEqual(["fil", "Imported meshes can't be filleted; use a STEP file for that"]);
   }, 30_000);
 
+  it("reads a mesh with a gap once Close holes has repaired it, and converts it (#864)", () => {
+    // The plate's file with one triangle missing.
+    const t = new Float32Array(readStl(stl)).slice(9);
+    const u = new Uint8Array(writeStl("plate", [{ name: "plate", triangles: t }]));
+    const holed = addImport(
+      newDoc("Plate"),
+      { file: "plate.stl", format: "stl", blob: blobHash(u), data: toBase64(u), bodies: [{ id: "mesh", name: "plate" }], position: { x: 50, y: 20, z: 10 } },
+      "imp",
+    );
+    expect(find(holed).open).toBe(true);
+    const d0 = addFinish(holed, { type: "closeHoles", part: "mesh", refs: [], size: 0 }, "ch");
+    const r = find(d0);
+    expect(r.open).toBe(false);
+    expect(r.holes).toHaveLength(7);
+    const made = addConverted(d0, undefined, r, { part: "mesh", name: "plate", holes: r.holes.map(() => true) });
+    const built = m.build(made.doc);
+    expect(built.failed).toEqual([]);
+    const body = built.bodies.find((b) => b.id === made.body)!;
+    expect(body.mesh.open).toBeFalsy();
+    expect(Math.abs(body.measure.volume - exact) / exact).toBeLessThan(0.01);
+  }, 60_000);
+
   it("moves with the body when a later step moves it, and only reads a body as it was imported", () => {
     const d0 = imported();
     const r = find(d0);
@@ -128,6 +150,6 @@ describe("Convert (#448) and its Hole steps (#449)", () => {
     const out = res.bodies.find((x) => x.id === made.body)!;
     expect(Math.abs(out.measure.volume - exact) / exact).toBeLessThan(1e-5);
     expect((out.measure.bbox.min[0] + out.measure.bbox.max[0]) / 2).toBeCloseTo(100, 4);
-    expect(() => m.recognise(made.doc, undefined, made.body, {}, recognise, moved)).toThrow("as it was imported");
+    expect(() => m.recognise(made.doc, undefined, made.body, {}, recognise, moved)).toThrow("as it was imported or repaired");
   }, 30_000);
 });

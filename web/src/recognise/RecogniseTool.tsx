@@ -181,7 +181,9 @@ export function RecogniseTool({ part, doc, upTo, parent, call, record, say, view
       </FeatureRow>
       {error && <PanelNote tone="error">{error}</PanelNote>}
       {!found && !error && <PanelNote live>Looking for holes in {part.name}. A big mesh takes a few seconds.</PanelNote>}
-      {found && gaps && <PanelNote tone="error">This mesh has gaps, so it can't be converted. Repair it in your slicer and import it again.</PanelNote>}
+      {found && gaps && (
+        <PanelNote tone="error">This mesh has gaps, so it can't be converted. Close them first: Check geometry finds them and offers Close holes.</PanelNote>
+      )}
       {found && !gaps && found.coverage < SCULPTED && (
         <PanelNote>Most of this mesh is sculpted, so there is little to recognise. It works best on parts made of flat and round faces.</PanelNote>
       )}

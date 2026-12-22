@@ -29,7 +29,10 @@ If the mesh has been thinned out, repaired or scanned, set **Mesh** to Rough or 
 | Six sides or fewer | No: that is a pocket, not a hole | Left in the mesh |
 | Other round faces and round edges | Counted in the summary | Left as facets (chamfers and fillets come next, #444, #445) |
 
-Recognition needs a mesh without gaps. One with gaps is refused with a message: repair it in a slicer first. A mesh
+Recognition needs a mesh without gaps. One with gaps is refused with a message that points to Check geometry, whose
+card offers Close holes and Remove loose bits (`docs/surfaces.md`). Once those have repaired the body, Recognise
+features reads it as it stands: the triangles come from the repaired body, not the file, and the converted body
+keeps the repair steps. Any other step on the body still turns it away. A mesh
 that is mostly sculpted (under a third of its surface flat or round) gets a note, since there is little to find.
 
 ## How it works

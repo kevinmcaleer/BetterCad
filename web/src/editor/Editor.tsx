@@ -96,6 +96,7 @@ import {
   type FinishFeature,
   type SurfaceFeature,
   type ModelDoc,
+  type Part,
   type PartKind,
   type PatternKind,
   type Vec3,
@@ -261,6 +262,8 @@ const LoftTool = lazy(() => import("../loft/LoftTool").then((m) => ({ default: m
 const SweepTool = lazy(() => import("../sweep/SweepTool").then((m) => ({ default: m.SweepTool })));
 const SurfaceTool = lazy(() => import("../surface/SurfaceTool").then((m) => ({ default: m.SurfaceTool })));
 const SplitTool = lazy(() => import("../split/SplitTool").then((m) => ({ default: m.SplitTool })));
+/** A mesh body Recognise features can read (#437): as it was imported, or with only repairs on it (#864, #865). */
+const asImported = (p: Part) => !!p.imported?.mesh && !p.copy && !p.ops?.some((o) => o.op !== "closeHoles" && o.op !== "removeLoose");
 const CheckTool = lazy(() => import("../check/CheckTool").then((m) => ({ default: m.CheckTool })));
 const RecogniseTool = lazy(() => import("../recognise/RecogniseTool").then((m) => ({ default: m.RecogniseTool })));
 const GearTool = lazy(() => import("../gear/GearBar").then((m) => ({ default: m.GearTool })));
@@ -2632,7 +2635,7 @@ export function Editor({ active = true, model, share: shareToken, sample, frame 
     openExport: () => setExportOpen(true),
     exportSteps: () => exportBuildSteps(),
     recognise: () => {
-      const meshes = parts.filter((p) => p.imported?.mesh && !p.ops?.length && !p.copy);
+      const meshes = parts.filter(asImported);
       const picked = meshes.filter((p) => selection.includes(p.id));
       const one = picked.length === 1 ? picked[0] : selection.length === 0 && meshes.length === 1 ? meshes[0] : null;
       if (!one)
@@ -4487,7 +4490,7 @@ export function Editor({ active = true, model, share: shareToken, sample, frame 
       ...(chosen.length === 2 && chosen.every((p) => isSpur(p.id))
         ? [{ id: "mesh-gears", label: "Mesh gears", icon: "gear" as const, onSelect: () => meshPicked(chosen.map((p) => p.id)) }]
         : []),
-      ...(chosen.length === 1 && chosen[0]!.imported?.mesh && !chosen[0]!.ops?.length && !chosen[0]!.copy
+      ...(chosen.length === 1 && asImported(chosen[0]!)
         ? [{ id: "recognise", label: "Recognise features…", icon: "shapes" as const, onSelect: () => startRecognise(chosen[0]!.id) }]
         : []),
       ...(chosen.length === 1 && !chosen[0]!.pcb

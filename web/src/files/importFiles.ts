@@ -111,7 +111,8 @@ export async function importFiles(files: File[], at: Vec3 | undefined, ctx: Impo
         ids ??= add(info.bodies.map((b) => ({ id: newId(), name: b.name || base })));
         made.push(...ids);
         if (format === "stl" || format === "3mf") meshFiles++;
-        if (info.bodies.some((b) => b.open)) notes.push(`${file.name} has holes in its mesh, so it can't be combined.`);
+        if (info.bodies.some((b) => b.open))
+          notes.push(`${file.name} has gaps or loose bits, so it can't be combined yet. Check geometry finds them and offers the fix.`);
         const tris = info.bodies.reduce((n, b) => n + (b.triangles ?? 0), 0);
         if (tris > BIG_MESH) notes.push(`${file.name} has ${tris.toLocaleString("en-GB")} triangles and may slow the view.`);
         show(meshes ? "Getting it ready to edit" : "Drawing it");
