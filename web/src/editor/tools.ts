@@ -36,6 +36,7 @@ export type ToolId =
   | "separate"
   | "smooth"
   | "weld"
+  | "remesh"
   | "tessellate"
   | "hole"
   | "mount"
@@ -226,6 +227,13 @@ export const TOOLS: Tool[] = [
     help: "Click a body to make a mesh of.",
   },
   {
+    id: "remesh",
+    label: "Remesh",
+    icon: "remesh",
+    title: "Rebuild a mesh in even triangles of a set size",
+    help: "Click a mesh to rebuild.",
+  },
+  {
     id: "weld",
     label: "Weld",
     icon: "weld",
@@ -329,6 +337,7 @@ export const TOOL_GROUPS: { id: string; label: string; tools: Tool[] }[] = [
       "separate",
       "smooth",
       "weld",
+      "remesh",
       "tessellate",
     ]),
   },

@@ -266,8 +266,9 @@ const SplitTool = lazy(() => import("../split/SplitTool").then((m) => ({ default
 const asImported = (p: Part) =>
   !!p.imported?.mesh &&
   !p.copy &&
-  !p.ops?.some((o) => o.op !== "closeHoles" && o.op !== "removeLoose" && o.op !== "reduce" && o.op !== "smooth" && o.op !== "weld");
+  !p.ops?.some((o) => o.op !== "closeHoles" && o.op !== "removeLoose" && o.op !== "reduce" && o.op !== "smooth" && o.op !== "weld" && o.op !== "remesh");
 const TessellateTool = lazy(() => import("../mesh/TessellateTool").then((m) => ({ default: m.TessellateTool })));
+const RemeshTool = lazy(() => import("../mesh/RemeshTool").then((m) => ({ default: m.RemeshTool })));
 const WeldTool = lazy(() => import("../mesh/WeldTool").then((m) => ({ default: m.WeldTool })));
 const SmoothTool = lazy(() => import("../mesh/SmoothTool").then((m) => ({ default: m.SmoothTool })));
 const SeparateTool = lazy(() => import("../mesh/SeparateTool").then((m) => ({ default: m.SeparateTool })));
@@ -1206,7 +1207,7 @@ export function Editor({ active = true, model, share: shareToken, sample, frame 
   const checkHelp =
     tool === "checkGeometry"
       ? checkUiHelp
-      : tool === "reduce" || tool === "separate" || tool === "smooth" || tool === "weld" || tool === "tessellate"
+      : tool === "reduce" || tool === "separate" || tool === "smooth" || tool === "weld" || tool === "remesh" || tool === "tessellate"
         ? reduceUiHelp
         : null;
 
@@ -5483,6 +5484,19 @@ export function Editor({ active = true, model, share: shareToken, sample, frame 
               {tool === "tessellate" && (
                 <Suspense fallback={null}>
                   <TessellateTool
+                    parts={parts}
+                    first={parts.find((p) => selection.includes(p.id))?.id ?? null}
+                    view={vp.ref}
+                    record={record}
+                    say={say}
+                    onHelp={setReduceHelp}
+                    onClose={() => setTool("select")}
+                  />
+                </Suspense>
+              )}
+              {tool === "remesh" && (
+                <Suspense fallback={null}>
+                  <RemeshTool
                     parts={parts}
                     first={parts.find((p) => selection.includes(p.id))?.id ?? null}
                     view={vp.ref}

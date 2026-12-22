@@ -17,7 +17,7 @@ export interface MeshToolProps {
 
 /** One mesh tool: a body to click, one number, and the timeline step OK records. */
 export interface MeshStep {
-  type: "reduce" | "smooth" | "weld" | "tessellate";
+  type: "reduce" | "smooth" | "weld" | "remesh" | "tessellate";
   title: string;
   icon: IconName;
   /** The body row's label and what it says before a body is picked. */
