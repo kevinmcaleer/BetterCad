@@ -189,6 +189,7 @@ const DRAW: Record<string, () => string> = {
   // A sheet with its hole filled in: the fill in the accent.
   untrim: () => poly([P(-7, -6, 0), P(7, -6, 0), P(7, 6, 0), P(-7, 6, 0)], TOP) + sheet([P(-3, -3, 0), P(3, -3, 0), P(3, 3, 0), P(-3, 3, 0)]),
   // A faceted solid with fewer, bigger facets: one face in the accent.
+  separate: () => box(-8, -4, -6, 6, 8, 9) + box(2, -4, -3, 6, 8, 9),
   reduce: () => box(-6, -6, -6, 12, 12, 12) + poly([P(-6, -6, 6), P(6, -6, 6), P(6, 6, 6)], HI),
   // A sheet with its hole filled in the accent.
   closeHoles: () => poly([P(-7, -6, 0), P(7, -6, 0), P(7, 6, 0), P(-7, 6, 0)], TOP) + poly([P(-3, -3, 0), P(3, -3, 0), P(3, 3, 0), P(-3, 3, 0)], HI),

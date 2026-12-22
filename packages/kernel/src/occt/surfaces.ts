@@ -554,6 +554,43 @@ export function removeLoose(oc: OC, source: TopoDS_Shape, under?: number): { sha
   });
 }
 
+/** A body's separate skins, biggest first; equal ones in the order of their lowest corners, so the order holds. */
+function skins(oc: OC, source: TopoDS_Shape): TopoDS_Shape[] {
+  const rows = elements(oc, source, "shell").map((s) => {
+    const q = boundingBox(oc, s);
+    return { s, min: q.min, across: Math.hypot(q.max[0] - q.min[0], q.max[1] - q.min[1], q.max[2] - q.min[2]) };
+  });
+  const near = (a: number, b: number) => Math.abs(a - b) < 1e-6;
+  rows.sort((a, b) => {
+    if (!near(a.across, b.across)) return b.across - a.across;
+    for (const i of [0, 1, 2]) if (!near(a.min[i]!, b.min[i]!)) return a.min[i]! - b.min[i]!;
+    return 0;
+  });
+  return rows.map((r) => r.s);
+}
+
+/**
+ * Separate (#893): one piece of a body that is several separate skins. `index` counts the pieces biggest first.
+ * With `others`, the result is the body without that many of the pieces after `index`: what the source keeps once
+ * each of them has become a body of its own. A closed skin on its own comes back as a solid.
+ */
+export function pieceOf(oc: OC, source: TopoDS_Shape, index: number, others = 0): TopoDS_Shape {
+  const all = skins(oc, source);
+  if (all.length < 2) throw new KernelError("failed", "This body is one piece, so there is nothing to separate.");
+  if (!all[index]) throw new KernelError("failed", `This body now has ${all.length} pieces, so this one is gone.`);
+  const keep = others ? all.filter((_s, i) => i <= index || i > index + others) : [all[index]!];
+  return guard(oc, "failed", "The pieces could not be separated.", () => {
+    const out =
+      keep.length === 1
+        ? keep[0]!
+        : sew(
+            oc,
+            keep.flatMap((k) => elements(oc, k, "face")),
+          );
+    return (openEdges(oc, out).length ? null : solidFrom(oc, out)) ?? out;
+  });
+}
+
 /**
  * A swept solid opened into a surface (#870): its flat end caps taken away, leaving the walls its outline swept.
  * `across` is the way an extrude went (its caps face along it); `round` the axis of a revolve (its caps face square

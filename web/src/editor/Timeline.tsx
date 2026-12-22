@@ -33,6 +33,7 @@ export const FEATURE_ICON: Record<Feature["type"], IconName> = {
   loft: "loft",
   sweep: "sweep",
   split: "split",
+  separate: "separate",
   hole: "hole",
   import: "upload",
   convert: "shapes",

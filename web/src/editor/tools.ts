@@ -33,6 +33,7 @@ export type ToolId =
   | "checkGeometry"
   | "closeHoles"
   | "reduce"
+  | "separate"
   | "hole"
   | "mount"
   | "gear"
@@ -215,6 +216,13 @@ export const TOOLS: Tool[] = [
     help: "Click an imported mesh to thin.",
   },
   {
+    id: "separate",
+    label: "Separate",
+    icon: "separate",
+    title: "Make a body for each separate piece of a body",
+    help: "Click a body made of separate pieces.",
+  },
+  {
     id: "closeHoles",
     label: "Close holes",
     icon: "closeHoles",
@@ -294,6 +302,7 @@ export const TOOL_GROUPS: { id: string; label: string; tools: Tool[] }[] = [
       "checkGeometry",
       "closeHoles",
       "reduce",
+      "separate",
     ]),
   },
 ];

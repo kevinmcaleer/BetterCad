@@ -70,6 +70,7 @@ const KNOWN: ReadonlySet<FeatureType> = new Set<FeatureType>([
   "loft",
   "sweep",
   "split",
+  "separate",
   "combine",
   "fillet",
   "chamfer",

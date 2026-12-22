@@ -67,10 +67,13 @@ The Mesh group on the Surface tab holds the tools that work on an imported mesh 
 | Tool | What it does |
 | --- | --- |
 | Reduce | Thins an imported STL or 3MF to a share of its triangles (50% unless you say) in the same shape, so a heavy mesh is lighter to work with. Open edges stay where they are. |
+| Separate | Makes a body for each piece of a body that touches no other piece: a download that is several parts in one file. It counts the pieces first; the biggest keeps the name and the others are named after it. Works on any body, not only meshes. |
 
 A mesh step works on the file's triangles before they are sewn into a body, so it comes before any other step on that body: Reduce first, then repairs, Recognise features and solid tools. Asked for later, it says so. This is the start of meshes that keep their triangles (#854): the step stores its setting, not a mesh, and the body after each step is kept by the builder like any other step, so scrubbing the timeline does not thin it again.
 
 Reduce is the `reduce` finish step (`size` is the percentage kept). The thinning is meshoptimizer's simplifier (MIT), in `packages/kernel/src/mesh/reduce.ts`: a chunk the kernel worker loads the first time a model has a mesh step, and hands to `ModelBuilder.meshTools`. The panel is `web/src/mesh/ReduceTool.tsx`, loaded when first opened. Not built: a target count or a largest deviation in mm, showing the distance moved, a picked area, a preview, and the triangle counts before and after (#888).
+
+Separate is the `separate` feature (`part`, and `bodies`: the new bodies, biggest piece first). Each new body is the source with a `piece` op (`index`), and the source gets `piece` with `others`, so pieces not asked for stay with it; the kernel side is `pieceOf` in `occt/surfaces.ts`, which orders the skins by size and then by lowest corner so the order holds when earlier steps change. The panel is `web/src/mesh/SeparateTool.tsx`, and counts with the same check Check geometry runs. Not built: separating a picked area or a face group, dropping small bits in the same step, and a preview that colours each piece (#893).
 
 ## How it's built
 

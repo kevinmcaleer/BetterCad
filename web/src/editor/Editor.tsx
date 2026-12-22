@@ -264,6 +264,7 @@ const SurfaceTool = lazy(() => import("../surface/SurfaceTool").then((m) => ({ d
 const SplitTool = lazy(() => import("../split/SplitTool").then((m) => ({ default: m.SplitTool })));
 /** A mesh body Recognise features can read (#437): as it was imported, or with only repairs on it (#864, #865). */
 const asImported = (p: Part) => !!p.imported?.mesh && !p.copy && !p.ops?.some((o) => o.op !== "closeHoles" && o.op !== "removeLoose" && o.op !== "reduce");
+const SeparateTool = lazy(() => import("../mesh/SeparateTool").then((m) => ({ default: m.SeparateTool })));
 const ReduceTool = lazy(() => import("../mesh/ReduceTool").then((m) => ({ default: m.ReduceTool })));
 const CheckTool = lazy(() => import("../check/CheckTool").then((m) => ({ default: m.CheckTool })));
 const RecogniseTool = lazy(() => import("../recognise/RecogniseTool").then((m) => ({ default: m.RecogniseTool })));
@@ -1196,7 +1197,7 @@ export function Editor({ active = true, model, share: shareToken, sample, frame 
   // Check geometry (#861) says what it is waiting for.
   const [checkUiHelp, setCheckHelp] = useState<string | null>(null);
   const [reduceUiHelp, setReduceHelp] = useState<string | null>(null);
-  const checkHelp = tool === "checkGeometry" ? checkUiHelp : tool === "reduce" ? reduceUiHelp : null;
+  const checkHelp = tool === "checkGeometry" ? checkUiHelp : tool === "reduce" || tool === "separate" ? reduceUiHelp : null;
 
   // Construction geometry (#265): the Construct menu arms the tool for one kind.
   const [constructKind, setConstructKind] = useState<ConstructKind | null>(null);
@@ -5464,6 +5465,22 @@ export function Editor({ active = true, model, share: shareToken, sample, frame 
                     failed={failed}
                     scope={scope}
                     onCancel={() => setTool("select")}
+                  />
+                </Suspense>
+              )}
+              {tool === "separate" && (
+                <Suspense fallback={null}>
+                  <SeparateTool
+                    doc={doc}
+                    at={at}
+                    parts={parts}
+                    first={parts.find((p) => selection.includes(p.id))?.id ?? null}
+                    call={kernel.call}
+                    view={vp.ref}
+                    record={record}
+                    say={say}
+                    onHelp={setReduceHelp}
+                    onClose={() => setTool("select")}
                   />
                 </Suspense>
               )}
