@@ -276,20 +276,23 @@ const HOLE = { drill: 3.2, inset: 3.5, clear: 3.5 };
 /**
  * Screw holes for a board Push to PCB has just made (#983), so it can be fixed in a case: one near each corner, in
  * the first clear spot along either edge from it. When fewer than three corners find room, the board grows by a
- * hole's width all round and the holes go in the corners. A board with holes already, or a schematic with mounting
- * hole parts of its own, is left as it is. Returns a new design.
+ * hole's width all round and the holes go in the corners. A board with holes already is left as it is; a schematic's
+ * own mounting hole parts are moved to those spots instead of adding holes (#998). Returns a new design.
  */
 export function addMountingHoles(d: ElectronicsDesign): ElectronicsDesign {
   if (!d.board || d.board.holes.length || d.board.standard) return d;
-  if (d.parts.some((p) => /mounting ?hole/i.test(d.defs[p.def]?.name ?? ""))) return d;
   const board = structuredClone(d.board);
-  mountingHoles(d, board);
+  // Mounting hole parts of the schematic's own go to the corners, where the holes would (#998); not among the parts.
+  const own = new Set(d.parts.filter((p) => /mounting ?hole/i.test(d.defs[p.def]?.name ?? "")).map((p) => p.id));
+  const parts = board.placements.filter((p) => own.has(p.part) && !p.locked);
+  if (own.size && !parts.length) return d;
+  mountingHoles(d, board, parts);
   return { ...d, board };
 }
 
-function mountingHoles(d: ElectronicsDesign, board: Board): void {
+function mountingHoles(d: ElectronicsDesign, board: Board, parts: Placement[] = []): void {
   const find = () => {
-    const taken = takenBoxes(d, board);
+    const taken = takenBoxes(d, { ...board, placements: board.placements.filter((p) => !parts.includes(p)) });
     const e = outlineBox(board);
     const clear = (x: number, y: number) =>
       !taken.some((b) => x + HOLE.clear > b.x1 && x - HOLE.clear < b.x2 && y + HOLE.clear > b.y1 && y - HOLE.clear < b.y2);
@@ -330,7 +333,8 @@ function mountingHoles(d: ElectronicsDesign, board: Board): void {
     }
     holes = find();
   }
-  for (const [x, y] of holes) board.holes.push({ id: eid("ho"), x: round(x), y: round(y), drill: HOLE.drill });
+  if (parts.length) holes.slice(0, parts.length).forEach(([x, y], i) => Object.assign(parts[i]!, { x: round(x), y: round(y) }));
+  else for (const [x, y] of holes) board.holes.push({ id: eid("ho"), x: round(x), y: round(y), drill: HOLE.drill });
 }
 
 /** What is already on the board, as boxes a new part must keep off: parts, tracks, vias, holes and keep-outs. */
