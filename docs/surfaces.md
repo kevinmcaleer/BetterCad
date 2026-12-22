@@ -33,6 +33,8 @@ A surface shows from both sides. Until it is thickened it has no volume and can'
 
 Check geometry, on the Surface tab under Check and on the Inspect tab, says what is wrong with a body's skin and changes nothing. Click a body. Three quick answers come first: is it closed, do its faces agree which way is out, and does it hold a volume. Then each kind of problem found, in plain words with a count; every one is drawn on the model, and clicking a row takes the view to it, then to the next place each time.
 
+The check also comes to you (#869). Importing a file with gaps says so and names Check geometry. Exporting to STL or 3MF warns when a body has gaps (a surface, or a mesh that holds no solid), with a Check geometry button that opens the card on that body; you can still export. Not built: a problem count in the import notice, a warning for a body that is inside out (importing already turns those the right way), and Geometry listed in the Inspect tab's Print group.
+
 | It finds | Which is |
 | --- | --- |
 | Holes | Runs of open edges, each a hole with the length of its rim |
