@@ -247,9 +247,9 @@ test("an STL whose seams almost meet is welded shut from Check geometry", async 
   await expect(card.getByText(/Nothing wrong found\./)).toBeVisible({ timeout: 30_000 });
 });
 
-/** A 20 x 4 x 4 mm bar as 12 long thin triangles. */
-function barStl(): string {
-  const c = (i: number) => [i & 1 ? 20 : 0, i & 2 ? 4 : 0, i & 4 ? 4 : 0];
+/** A 20 x 4 x 4 mm bar (times `by`) as 12 long thin triangles. */
+function barStl(by = 1): string {
+  const c = (i: number) => [i & 1 ? 20 * by : 0, i & 2 ? 4 * by : 0, i & 4 ? 4 * by : 0];
   const tris = [
     [0, 2, 3, 1],
     [4, 5, 7, 6],
@@ -300,7 +300,8 @@ test("an STL of long thin triangles is rebuilt with Remesh", async ({ page }) =>
   await expect(page.getByRole("group", { name: "Check geometry options" }).getByText(/Nothing wrong found\./)).toBeVisible({ timeout: 60_000 });
 });
 
-// Scale (#894, #160): an STL drawn in inches arrives 25.4 times too small; Scale puts it right and it stays sound.
+// Scale (#894, #160): an STL drawn in inches arrives 25.4 times too small; the import says so and where to go, Scale
+// puts it right and it stays sound.
 test("an STL drawn in inches is scaled to millimetres", async ({ page }) => {
   test.setTimeout(120_000);
   await page.setViewportSize({ width: 1400, height: 900 });
@@ -316,9 +317,13 @@ test("an STL drawn in inches is scaled to millimetres", async ({ page }) => {
       for (const type of ["dragenter", "dragover", "drop"])
         target.dispatchEvent(new DragEvent(type, { dataTransfer: dt, bubbles: true, cancelable: true, clientX: x, clientY: y }));
     },
-    { text: barStl(), x: box.x + box.width / 2, y: box.y + box.height / 2 },
+    { text: barStl(0.25), x: box.x + box.width / 2, y: box.y + box.height / 2 },
   );
-  await expect(page.getByText(/Imported 1 body from bar\.stl/)).toBeVisible({ timeout: 30_000 });
+  await expect(
+    page.getByText("bar.stl is only 5 mm across. If it was drawn in inches, Scale in the Surface tab's Mesh group makes it 25.4 times bigger."),
+  ).toBeVisible({
+    timeout: 30_000,
+  });
 
   await page.getByRole("tab", { name: "Surface" }).click();
   await page.getByRole("banner").getByRole("button", { name: "Mesh", exact: true }).click();

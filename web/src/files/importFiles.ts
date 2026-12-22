@@ -113,6 +113,12 @@ export async function importFiles(files: File[], at: Vec3 | undefined, ctx: Impo
         if (format === "stl" || format === "3mf") meshFiles++;
         if (info.bodies.some((b) => b.open))
           notes.push(`${file.name} has gaps or loose bits, so it can't be combined yet. Check geometry finds them and offers the fix.`);
+        // STL carries no units (#160): a part drawn in inches arrives 25.4 times too small. 3MF says its unit.
+        const across = format === "stl" && meshes ? sizeAcross(meshes.map((m) => m.triangles)) : 0;
+        if (looksLikeInches(across))
+          notes.push(
+            `${file.name} is only ${+across.toFixed(1)} mm across. If it was drawn in inches, Scale in the Surface tab's Mesh group makes it 25.4 times bigger.`,
+          );
         const tris = info.bodies.reduce((n, b) => n + (b.triangles ?? 0), 0);
         if (tris > BIG_MESH) notes.push(`${file.name} has ${tris.toLocaleString("en-GB")} triangles and may slow the view.`);
         show(meshes ? "Getting it ready to edit" : "Drawing it");
@@ -136,6 +142,25 @@ export async function importFiles(files: File[], at: Vec3 | undefined, ctx: Impo
   if (meshFiles && !ctx.reference) return ctx.say(`Imported ${what}. To change its holes, right-click it and choose Recognise features`);
   ctx.say(`Imported ${what}${ctx.reference ? " to design around" : ""}`, false, true);
 }
+
+/** The longest side of the box round every triangle given, mm as read. */
+export function sizeAcross(file: Float32Array[]): number {
+  const lo = [Infinity, Infinity, Infinity];
+  const hi = [-Infinity, -Infinity, -Infinity];
+  for (const f of file)
+    for (let i = 0; i < f.length; i++) {
+      const k = i % 3;
+      if (f[i]! < lo[k]!) lo[k] = f[i]!;
+      if (f[i]! > hi[k]!) hi[k] = f[i]!;
+    }
+  return Math.max(0, hi[0]! - lo[0]!, hi[1]! - lo[1]!, hi[2]! - lo[2]!);
+}
+
+/**
+ * Whether a unitless mesh this size was likely drawn in inches (#160): under 10 mm across, which is small for a
+ * printed part and ordinary for one measured in inches. Under 0.1 mm it is more likely metres, or broken.
+ */
+export const looksLikeInches = (across: number) => across > 0.1 && across < 10;
 
 /**
  * A file's own triangles as a mesh the view can draw, shifted as the kernel stands an import: the bottom centre of
