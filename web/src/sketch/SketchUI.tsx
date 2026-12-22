@@ -416,7 +416,11 @@ export function DimInput({
       setText(out);
       names.update(out, null);
       el.focus();
-      setTimeout(() => el.setSelectionRange(a + name.length, a + name.length), 0);
+      // After React has put the new text in. Not once more has been typed: the caret is already past it, and moving
+      // it back would put the next keys in the middle (clicking d1 then typing " / 2" quickly gave "d12 / ").
+      setTimeout(() => {
+        if (el.value === out) el.setSelectionRange(a + name.length, a + name.length);
+      }, 0);
     };
     return () => {
       insert.current = null;

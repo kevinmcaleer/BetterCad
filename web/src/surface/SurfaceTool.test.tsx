@@ -1,4 +1,4 @@
-import { fireEvent, render, screen } from "@testing-library/react";
+import { fireEvent, render, screen, within } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 import { SurfacePanel } from "./SurfaceTool";
 import type { SurfaceSession } from "./useSurface";
@@ -18,10 +18,10 @@ const session = (c: Partial<SurfaceSession>) =>
     setSide: vi.fn(),
     tangent: false,
     setTangent: vi.fn(),
-    heal: true,
+    gap: "heal",
     stretch: false,
     setStretch: vi.fn(),
-    setHeal: vi.fn(),
+    setGap: vi.fn(),
     tolerance: 0.01,
     setTolerance: vi.fn(),
     others: [],
@@ -233,15 +233,22 @@ describe("Delete face panel (#884)", () => {
     expect(screen.getByRole("button", { name: "OK" })).toHaveAttribute("aria-disabled", "true");
     unmount();
     const x = session({ tool: "deleteFace", part: "b", partName: "Box 1", refs: [2] });
-    const why = "The faces round these can't close the gap. Delete more of the feature's faces, or untick Heal to leave it open.";
+    const why = "The faces round these can't close the gap. Delete more of the feature's faces, or choose Fill or Open.";
     render(<SurfacePanel x={x} preview={{ bodies: null, busy: false, error: why }} onCancel={() => {}} />);
     expect(screen.getByText(why)).toBeInTheDocument();
-    const heal = screen.getByRole("checkbox", { name: "Heal" });
-    expect(heal).toBeChecked();
-    fireEvent.click(heal);
-    expect(x.setHeal).toHaveBeenCalledWith(false);
+    const gap = screen.getByRole("group", { name: "Gap" });
+    expect(within(gap).getByRole("button", { name: "Heal" })).toHaveAttribute("aria-pressed", "true");
+    fireEvent.click(within(gap).getByRole("button", { name: "Open" }));
+    expect(x.setGap).toHaveBeenCalledWith("open");
+    fireEvent.click(within(gap).getByRole("button", { name: "Fill" }));
+    expect(x.setGap).toHaveBeenCalledWith("fill");
     fireEvent.click(screen.getByRole("button", { name: "OK" }));
     expect(x.done).toHaveBeenCalled();
+  });
+  it("says what Fill does, the way that works on a mesh (#891)", () => {
+    render(<SurfacePanel x={session({ tool: "deleteFace", part: "c", partName: "bracket", refs: [4], gap: "fill" })} onCancel={() => {}} />);
+    expect(within(screen.getByRole("group", { name: "Gap" })).getByRole("button", { name: "Fill" })).toHaveAttribute("aria-pressed", "true");
+    expect(screen.getByText(/covers the gap with a flat patch/)).toBeInTheDocument();
   });
 });
 

@@ -57,7 +57,38 @@ describe("Delete face (#884)", () => {
   it("marks the step when the faces beside can't close the gap, or none is picked", () => {
     const flat = [0, 1, 2, 3, 4, 5, 6].find((i) => i !== round())!;
     const m = made(addFinish(scene(), { type: "deleteFace", part: "b", refs: [flat], size: 0 }, "df"));
-    expect(m.failed).toEqual([["df", "The faces round these can't close the gap. Delete more of the feature's faces, or untick Heal to leave it open."]]);
+    expect(m.failed).toEqual([["df", "The faces round these can't close the gap. Delete more of the feature's faces, or choose Fill or Open."]]);
     expect(build(addFinish(scene(), { type: "deleteFace", part: "b", refs: [], size: 0 }, "df")).failed.get("df")).toBe("Pick the faces to delete");
+  });
+
+  it("erases faces and fills the gap flat, where healing can't (#891)", () => {
+    const oneBox = changeParts(addPart(newDoc(), "box", "b"), ["b"], "size", { x: 20, y: 20, z: 20 });
+    const top = [0, 1, 2, 3, 4, 5].find((i) => {
+      const m = made(addFinish(oneBox, { type: "deleteFace", part: "b", refs: [i], size: 0, fill: true }, "ef"));
+      return !m.failed.length;
+    })!;
+    const doc = addFinish(oneBox, { type: "deleteFace", part: "b", refs: [top], size: 0, fill: true }, "ef");
+    const m = made(doc);
+    expect(m.failed).toEqual([]);
+    expect(m.open).toBeFalsy();
+    expect(m.measure).toMatchObject({ solids: 1, faces: 6 });
+    expect(m.measure!.volume).toBeCloseTo(8000, 3);
+    expect(featureSummary(doc, doc.features.at(-1)!)).toBe("1 face off Box 1, filled");
+    const back = loadBcad(saveBcad(doc));
+    expect("doc" in back && back.doc.features.at(-1)).toMatchObject({ type: "deleteFace", fill: true });
+  });
+  it("fills only the gap it made, and leaves a hole that was there", () => {
+    let doc = changeParts(addPart(newDoc(), "box", "b"), ["b"], "size", { x: 20, y: 20, z: 20 });
+    doc = addFinish(doc, { type: "deleteFace", part: "b", refs: [0], size: 0, open: true }, "off");
+    // Each face of the open box erased and filled in turn. The floor's gap touches no other, so the lid stays off:
+    // open, five faces. A wall's gap runs into the missing lid, and the two are filled as one.
+    const far = [0, 1, 2, 3, 4].map((i) => made(addFinish(doc, { type: "deleteFace", part: "b", refs: [i], size: 0, fill: true }, "ef")));
+    const kept = far.filter((m) => !m.failed.length && m.open && m.measure!.faces === 5);
+    expect(kept.length).toBeGreaterThanOrEqual(1);
+  });
+  it("refuses to erase every face", () => {
+    const doc = changeParts(addPart(newDoc(), "box", "b"), ["b"], "size", { x: 20, y: 20, z: 20 });
+    const m = made(addFinish(doc, { type: "deleteFace", part: "b", refs: [0, 1, 2, 3, 4, 5], size: 0, fill: true }, "ef"));
+    expect(new Map(m.failed).get("ef")).toMatch(/every face/);
   });
 });

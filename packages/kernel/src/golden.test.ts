@@ -41,6 +41,7 @@ import { plug } from "./occt/plug";
 import {
   boundaryFill,
   closeHoles,
+  eraseAndFill,
   removeLoose,
   pieceOf,
   splitAlong,
@@ -760,6 +761,16 @@ const cases: Record<string, (oc: OC) => TopoDS_Shape> = {
     const post = place(oc, cylinder(oc, { x: 8, y: 8, z: 10 }), { position: { x: 0, y: 0, z: 20 } });
     const b = boolean(oc, "join", box(oc, { x: 20, y: 20, z: 20 }), [post]);
     return deleteFaces(
+      oc,
+      b,
+      elements(oc, b, "face").flatMap((x, i) => (boundingBox(oc, x).max[2] > 20.01 ? [i] : [])),
+    );
+  },
+  // Erase and fill (#891): a post on a box erased, and the round gap it leaves in the top filled flat.
+  "erase-fill-boss": (oc) => {
+    const post = place(oc, cylinder(oc, { x: 8, y: 8, z: 10 }), { position: { x: 0, y: 0, z: 20 } });
+    const b = boolean(oc, "join", box(oc, { x: 20, y: 20, z: 20 }), [post]);
+    return eraseAndFill(
       oc,
       b,
       elements(oc, b, "face").flatMap((x, i) => (boundingBox(oc, x).max[2] > 20.01 ? [i] : [])),

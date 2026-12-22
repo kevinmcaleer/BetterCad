@@ -522,6 +522,37 @@ export function closeHoles(oc: OC, source: TopoDS_Shape, under?: number): Closed
 }
 
 /**
+ * Erase and fill (#891): the picked faces taken off a body, and the gaps they leave filled as Close holes fills
+ * them: one flat face where the rim lies in a plane, else a fan of flat triangles. Holes the body already had stay
+ * open. When nothing is left open the result is a solid.
+ */
+export function eraseAndFill(oc: OC, source: TopoDS_Shape, faceIndices: number[]): TopoDS_Shape {
+  const all = elements(oc, source, "face");
+  const gone = new Set(faceIndices.filter((i) => i >= 0 && i < all.length));
+  if (!gone.size) throw new KernelError("failed", "Pick at least one face to erase.");
+  if (gone.size >= all.length) throw new KernelError("failed", "That would erase every face. Leave some of the body.");
+  const key = (r: Rim) =>
+    r.corners
+      .map((p) => p.map((v) => Math.round(v * 1e4)).join(","))
+      .sort()
+      .join("|");
+  const before = new Set(isSurface(oc, source) ? rims(oc, source).rims.map(key) : []);
+  return guard(oc, "failed", "Those faces could not be erased and filled.", () => {
+    const rest = all.filter((_f, i) => !gone.has(i));
+    const cut = sew(oc, rest);
+    const found = rims(oc, cut);
+    const take = found.rims.filter((r) => !before.has(key(r)));
+    if (!take.length) throw new KernelError("failed", "The gap those faces leave has no closed rim to fill. Leave it open instead.");
+    const fills = take.flatMap((r) => {
+      const flat = flatFace(oc, r.loop);
+      return flat ? [flat] : fan(oc, r);
+    });
+    const out = sew(oc, [...elements(oc, cut, "face"), ...fills]);
+    return (openEdges(oc, out).length ? null : solidFrom(oc, out)) ?? out;
+  });
+}
+
+/**
  * Remove loose bits (#865): the separate skins of a body that are much smaller than it, taken away. A skin is loose
  * when it is under `under` mm across (left out: 2% of the body's size, as Check geometry counts them) and is not the
  * biggest. When one closed skin is left the result is a solid. Throws when there is nothing to remove.
@@ -1235,7 +1266,7 @@ export function boundaryFill(oc: OC, walls: TopoDS_Shape[], drop: V3[] = []): To
  * (the way Boundary fill finds its cells).
  */
 export function deleteFaces(oc: OC, solid: TopoDS_Shape, faceIndices: number[]): TopoDS_Shape {
-  const NO = "The faces round these can't close the gap. Delete more of the feature's faces, or untick Heal to leave it open.";
+  const NO = "The faces round these can't close the gap. Delete more of the feature's faces, or choose Fill or Open.";
   if (isSurface(oc, solid)) throw new KernelError("failed", "Healing needs a solid. Untick Heal to take faces off a surface.");
   const faces = elements(oc, solid, "face");
   const gone = new Set(faceIndices.filter((i) => i >= 0 && i < faces.length));
