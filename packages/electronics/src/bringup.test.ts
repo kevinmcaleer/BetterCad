@@ -155,6 +155,8 @@ describe("the board test script", () => {
     ]);
     expect(t.voltages[3]).toMatchObject({ min: 3.14, max: 3.47 });
     expect(t.script).toMatch(/# Before you run it, check the voltages/);
+    expect(t.script).toContain("BAT+ from the LiPo charger");
+    expect(t.script).toContain("3V3 from the 3.3 V regulator");
   });
 
   it("names supplies from their power symbols when no block says", () => {

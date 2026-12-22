@@ -162,7 +162,8 @@ function range(volts: string): { expect: string; min: number; max: number } | nu
   const v = Number(one[1]);
   return { expect: `${one[1]} V`, min: round(v * 0.95), max: round(v * 1.05) };
 }
-const lower = (s: string) => (/^[A-Z][a-z]/.test(s) ? s[0]!.toLowerCase() + s.slice(1) : s);
+/** "LiPo charger" stays, "USB-C power in" stays, "Two DC motors" becomes "two DC motors": only a plain first word drops its capital. */
+export const lower = (s: string) => (/^[A-Z][a-z]*(\s|$)/.test(s) ? s[0]!.toLowerCase() + s.slice(1) : s);
 const round = (v: number) => Math.round(v * 100) / 100;
 
 /** A supply's voltage from its name: 3V3, +5V, 12V, VBUS. */

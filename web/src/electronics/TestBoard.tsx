@@ -1,6 +1,6 @@
 import { useMemo, useState } from "react";
 import type { ElectronicsDesign } from "@bettercad/electronics";
-import { addTestPoints, boardTest } from "@bettercad/electronics/bringup";
+import { addTestPoints, boardTest, lower } from "@bettercad/electronics/bringup";
 import { Button, ESC, FeaturePanel, PanelNote, useEscape } from "@bettercad/ui";
 import type { EEdit } from "./actions";
 
@@ -85,7 +85,7 @@ export default function TestBoard({
                   <td>{v.at}</td>
                   <td>
                     {v.label}
-                    {v.from && <span className="bc-ec-test-from"> from the {v.from.charAt(0).toLowerCase() + v.from.slice(1)}</span>}
+                    {v.from && <span className="bc-ec-test-from"> from the {lower(v.from)}</span>}
                   </td>
                   <td>{v.expect.includes("to") ? v.expect : `${v.min} to ${v.max} V`}</td>
                 </tr>
