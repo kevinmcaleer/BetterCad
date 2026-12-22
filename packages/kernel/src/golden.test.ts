@@ -782,6 +782,27 @@ const cases: Record<string, (oc: OC) => TopoDS_Shape> = {
       oc,
       triangles(oc, cylinder(oc, { x: 20, y: 20, z: 20 }), 0.1, 1).map((v) => Math.round(v * 1e4) / 1e4),
     ).shape,
+  // Weld (#865): a 10 mm cube saved face by face, each 0.004 mm short of the edges, welded at 0.02 mm and sewn shut.
+  "weld-loose-cube": (oc) => {
+    const out: number[] = [];
+    for (const [n, u, v] of [
+      [0, 1, 2],
+      [1, 2, 0],
+      [2, 0, 1],
+    ] as const)
+      for (const side of [0, 10]) {
+        const p = (a: number, b: number) => {
+          const q = [0, 0, 0];
+          q[n] = side;
+          q[u] = a ? 9.996 : 0.004;
+          q[v] = b ? 9.996 : 0.004;
+          return q;
+        };
+        const quad = [p(0, 0), p(1, 0), p(1, 1), p(0, 1)];
+        for (const i of side ? [0, 1, 2, 0, 2, 3] : [0, 2, 1, 0, 3, 2]) out.push(...quad[i]!);
+      }
+    return meshSolid(oc, meshTools.weld(Float32Array.from(out), 0.02).triangles).shape;
+  },
   // Smooth (#890): a 20 mm ball's mesh smoothed at full strength and sewn back: the same triangles, the same size.
   "smooth-ball": (oc) => meshSolid(oc, meshTools.smooth(triangles(oc, sphere(oc, { x: 20, y: 20, z: 20 }), 0.05), 100).triangles).shape,
   // Remove loose bits (#865): a cube sewn from triangles with a 0.1 mm speck beside it; the speck goes, a solid is left.

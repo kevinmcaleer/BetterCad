@@ -190,6 +190,7 @@ const DRAW: Record<string, () => string> = {
   untrim: () => poly([P(-7, -6, 0), P(7, -6, 0), P(7, 6, 0), P(-7, 6, 0)], TOP) + sheet([P(-3, -3, 0), P(3, -3, 0), P(3, 3, 0), P(-3, 3, 0)]),
   // A faceted solid with fewer, bigger facets: one face in the accent.
   tessellate: () => box(-6, -6, -6, 12, 12, 12) + poly([P(-6, -6, 6), P(6, -6, 6), P(-6, 6, 6)], HI),
+  weld: () => box(-8, -5, -5, 8, 10, 9) + box(0, -5, -5, 8, 10, 9),
   smooth: () => box(-6, -6, -6, 12, 12, 6) + sheet([P(-6, -6, 4), P(6, -6, 4), P(6, 6, 4), P(-6, 6, 4)], 1.1),
   separate: () => box(-8, -4, -6, 6, 8, 9) + box(2, -4, -3, 6, 8, 9),
   reduce: () => box(-6, -6, -6, 12, 12, 12) + poly([P(-6, -6, 6), P(6, -6, 6), P(6, 6, 6)], HI),

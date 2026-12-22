@@ -262,6 +262,16 @@ function welded(t: Float32Array): Float32Array {
   return out;
 }
 
+/** The steps that work on a mesh's triangles (#854), by the name each goes by. */
+const MESH_STEP: Partial<Record<string, string>> = { reduce: "Reduce", smooth: "Smooth", weld: "Weld" };
+
+/** One mesh step run on triangles. */
+function meshStep(tools: MeshTools, t: Float32Array, o: BodyOp): Float32Array {
+  if (o.op === "smooth") return tools.smooth(t, o.size ?? 50).triangles;
+  if (o.op === "weld") return tools.weld(t, o.size ?? 0.01).triangles;
+  return tools.reduce(t, (o.size ?? 100) / 100);
+}
+
 const MESH_REFUSAL: Partial<Record<string, string>> = {
   fillet: "Imported meshes can't be filleted; use a STEP file for that",
   chamfer: "Imported meshes can't be chamfered; use a STEP file for that",
@@ -399,7 +409,7 @@ export class ModelBuilder {
     if (!p.imported?.mesh) throw new KernelError("failed", "Recognise features works on an imported STL or 3MF body.");
     const place = { position: p.position, rotation: p.rotation };
     // A repaired mesh (#864, #865) is read as it stands, from the body the repairs left; any other step changes too much.
-    if (p.copy || p.ops?.some((o) => o.op !== "closeHoles" && o.op !== "removeLoose" && o.op !== "reduce" && o.op !== "smooth"))
+    if (p.copy || p.ops?.some((o) => o.op !== "closeHoles" && o.op !== "removeLoose" && !MESH_STEP[o.op]))
       throw new KernelError("failed", "Recognise features reads a body as it was imported or repaired. Use it before other steps change the body.");
     if (p.ops?.length) {
       const made = this.solid(p);
@@ -483,7 +493,7 @@ export class ModelBuilder {
       t[i + 1] = file[i + 1]! + at.y;
       t[i + 2] = file[i + 2]! + at.z;
     }
-    for (const o of ops) t = o.op === "smooth" ? this.meshTools.smooth(t, o.size ?? 50).triangles : this.meshTools.reduce(t, (o.size ?? 100) / 100);
+    for (const o of ops) t = meshStep(this.meshTools, t, o);
     return meshSolid(this.oc, t);
   }
 
@@ -714,18 +724,18 @@ export class ModelBuilder {
             open = isSurface(oc, s);
             namer.off = true;
             faces = null;
-          } else if (o.op === "reduce" || o.op === "smooth") {
-            const name = o.op === "reduce" ? "Reduce" : "Smooth";
+          } else if (o.op === "reduce" || o.op === "smooth" || o.op === "weld") {
+            const name = MESH_STEP[o.op]!;
             const before = ops.slice(0, i);
             if ((!p.imported?.mesh && !before.some((x) => x.op === "tessellate")) || p.copy)
               throw new KernelError("failed", `${name} works on a mesh: an imported STL or 3MF, or a body after Tessellate. This body is not one.`);
             let made: { shape: TopoDS_Shape; open: boolean };
-            if (p.imported?.mesh && before.every((x) => x.op === "reduce" || x.op === "smooth")) made = this.meshAfter(p, ops.slice(0, i + 1));
+            if (p.imported?.mesh && before.every((x) => MESH_STEP[x.op])) made = this.meshAfter(p, ops.slice(0, i + 1));
             else {
               // After other steps, or on a tessellated body: the triangles the body is made of now.
               if (!this.meshTools) throw new KernelError("failed", "The mesh tools are still loading. Try again in a moment.");
               const t = welded(triangles(oc, s, 1e-3));
-              made = meshSolid(oc, o.op === "smooth" ? this.meshTools.smooth(t, o.size ?? 50).triangles : this.meshTools.reduce(t, (o.size ?? 100) / 100));
+              made = meshSolid(oc, meshStep(this.meshTools, t, o));
             }
             s = made.shape;
             open = made.open;

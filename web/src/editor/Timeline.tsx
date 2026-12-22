@@ -28,6 +28,7 @@ export const FEATURE_ICON: Record<Feature["type"], IconName> = {
   removeLoose: "checkGeometry",
   reduce: "reduce",
   smooth: "smooth",
+  weld: "weld",
   tessellate: "tessellate",
   surface: "offsetSurface",
   decal: "image",
