@@ -34,6 +34,10 @@ export interface ExportDialogProps {
   bodies?: string[];
   /** What those bodies are, from a component's or the model's menu: the title and file names use it. */
   name?: string;
+  /** The bodies with open edges (#869): a surface, or a mesh with gaps. A slicer may print them wrong. */
+  gaps?: string[];
+  /** Leave the dialog and check this body's geometry. */
+  onCheck?: (id: string) => void;
 }
 
 type What = "all" | "selected" | "each";
@@ -150,6 +154,8 @@ export function ExportDialog(p: ExportDialogProps) {
   }, [open, call, req]);
 
   const chosen = what === "selected" || pinned ? p.parts.filter((x) => picked.includes(x.id)) : p.parts;
+  // Open bodies among them (#869): a slicer needs a closed skin.
+  const leaky = chosen.filter((x) => p.gaps?.includes(x.id));
   // A single body's files are named after the body.
   const name = p.name ?? (pinned?.length === 1 ? (chosen[0]?.name ?? p.doc.name) : p.doc.name);
 
@@ -332,6 +338,17 @@ export function ExportDialog(p: ExportDialogProps) {
             }
           >
             {est.skipped === 1 ? "1 hole shape wasn't" : `${est.skipped} hole shapes weren't`} exported. Group them with a solid first.
+          </Banner>
+        )}
+        {leaky.length > 0 && (format === "stl" || format === "3mf") && (
+          <Banner
+            tone="warn"
+            action={
+              p.onCheck && <Button size="dense" label="Check geometry" title={`Find the gaps in ${leaky[0]!.name}`} onClick={() => p.onCheck!(leaky[0]!.id)} />
+            }
+          >
+            {leaky.length === 1 ? `${leaky[0]!.name} has` : `${leaky.length} bodies have`} gaps, so a slicer may print {leaky.length === 1 ? "it" : "them"}{" "}
+            wrong. You can still export.
           </Banner>
         )}
         {busy && <progress className="bc-progress" aria-label="Exporting" />}

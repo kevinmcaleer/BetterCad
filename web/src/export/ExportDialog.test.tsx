@@ -71,3 +71,55 @@ describe("ExportDialog for one body", () => {
     expect(screen.getByRole("button", { name: "All bodies" })).toBeTruthy();
   });
 });
+
+describe("ExportDialog and bodies with gaps (#869)", () => {
+  const open = (gaps: string[], bodies?: string[]) => {
+    const onCheck = vi.fn();
+    const call = vi.fn((method: string) => {
+      const v =
+        method === "estimate" ? { solids: 1, triangles: 1200, bytes: 60_000, skipped: 0 } : { files: [{ name: "Wheel.stl", bytes: new Uint8Array([1]) }] };
+      return Object.assign(Promise.resolve(v), { cancel: vi.fn() });
+    });
+    const files = { saveFiles: vi.fn(async (f: { name: string }[]) => ({ names: f.map((x) => x.name) })) } as unknown as FileStore;
+    render(
+      <ExportDialog
+        open
+        onClose={vi.fn()}
+        doc={{ ...newDoc(), name: "Rover" }}
+        upTo={0}
+        parts={parts}
+        selection={[]}
+        call={call as never}
+        files={files}
+        say={vi.fn()}
+        onGroup={vi.fn()}
+        bodies={bodies}
+        gaps={gaps}
+        onCheck={onCheck}
+      />,
+    );
+    return { call, onCheck };
+  };
+  it("warns that a body with gaps may print wrong, offers the check, and still exports", async () => {
+    const { call, onCheck } = open(["a"], ["a"]);
+    fireEvent.click(screen.getByRole("button", { name: "STL" }));
+    expect(screen.getByText("Wheel has gaps, so a slicer may print it wrong. You can still export.")).toBeInTheDocument();
+    await waitFor(() => expect(screen.getByText(/triangles/)).toBeInTheDocument());
+    fireEvent.click(screen.getByRole("button", { name: "Export" }));
+    await waitFor(() => expect(call).toHaveBeenCalledWith("export", expect.objectContaining({ bodies: ["a"] })));
+    fireEvent.click(screen.getByRole("button", { name: "Check geometry" }));
+    expect(onCheck).toHaveBeenCalledWith("a");
+  });
+  it("counts several, says nothing for sound bodies, and nothing for STEP", () => {
+    open(["a", "b"]);
+    fireEvent.click(screen.getByRole("button", { name: "STL" }));
+    expect(screen.getByText("2 bodies have gaps, so a slicer may print them wrong. You can still export.")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "STEP" }));
+    expect(screen.queryByText(/gaps/)).not.toBeInTheDocument();
+  });
+  it("says nothing when the body exported is sound", () => {
+    open(["b"], ["a"]);
+    fireEvent.click(screen.getByRole("button", { name: "STL" }));
+    expect(screen.queryByText(/gaps/)).not.toBeInTheDocument();
+  });
+});
