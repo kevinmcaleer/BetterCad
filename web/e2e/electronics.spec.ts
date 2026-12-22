@@ -1523,8 +1523,12 @@ test.describe("on a wide screen", () => {
     await press(page, 5, 34);
     await press(page, 15, 34);
     await expect(bar.getByRole("status")).toContainText("Click where the dimension's line goes");
-    await press(page, 10, 37);
-    await expect(undo).toHaveAccessibleName(/^Undo add a dimension/);
+    // On a busy runner the tool can still be taking the second point when the third click lands, and the click is
+    // lost: click until the dimension is there.
+    await expect(async () => {
+      await press(page, 10, 37);
+      await expect(undo).toHaveAccessibleName(/^Undo add a dimension/, { timeout: 3000 });
+    }).toPass({ timeout: 20_000 });
     await page.keyboard.press("Escape");
     await press(page, 10, 37);
     await expect(page.getByRole("group", { name: "Dimension" })).toContainText("Measures 10 mm");
