@@ -1,4 +1,5 @@
 import { sketchView } from "../sketchView";
+import { REMESH_LIMIT, remeshCount } from "../mesh/remesh";
 import type { TopoDS_Shape } from "replicad-opencascadejs";
 import type { OC } from "./oc";
 import {
@@ -263,12 +264,18 @@ function welded(t: Float32Array): Float32Array {
 }
 
 /** The steps that work on a mesh's triangles (#854), by the name each goes by. */
-const MESH_STEP: Partial<Record<string, string>> = { reduce: "Reduce", smooth: "Smooth", weld: "Weld" };
+const MESH_STEP: Partial<Record<string, string>> = { reduce: "Reduce", smooth: "Smooth", weld: "Weld", remesh: "Remesh" };
 
 /** One mesh step run on triangles. */
 function meshStep(tools: MeshTools, t: Float32Array, o: BodyOp): Float32Array {
   if (o.op === "smooth") return tools.smooth(t, o.size ?? 50).triangles;
   if (o.op === "weld") return tools.weld(t, o.size ?? 0.01).triangles;
+  if (o.op === "remesh") {
+    const n = remeshCount(t, o.size ?? 2);
+    if (n > REMESH_LIMIT)
+      throw new KernelError("failed", `That edge length would make about ${Math.round(n / 1000) * 1000} triangles, too many to work with. Use a longer one.`);
+    return tools.remesh(t, o.size ?? 2).triangles;
+  }
   return tools.reduce(t, (o.size ?? 100) / 100);
 }
 
@@ -724,7 +731,7 @@ export class ModelBuilder {
             open = isSurface(oc, s);
             namer.off = true;
             faces = null;
-          } else if (o.op === "reduce" || o.op === "smooth" || o.op === "weld") {
+          } else if (o.op === "reduce" || o.op === "smooth" || o.op === "weld" || o.op === "remesh") {
             const name = MESH_STEP[o.op]!;
             const before = ops.slice(0, i);
             if ((!p.imported?.mesh && !before.some((x) => x.op === "tessellate")) || p.copy)

@@ -1,5 +1,6 @@
 import { MeshoptSimplifier } from "meshoptimizer/meshopt_simplifier.module.js";
 import { smooth } from "./smooth";
+import { remesh } from "./remesh";
 import { weld } from "./weld";
 
 /** The mesh steps that need code loaded on demand: the model builder is handed these once they are ready. */
@@ -10,6 +11,8 @@ export interface MeshTools {
   smooth(triangles: Float32Array, strength: number): { triangles: Float32Array; moved: number };
   /** Corners within `distance` mm made one corner, so seams that almost meet do (#865). */
   weld(triangles: Float32Array, distance: number): { triangles: Float32Array; moved: number; dropped: number };
+  /** The triangles rebuilt with edges about `length` mm long (#889). Sharp edges and open rims keep their line. */
+  remesh(triangles: Float32Array, length: number): { triangles: Float32Array; sharp: number };
 }
 
 /** Corners in exactly the same place made one, so the triangles share edges: positions, and three numbers a triangle. */
@@ -44,5 +47,5 @@ function reduce(t: Float32Array, keep: number): Float32Array {
 /** Loads the simplifier (a small WebAssembly module inside its script) and hands back the mesh tools. */
 export async function loadMeshTools(): Promise<MeshTools> {
   await MeshoptSimplifier.ready;
-  return { reduce, smooth, weld };
+  return { reduce, smooth, weld, remesh };
 }

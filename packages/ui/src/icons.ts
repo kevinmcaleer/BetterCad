@@ -158,6 +158,8 @@ export const untrim = "M3 12l9-5 9 5-9 5zM12 10.2a2.6 1.5 0 1 0 0 3.6 2.6 1.5 0 
 export const reduce = "M12 3l8 5v8l-8 5-8-5V8zM4 8l8 5 8-5M12 13v8";
 /** Tessellate (#896): a square cut into triangles. */
 export const tessellate = "M4 4h16v16H4zM4 4l16 16M12 4v16M4 12h16";
+/** Remesh (#889): a square of even triangles. */
+export const remesh = "M4 4h16v16H4zM4 12h16M12 4v16M4 12l8-8M12 20l8-8M4 20l16-16";
 /** Weld (#865): two edges drawn together at a point. */
 export const weld = "M3 6l9 6-9 6M21 6l-9 6 9 6M12 9v6";
 /** Smooth (#890): a jagged line over the even curve it becomes. */
@@ -393,6 +395,7 @@ export const ICONS = {
   separate,
   smooth,
   weld,
+  remesh,
   tessellate,
   ruled,
   deleteFace,

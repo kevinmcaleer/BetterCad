@@ -246,3 +246,56 @@ test("an STL whose seams almost meet is welded shut from Check geometry", async 
   await expect(page.getByRole("button", { name: /^Weld 1, Corners of cube within 0\.01 mm made one/ })).toBeVisible();
   await expect(card.getByText(/Nothing wrong found\./)).toBeVisible({ timeout: 30_000 });
 });
+
+/** A 20 x 4 x 4 mm bar as 12 long thin triangles. */
+function barStl(): string {
+  const c = (i: number) => [i & 1 ? 20 : 0, i & 2 ? 4 : 0, i & 4 ? 4 : 0];
+  const tris = [
+    [0, 2, 3, 1],
+    [4, 5, 7, 6],
+    [0, 1, 5, 4],
+    [2, 6, 7, 3],
+    [0, 4, 6, 2],
+    [1, 3, 7, 5],
+  ].flatMap(([a, b, d, e]) => [
+    [c(a!), c(b!), c(d!)],
+    [c(a!), c(d!), c(e!)],
+  ]);
+  const tri = (t: number[][]) => `facet normal 0 0 0\n outer loop\n${t.map((v) => `  vertex ${v.join(" ")}`).join("\n")}\n endloop\nendfacet\n`;
+  return `solid bar\n${tris.map(tri).join("")}endsolid bar\n`;
+}
+
+// Remesh (#889): an STL of long thin triangles is rebuilt in even ones from the Mesh group's drop-down, and stays sound.
+test("an STL of long thin triangles is rebuilt with Remesh", async ({ page }) => {
+  test.setTimeout(120_000);
+  await page.setViewportSize({ width: 1400, height: 900 });
+  await page.addInitScript(() => localStorage.removeItem("bettercad.toolbar"));
+  await page.goto("/");
+  await expect(page.locator(".bc-view-engine")).toHaveCount(0, { timeout: 60_000 });
+  const box = (await page.getByTestId("view-canvas").boundingBox())!;
+  await page.evaluate(
+    ({ text, x, y }) => {
+      const dt = new DataTransfer();
+      dt.items.add(new File([text], "bar.stl"));
+      const target = document.querySelector("[data-testid='view-canvas']")!;
+      for (const type of ["dragenter", "dragover", "drop"])
+        target.dispatchEvent(new DragEvent(type, { dataTransfer: dt, bubbles: true, cancelable: true, clientX: x, clientY: y }));
+    },
+    { text: barStl(), x: box.x + box.width / 2, y: box.y + box.height / 2 },
+  );
+  await expect(page.getByText(/Imported 1 body from bar\.stl/)).toBeVisible({ timeout: 30_000 });
+
+  await page.getByRole("tab", { name: "Surface" }).click();
+  await page.getByRole("banner").getByRole("button", { name: "Mesh", exact: true }).click();
+  await page
+    .getByRole("menu", { name: "Mesh tools" })
+    .getByRole("menuitem", { name: /^Remesh/ })
+    .click();
+  const panel = page.getByRole("group", { name: "Remesh options" });
+  await expect(panel.getByText("bar")).toBeVisible({ timeout: 20_000 });
+  await panel.getByRole("button", { name: "OK" }).click();
+  await expect(page.getByText("Rebuilt bar in even triangles, edges about 2 mm")).toBeVisible();
+  await expect(page.getByRole("button", { name: /^Remesh 1, bar rebuilt in even triangles, edges about 2 mm/ })).toBeVisible();
+  await page.getByRole("button", { name: /^Check geometry/ }).click();
+  await expect(page.getByRole("group", { name: "Check geometry options" }).getByText(/Nothing wrong found\./)).toBeVisible({ timeout: 60_000 });
+});

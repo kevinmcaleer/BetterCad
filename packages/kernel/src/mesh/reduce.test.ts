@@ -211,3 +211,42 @@ describe("Weld as a timeline step (#865)", () => {
     expect(builder().build(plain).failed[0]?.[1]).toBe("Weld works on a mesh: an imported STL or 3MF, or a body after Tessellate. This body is not one.");
   }, 120_000);
 });
+
+describe("Remesh as a timeline step (#889)", () => {
+  /** A 20 x 4 x 4 mm box (times `by`) as 12 long thin triangles, imported as the STL body "m". */
+  function thin(by = 1): ModelDoc {
+    const c = (i: number) => [i & 1 ? 20 * by : 0, i & 2 ? 4 * by : 0, i & 4 ? 4 * by : 0];
+    const out: number[] = [];
+    for (const q of [
+      [0, 2, 3, 1],
+      [4, 5, 7, 6],
+      [0, 1, 5, 4],
+      [2, 6, 7, 3],
+      [0, 4, 6, 2],
+      [1, 3, 7, 5],
+    ])
+      for (const i of [0, 1, 2, 0, 2, 3]) out.push(...c(q[i]!));
+    return imported(Float32Array.from(out));
+  }
+  it("rebuilds an import in even triangles: still one sound solid of the same size", () => {
+    const m = builder();
+    const doc = addFinish(thin(), { type: "remesh", part: "m", refs: [], size: 2 }, "r1");
+    expect(doc.features.at(-1)!.name).toBe("Remesh 1");
+    expect(featureSummary(doc, doc.features.at(-1)!)).toBe("ball rebuilt in even triangles, edges about 2 mm");
+    const r = m.build(doc);
+    expect(r.failed).toEqual([]);
+    expect(r.bodies[0]!.measure.solids).toBe(1);
+    const after = m.checkGeometry(doc, undefined, "m", checkMesh);
+    expect(after).toMatchObject({ closed: true, outward: true, shells: 1, problems: [] });
+    expect(after.volume).toBeCloseTo(320, 1);
+  }, 120_000);
+  it("says what is wrong: a length out of range, too many triangles, a body that is no mesh", () => {
+    expect([...build(addFinish(thin(), { type: "remesh", part: "m", refs: [], size: 0 }, "r1")).failed.values()]).toEqual([
+      "Set the edge length between 0.1 mm and 50 mm",
+    ]);
+    const fine = builder().build(addFinish(thin(10), { type: "remesh", part: "m", refs: [], size: 0.1 }, "r1"));
+    expect(fine.failed[0]?.[1]).toMatch(/^That edge length would make about \d+ triangles, too many to work with\. Use a longer one\.$/);
+    const plain = addFinish(addPart(newDoc("Box"), "box", "b"), { type: "remesh", part: "b", refs: [], size: 2 }, "r1");
+    expect(builder().build(plain).failed[0]?.[1]).toBe("Remesh works on a mesh: an imported STL or 3MF, or a body after Tessellate. This body is not one.");
+  }, 120_000);
+});

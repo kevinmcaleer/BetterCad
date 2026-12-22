@@ -803,6 +803,21 @@ const cases: Record<string, (oc: OC) => TopoDS_Shape> = {
       }
     return meshSolid(oc, meshTools.weld(Float32Array.from(out), 0.02).triangles).shape;
   },
+  // Remesh (#889): a 20 x 4 x 4 mm box of 12 long thin triangles rebuilt with 2 mm edges and sewn back: the same box.
+  "remesh-thin-box": (oc) => {
+    const c = (i: number) => [i & 1 ? 20 : 0, i & 2 ? 4 : 0, i & 4 ? 4 : 0];
+    const out: number[] = [];
+    for (const q of [
+      [0, 2, 3, 1],
+      [4, 5, 7, 6],
+      [0, 1, 5, 4],
+      [2, 6, 7, 3],
+      [0, 4, 6, 2],
+      [1, 3, 7, 5],
+    ])
+      for (const i of [0, 1, 2, 0, 2, 3]) out.push(...c(q[i]!));
+    return meshSolid(oc, meshTools.remesh(Float32Array.from(out), 2).triangles).shape;
+  },
   // Smooth (#890): a 20 mm ball's mesh smoothed at full strength and sewn back: the same triangles, the same size.
   "smooth-ball": (oc) => meshSolid(oc, meshTools.smooth(triangles(oc, sphere(oc, { x: 20, y: 20, z: 20 }), 0.05), 100).triangles).shape,
   // Remove loose bits (#865): a cube sewn from triangles with a 0.1 mm speck beside it; the speck goes, a solid is left.
