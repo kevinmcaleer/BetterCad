@@ -371,6 +371,6 @@ test("a body is made a mesh with Tessellate, then smoothed", async ({ page }) =>
   // Both steps built: the body still checks as one closed skin.
   await page.getByRole("button", { name: /^Check geometry/ }).click();
   const card = page.getByRole("group", { name: "Check geometry options" });
-  await ed.view.clickUntil(0, 0, 10, card.getByText("Cylinder 1"));
+  await ed.view.clickUntil(0, 0, 10, card.getByText("Cylinder 1", { exact: true }));
   await expect(card.getByText(/Nothing wrong found\./)).toBeVisible({ timeout: 30_000 });
 });
