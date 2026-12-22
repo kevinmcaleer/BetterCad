@@ -135,7 +135,11 @@ async function pump() {
       if (!builder) throw new KernelError("kernel-crashed", "The geometry engine is not running.");
       // A model with a mesh step (#854) needs the mesh tools, loaded the first time one turns up.
       const doc = (req.params as { doc?: { features?: { type: string }[] } } | undefined)?.doc;
-      if (builder && !builder.meshTools && doc?.features?.some((f) => f.type === "reduce" || f.type === "smooth" || f.type === "weld" || f.type === "remesh")) {
+      if (
+        builder &&
+        !builder.meshTools &&
+        doc?.features?.some((f) => f.type === "reduce" || f.type === "smooth" || f.type === "weld" || f.type === "remesh" || f.type === "scale")
+      ) {
         const { loadMeshTools } = await import("./mesh/reduce");
         builder.meshTools = await loadMeshTools();
       }

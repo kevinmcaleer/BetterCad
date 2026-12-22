@@ -250,3 +250,40 @@ describe("Remesh as a timeline step (#889)", () => {
     expect(builder().build(plain).failed[0]?.[1]).toBe("Remesh works on a mesh: an imported STL or 3MF, or a body after Tessellate. This body is not one.");
   }, 120_000);
 });
+
+describe("Scale as a timeline step (#894)", () => {
+  /** A 1 inch cube saved as if inches were millimetres: 1 x 1 x 1, standing on the floor, imported as the STL body "m". */
+  function inch(): ModelDoc {
+    const c = (i: number) => [i & 1 ? 1 : 0, i & 2 ? 1 : 0, i & 4 ? 1 : 0];
+    const out: number[] = [];
+    for (const q of [
+      [0, 2, 3, 1],
+      [4, 5, 7, 6],
+      [0, 1, 5, 4],
+      [2, 6, 7, 3],
+      [0, 4, 6, 2],
+      [1, 3, 7, 5],
+    ])
+      for (const i of [0, 1, 2, 0, 2, 3]) out.push(...c(q[i]!));
+    return imported(Float32Array.from(out));
+  }
+  it("turns an inch cube into 25.4 mm, still one sound solid", () => {
+    const m = builder();
+    const doc = addFinish(inch(), { type: "scale", part: "m", refs: [], size: 2540 }, "s1");
+    expect(doc.features.at(-1)!.name).toBe("Scale 1");
+    expect(featureSummary(doc, doc.features.at(-1)!)).toBe("ball scaled to 2540% of its size");
+    const r = m.build(doc);
+    expect(r.failed).toEqual([]);
+    expect(r.bodies[0]!.measure.solids).toBe(1);
+    const after = m.checkGeometry(doc, undefined, "m", checkMesh);
+    expect(after).toMatchObject({ closed: true, outward: true, shells: 1, problems: [] });
+    expect(after.volume).toBeCloseTo(25.4 ** 3, 0);
+  }, 120_000);
+  it("says what is wrong: a scale out of range, a body that is no mesh", () => {
+    expect([...build(addFinish(inch(), { type: "scale", part: "m", refs: [], size: 0 }, "s1")).failed.values()]).toEqual([
+      "Set the scale between 1% and 10,000%",
+    ]);
+    const plain = addFinish(addPart(newDoc("Box"), "box", "b"), { type: "scale", part: "b", refs: [], size: 200 }, "s1");
+    expect(builder().build(plain).failed[0]?.[1]).toBe("Scale works on a mesh: an imported STL or 3MF, or a body after Tessellate. This body is not one.");
+  }, 120_000);
+});

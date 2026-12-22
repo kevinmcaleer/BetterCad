@@ -299,3 +299,38 @@ test("an STL of long thin triangles is rebuilt with Remesh", async ({ page }) =>
   await page.getByRole("button", { name: /^Check geometry/ }).click();
   await expect(page.getByRole("group", { name: "Check geometry options" }).getByText(/Nothing wrong found\./)).toBeVisible({ timeout: 60_000 });
 });
+
+// Scale (#894, #160): an STL drawn in inches arrives 25.4 times too small; Scale puts it right and it stays sound.
+test("an STL drawn in inches is scaled to millimetres", async ({ page }) => {
+  test.setTimeout(120_000);
+  await page.setViewportSize({ width: 1400, height: 900 });
+  await page.addInitScript(() => localStorage.removeItem("bettercad.toolbar"));
+  await page.goto("/");
+  await expect(page.locator(".bc-view-engine")).toHaveCount(0, { timeout: 60_000 });
+  const box = (await page.getByTestId("view-canvas").boundingBox())!;
+  await page.evaluate(
+    ({ text, x, y }) => {
+      const dt = new DataTransfer();
+      dt.items.add(new File([text], "bar.stl"));
+      const target = document.querySelector("[data-testid='view-canvas']")!;
+      for (const type of ["dragenter", "dragover", "drop"])
+        target.dispatchEvent(new DragEvent(type, { dataTransfer: dt, bubbles: true, cancelable: true, clientX: x, clientY: y }));
+    },
+    { text: barStl(), x: box.x + box.width / 2, y: box.y + box.height / 2 },
+  );
+  await expect(page.getByText(/Imported 1 body from bar\.stl/)).toBeVisible({ timeout: 30_000 });
+
+  await page.getByRole("tab", { name: "Surface" }).click();
+  await page.getByRole("banner").getByRole("button", { name: "Mesh", exact: true }).click();
+  await page
+    .getByRole("menu", { name: "Mesh tools" })
+    .getByRole("menuitem", { name: /^Scale/ })
+    .click();
+  const panel = page.getByRole("group", { name: "Scale options" });
+  await expect(panel.getByText("bar", { exact: true })).toBeVisible({ timeout: 20_000 });
+  await panel.getByRole("button", { name: "OK" }).click();
+  await expect(page.getByText("Scaled bar to 2540% of its size")).toBeVisible();
+  await expect(page.getByRole("button", { name: /^Scale 1, bar scaled to 2540% of its size/ })).toBeVisible();
+  await page.getByRole("button", { name: /^Check geometry/ }).click();
+  await expect(page.getByRole("group", { name: "Check geometry options" }).getByText(/Nothing wrong found\./)).toBeVisible({ timeout: 60_000 });
+});

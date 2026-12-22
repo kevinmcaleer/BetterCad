@@ -89,6 +89,7 @@ const KNOWN: ReadonlySet<FeatureType> = new Set<FeatureType>([
   "smooth",
   "weld",
   "remesh",
+  "scale",
   "tessellate",
   "surface",
   "hole",
