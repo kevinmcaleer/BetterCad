@@ -114,8 +114,8 @@ export interface AskArgs extends AgentEvents {
   system?: string;
 }
 
-/** How many times the AI may call tools in one answer before it is stopped. */
-export const MAX_ROUNDS = 30;
+/** How many times the AI may call tools in one answer before it is stopped. A whole board, with its parts explained, ticked off and read again by a second reader, takes about 30. */
+export const MAX_ROUNDS = 40;
 
 export class AiError extends Error {
   /** The key itself was the problem: Ask AI opens its setup so it can be pasted again. */

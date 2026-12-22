@@ -63,7 +63,15 @@ export interface ToolOutcome {
   plan?: { steps?: string[]; done?: number[] };
   /** The request is for a circuit board: Ask AI opens Electronics and asks again there, starting from the schematic. */
   electronics?: boolean;
+  /** Something to show the person in the chat as it is: the parts and what each is for, the request ticked off, a second opinion. */
+  card?: AiCard;
 }
+
+/** A card in the Ask AI chat that shows the circuit's own words, not the AI's (Kev, 2026-12-22). */
+export type AiCard =
+  | { kind: "parts"; rows: { ref: string; what: string; why: string | null; block?: string }[]; flags: string[] }
+  | { kind: "needs"; rows: { text: string; state: "met" | "missing" | "broken"; by: string }[] }
+  | { kind: "review"; does: string; missing: string[]; concerns: string[] };
 
 /** The tool that hands a circuit or PCB request over to the Electronics workspace (Kev, 2026-12-21). */
 export const OPEN_ELECTRONICS = "open_electronics";

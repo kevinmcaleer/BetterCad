@@ -253,6 +253,11 @@ export interface Part {
   supplier?: Supplier;
   /** False: on the board and schematic but left off the BOM and pick and place. */
   fitted?: boolean;
+  /**
+   * What the part is there for, in a beginner's words ("Limits the LED's current"), said by whoever placed it. A
+   * block's parts take theirs from the block (`PlacedBlock.notes`) instead.
+   */
+  note?: string;
 }
 
 export type Rot = 0 | 90 | 180 | 270;
@@ -714,6 +719,42 @@ export interface ElectronicsDesign {
   variants?: Variant[];
   /** Circuit simulation's settings (#761): how long to run, the nets probed, rail voltages and signals driven. */
   sim?: SimSettings;
+  /** What the board was asked to do, and how the design meets it: kept with the design for its datasheet. */
+  brief?: Brief;
+}
+
+/**
+ * What a board is for: the request in the person's words, ticked off need by need against the parts and nets that
+ * deliver each one, and what a second reader made of the finished circuit.
+ */
+export interface Brief {
+  /** The request, as the person put it. */
+  asked: string;
+  needs: BriefNeed[];
+  review?: BriefReview;
+}
+
+/** One thing the request asks for, and what in the design delivers it. No parts: nothing does yet. */
+export interface BriefNeed {
+  text: string;
+  /** The parts that deliver it, by id. */
+  parts: Id[];
+  /** Nets it rides on, by name ("SERVO1", "5V"). */
+  nets?: string[];
+  /** How the parts deliver it, in a sentence. */
+  how?: string;
+}
+
+/** A second reading of the finished circuit by a reader who saw only the circuit and the request. */
+export interface BriefReview {
+  /** What the circuit does, as the reader saw it. */
+  does: string;
+  /** Things the request asks for that the circuit doesn't do. */
+  missing: string[];
+  /** Things that look wrong or risky. */
+  concerns: string[];
+  /** ISO time it was read. */
+  at: string;
 }
 
 /** A signal put on a net for a simulation (#761), against ground. */
