@@ -191,3 +191,58 @@ test("an STL holding two parts is separated into a body for each", async ({ page
   await expect(card.getByText("kit (2)", { exact: true })).toBeVisible({ timeout: 30_000 });
   await expect(card.getByText(/Nothing wrong found\./)).toBeVisible({ timeout: 30_000 });
 });
+
+/** A 10 mm cube saved face by face, each face 0.003 mm short of the cube's edges: seams that almost meet. */
+function looseCubeStl(): string {
+  const tris: number[][][] = [];
+  for (const [n, u, v] of [
+    [0, 1, 2],
+    [1, 2, 0],
+    [2, 0, 1],
+  ])
+    for (const side of [0, 10]) {
+      const p = (a: number, b: number) => {
+        const q = [0, 0, 0];
+        q[n!] = side;
+        q[u!] = a ? 9.997 : 0.003;
+        q[v!] = b ? 9.997 : 0.003;
+        return q;
+      };
+      const quad = [p(0, 0), p(1, 0), p(1, 1), p(0, 1)];
+      const order = side ? [0, 1, 2, 0, 2, 3] : [0, 2, 1, 0, 3, 2];
+      tris.push(
+        order.slice(0, 3).map((i) => quad[i]!),
+        order.slice(3).map((i) => quad[i]!),
+      );
+    }
+  const tri = (t: number[][]) => `facet normal 0 0 0\n outer loop\n${t.map((v) => `  vertex ${v.join(" ")}`).join("\n")}\n endloop\nendfacet\n`;
+  return `solid cube\n${tris.map(tri).join("")}endsolid cube\n`;
+}
+
+// Weld (#865): an STL whose faces almost meet is found open by Check geometry, welded from the card, and is then sound.
+test("an STL whose seams almost meet is welded shut from Check geometry", async ({ page }) => {
+  test.setTimeout(120_000);
+  await page.setViewportSize({ width: 1400, height: 900 });
+  await page.addInitScript(() => localStorage.removeItem("bettercad.toolbar"));
+  await page.goto("/");
+  await expect(page.locator(".bc-view-engine")).toHaveCount(0, { timeout: 60_000 });
+  const box = (await page.getByTestId("view-canvas").boundingBox())!;
+  await page.evaluate(
+    ({ text, x, y }) => {
+      const dt = new DataTransfer();
+      dt.items.add(new File([text], "cube.stl"));
+      const target = document.querySelector("[data-testid='view-canvas']")!;
+      for (const type of ["dragenter", "dragover", "drop"])
+        target.dispatchEvent(new DragEvent(type, { dataTransfer: dt, bubbles: true, cancelable: true, clientX: x, clientY: y }));
+    },
+    { text: looseCubeStl(), x: box.x + box.width / 2, y: box.y + box.height / 2 },
+  );
+  await expect(page.getByRole("treeitem", { name: /^cube/ })).toBeVisible({ timeout: 30_000 });
+
+  await page.getByRole("tab", { name: "Surface" }).click();
+  await page.getByRole("button", { name: /^Check geometry/ }).click();
+  const card = page.getByRole("group", { name: "Check geometry options" });
+  await card.getByRole("button", { name: "Weld seams" }).click({ timeout: 30_000 });
+  await expect(page.getByRole("button", { name: /^Weld 1, Corners of cube within 0\.01 mm made one/ })).toBeVisible();
+  await expect(card.getByText(/Nothing wrong found\./)).toBeVisible({ timeout: 30_000 });
+});

@@ -35,6 +35,7 @@ export type ToolId =
   | "reduce"
   | "separate"
   | "smooth"
+  | "weld"
   | "tessellate"
   | "hole"
   | "mount"
@@ -225,6 +226,13 @@ export const TOOLS: Tool[] = [
     help: "Click a body to make a mesh of.",
   },
   {
+    id: "weld",
+    label: "Weld",
+    icon: "weld",
+    title: "Close a mesh's seams where corners almost meet",
+    help: "Click a mesh to weld.",
+  },
+  {
     id: "smooth",
     label: "Smooth",
     icon: "smooth",
@@ -320,6 +328,7 @@ export const TOOL_GROUPS: { id: string; label: string; tools: Tool[] }[] = [
       "reduce",
       "separate",
       "smooth",
+      "weld",
       "tessellate",
     ]),
   },

@@ -164,3 +164,50 @@ describe("Tessellate as a timeline step (#896)", () => {
     ]);
   }, 120_000);
 });
+
+describe("Weld as a timeline step (#865)", () => {
+  /** A 10 mm cube saved face by face, each face 0.004 mm short of the cube's edges, imported as the STL body "m". */
+  function loose(): ModelDoc {
+    const out: number[] = [];
+    for (const [n, u, v] of [
+      [0, 1, 2],
+      [1, 2, 0],
+      [2, 0, 1],
+    ] as const)
+      for (const side of [0, 10]) {
+        const p = (a: number, b: number) => {
+          const q = [0, 0, 0];
+          q[n] = side;
+          q[u] = a ? 9.996 : 0.004;
+          q[v] = b ? 9.996 : 0.004;
+          return q;
+        };
+        const quad = [p(0, 0), p(1, 0), p(1, 1), p(0, 1)];
+        for (const i of side ? [0, 1, 2, 0, 2, 3] : [0, 2, 1, 0, 3, 2]) out.push(...quad[i]!);
+      }
+    return imported(Float32Array.from(out));
+  }
+  it("closes an import whose faces almost meet: the check found gaps, and then finds a sound solid", () => {
+    const m = builder();
+    const before = m.checkGeometry(loose(), undefined, "m", checkMesh);
+    expect(before.closed).toBe(false);
+    const doc = addFinish(loose(), { type: "weld", part: "m", refs: [], size: 0.02 }, "w1");
+    expect(doc.features.at(-1)!.name).toBe("Weld 1");
+    expect(featureSummary(doc, doc.features.at(-1)!)).toBe("Corners of ball within 0.02 mm made one");
+    const r = m.build(doc);
+    expect(r.failed).toEqual([]);
+    expect(r.bodies[0]!.measure.solids).toBe(1);
+    const after = m.checkGeometry(doc, undefined, "m", checkMesh);
+    expect(after).toMatchObject({ closed: true, outward: true, shells: 1, problems: [] });
+    // Each corner goes to one of the three that met there, so the cube is a hair under its 1,000 mm³.
+    expect(after.volume).toBeGreaterThan(997);
+    expect(after.volume).toBeLessThanOrEqual(1000);
+  }, 120_000);
+  it("says what is wrong: a distance out of range, a body that is no mesh", () => {
+    expect([...build(addFinish(loose(), { type: "weld", part: "m", refs: [], size: 0 }, "w1")).failed.values()]).toEqual([
+      "Set the weld distance between 0.001 mm and 5 mm",
+    ]);
+    const plain = addFinish(addPart(newDoc("Box"), "box", "b"), { type: "weld", part: "b", refs: [], size: 0.02 }, "w1");
+    expect(builder().build(plain).failed[0]?.[1]).toBe("Weld works on a mesh: an imported STL or 3MF, or a body after Tessellate. This body is not one.");
+  }, 120_000);
+});

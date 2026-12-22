@@ -31,7 +31,7 @@ const broken: GeometryReport = {
 };
 
 /** The tool with a kernel that answers `report`, and a view that records where it was asked to look. */
-function open(report: GeometryReport | Error, first: string | null = "b") {
+function open(report: GeometryReport | Error, first: string | null = "b", part: Part = box) {
   const fitBox = vi.fn();
   const view = createRef<View3DHandle>() as { current: View3DHandle | null };
   view.current = {
@@ -41,7 +41,7 @@ function open(report: GeometryReport | Error, first: string | null = "b") {
   const onHelp = vi.fn();
   const onClose = vi.fn();
   const record = vi.fn();
-  render(<CheckTool doc={newDoc()} at={0} parts={[box]} first={first} call={call as never} view={view} record={record} onHelp={onHelp} onClose={onClose} />);
+  render(<CheckTool doc={newDoc()} at={0} parts={[part]} first={first} call={call as never} view={view} record={record} onHelp={onHelp} onClose={onClose} />);
   return { fitBox, call, onHelp, onClose, record };
 }
 
@@ -75,6 +75,18 @@ describe("Check geometry card (#861)", () => {
     expect(x.record).toHaveBeenCalledWith(expect.any(Function), "Close holes");
     const step = x.record.mock.calls[0]![0](addPart(newDoc(), "box", "b"), undefined).features.at(-1);
     expect(step).toMatchObject({ type: "closeHoles", part: "b" });
+  });
+  it("offers Weld seams for holes in a mesh, and records it as a step", async () => {
+    const x = open(broken, "b", { ...box, imported: { mesh: true } } as unknown as Part);
+    fireEvent.click(await screen.findByRole("button", { name: "Weld seams" }));
+    expect(x.record).toHaveBeenCalledWith(expect.any(Function), "Weld");
+    const step = x.record.mock.calls[0]![0](addPart(newDoc(), "box", "b"), undefined).features.at(-1);
+    expect(step).toMatchObject({ type: "weld", part: "b", size: 0.01 });
+  });
+  it("does not offer Weld seams on a body that is no mesh", async () => {
+    open(broken);
+    await screen.findByRole("button", { name: "Close holes" });
+    expect(screen.queryByRole("button", { name: "Weld seams" })).not.toBeInTheDocument();
   });
   it("offers Remove loose bits where the check finds some", async () => {
     const x = open({

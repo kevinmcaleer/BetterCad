@@ -1,93 +1,32 @@
-import { useEffect, useState, type RefObject } from "react";
-import { FeaturePanel, FeatureRow, NumberField, PanelNote } from "@bettercad/ui";
-import { addFinish, newId, type ModelDoc, type Part } from "../state/document";
-import type { View3DHandle } from "../viewport/View3D";
+import { MeshStepTool, notMesh, type MeshStep, type MeshToolProps } from "./MeshStepTool";
+import type { Part } from "../state/document";
 
-export interface ReduceToolProps {
-  parts: Part[];
-  /** The body picked when the tool opened, if one was. */
-  first: string | null;
-  view: RefObject<View3DHandle>;
-  record: (fn: (d: ModelDoc, at: number | undefined) => ModelDoc, label: string) => void;
-  say: (text: string, bad?: boolean) => void;
-  onHelp: (help: string | null) => void;
-  onClose: () => void;
-}
+export type ReduceToolProps = MeshToolProps;
 
 /** Why Reduce can't thin this body, or null when it can: it works on an imported mesh or a body after Tessellate. */
 export function reduceRefusal(p: Part): string | null {
-  if ((!p.imported?.mesh && !p.ops?.some((o) => o.op === "tessellate")) || p.copy) return `${p.name} is not a mesh. Use Tessellate on it first`;
-  return null;
+  return notMesh(p);
 }
+
+const STEP: MeshStep = {
+  type: "reduce",
+  title: "Reduce",
+  icon: "reduce",
+  row: "Mesh",
+  ask: "Click a mesh",
+  refusal: reduceRefusal,
+  field: { id: "bc-reduce-keep", label: "Keep", unit: "%", start: 50, min: 1, max: 99 },
+  help: ["Click a mesh to thin.", "Set how much to keep, then OK."],
+  okTitle: "Thin the mesh",
+  cancelTitle: "Leave the mesh as it is",
+  said: (name, value) => `Thinned ${name} to ${value}% of its triangles`,
+  note: "Fewer triangles in the same shape, so a heavy mesh is lighter to work with. Open edges stay where they are. A big mesh takes a few seconds.",
+};
 
 /**
  * Reduce (#888): fewer triangles in the same shape, so a heavy mesh is lighter to work with. Loaded the first time it
  * is opened; the thinning itself runs in the kernel worker when the step is built.
  */
-export function ReduceTool({ parts, first, view, record, say, onHelp, onClose }: ReduceToolProps) {
-  const usable = (id: string | null) => {
-    const p = parts.find((x) => x.id === id);
-    return p && !reduceRefusal(p) ? p.id : null;
-  };
-  const [body, setBody] = useState<string | null>(() => usable(first));
-  const [keep, setKeep] = useState(50);
-  const part = parts.find((p) => p.id === body) ?? null;
-
-  // The body goes away (undo, delete): ask again.
-  useEffect(() => {
-    if (body && !part) setBody(null);
-  }, [body, part]);
-
-  useEffect(() => {
-    const eng = view.current?.engine();
-    if (!eng) return;
-    eng.setInput({
-      move: (p, _m, pressed) => {
-        if (!pressed) eng.showHover(eng.pick(p.x, p.y, "body"));
-      },
-      down: (p) => {
-        const hit = eng.pick(p.x, p.y, "body");
-        const picked = hit && parts.find((x) => x.id === hit.body);
-        if (!picked) return false;
-        const why = reduceRefusal(picked);
-        if (why) say(why, true);
-        else setBody(picked.id);
-        return true;
-      },
-      leave: () => eng.showHover(null),
-    });
-    return () => {
-      eng.setInput(null);
-      eng.showHover(null);
-    };
-  }, [view, parts, say]);
-
-  useEffect(() => onHelp(body ? "Set how much to keep, then OK." : "Click a mesh to thin."), [body, onHelp]);
-  useEffect(() => () => onHelp(null), [onHelp]);
-
-  const ok = !!part && keep >= 1 && keep <= 99;
-  const done = () => {
-    if (!part || !ok) return;
-    const params = { type: "reduce" as const, part: part.id, refs: [], size: keep };
-    record((d, at) => addFinish(d, params, newId("f"), at), "Reduce");
-    say(`Thinned ${part.name} to ${keep}% of its triangles`);
-    onClose();
-  };
-
-  return (
-    <FeaturePanel
-      title="Reduce"
-      icon="reduce"
-      cancel={{ title: "Leave the mesh as it is", onClick: onClose }}
-      ok={{ title: "Thin the mesh", disabled: !ok, onClick: done }}
-    >
-      <FeatureRow label="Mesh">
-        <span>{part?.name ?? "Click a mesh"}</span>
-      </FeatureRow>
-      <NumberField id="bc-reduce-keep" label="Keep" unit="%" value={keep} min={1} max={99} onCommit={setKeep} />
-      <PanelNote>
-        Fewer triangles in the same shape, so a heavy mesh is lighter to work with. Open edges stay where they are. A big mesh takes a few seconds.
-      </PanelNote>
-    </FeaturePanel>
-  );
+export function ReduceTool(props: ReduceToolProps) {
+  return <MeshStepTool step={STEP} {...props} />;
 }
