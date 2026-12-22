@@ -1068,6 +1068,77 @@ export const STARTER_BLOCKS: BlockSpec[] = [
     ],
   },
 
+  // ------------------------------------------------------------------ Build a board's last answers (#944)
+  {
+    id: "battery-terminal",
+    version: 1,
+    name: "Battery pack terminal",
+    shelf: "Power",
+    tag: "PK",
+    summary: "A screw terminal for the two wires of a battery holder, such as three AA cells (about 4.5 V).",
+    needs: "A pack of 3 to 5.5 V if it runs a Pico directly: three AA cells, not four. Red wire to +, black to -.",
+    keywords: ["battery", "aa", "aaa", "holder", "pack", "terminal", "screw", "cells"],
+    source: { title: "5.08 mm screw terminal blocks", url: "https://www.phoenixcontact.com/en-gb/products/pcb-terminal-mkds-15-2-508-1715721" },
+    parts: [{ ref: "J1", part: "screw-terminal-2", note: "Pin 1 is the pack's +, pin 2 its minus" }],
+    nets: { BAT: ["J1.1"], GND: ["J1.2"] },
+    points: [{ name: "BAT+", net: "BAT", kind: "power-out", volts: "3 to 5.5 V", note: "The pack's +: to reverse protection, then the board", amps: 3 }, G],
+  },
+  {
+    id: "line-sensors",
+    version: 1,
+    name: "Two line sensor headers",
+    shelf: "Sensors and signals",
+    tag: "LS",
+    summary: "Two 3-pin headers for line sensor modules (the TCRT5000 kind), so a robot can follow a line.",
+    needs: "3.3 V and two GPIO pins. Check your module's pin order: here it is VCC, GND, OUT.",
+    keywords: ["line", "follower", "sensor", "tcrt5000", "infrared", "ir", "reflectance", "header"],
+    source: { title: "TCRT5000 reflective optical sensor datasheet", url: "https://www.vishay.com/docs/83760/tcrt5000.pdf" },
+    parts: [
+      { ref: "J1", part: "header-1x03", note: "Left sensor: VCC, GND, OUT" },
+      { ref: "J2", part: "header-1x03", note: "Right sensor: VCC, GND, OUT" },
+    ],
+    nets: { "3V3": ["J1.1", "J2.1"], GND: ["J1.2", "J2.2"], L: ["J1.3"], R: ["J2.3"] },
+    points: [
+      {
+        name: "3V3",
+        net: "3V3",
+        kind: "power-in",
+        volts: "3.3 V",
+        note: "Run the modules from 3.3 V so their outputs suit the pins",
+        required: true,
+        amps: 0.05,
+      },
+      { name: "LEFT", net: "L", kind: "signal-out", volts: "3.3 V", note: "To a GPIO pin: the left sensor's output", required: true },
+      { name: "RIGHT", net: "R", kind: "signal-out", volts: "3.3 V", note: "To a GPIO pin: the right sensor's output", required: true },
+      G,
+    ],
+  },
+  {
+    id: "buzzer",
+    version: 1,
+    name: "Buzzer",
+    shelf: "Sensors and signals",
+    tag: "BZ",
+    summary: "A small buzzer your program can sound, switched by a transistor so the pin does not carry its current.",
+    needs: "3.3 V and one GPIO pin. A PWM pin sets the note on a passive buzzer; an active one just needs the pin high.",
+    keywords: ["buzzer", "beeper", "piezo", "sound", "tone", "alarm"],
+    // The MOSFET switch block's circuit, with the buzzer as its load.
+    source: { title: "AO3400A datasheet, logic-level N-channel MOSFET", url: "http://www.aosmd.com/pdfs/datasheet/AO3400A.pdf" },
+    parts: [
+      { ref: "BZ1", part: "buzzer", note: "The buzzer" },
+      { ref: "Q1", part: "ao3400a", note: "The switch: on when its gate is high" },
+      { ref: "R1", part: "resistor", value: "100 Ω", note: "Slows the gate a little so the pin is not overloaded" },
+      { ref: "R2", part: "resistor", value: "100 kΩ", note: "Keeps the buzzer quiet while the microcontroller starts" },
+      { ref: "D1", part: "ss34", note: "Soaks up the spike when a magnetic buzzer turns off" },
+    ],
+    nets: { IN: ["R1.1"], GATE: ["R1.2", "R2.1", "Q1.G"], "BZ-": ["Q1.D", "D1.A", "BZ1.-"], "3V3": ["D1.K", "BZ1.+"], GND: ["Q1.S", "R2.2"] },
+    points: [
+      { name: "3V3", net: "3V3", kind: "power-in", volts: "3.3 V", required: true, amps: 0.05 },
+      { name: "IN", net: "IN", kind: "signal-in", note: "From a GPIO pin: high sounds it, PWM sets the note", required: true },
+      G,
+    ],
+  },
+
   // ------------------------------------------------------------------ Raspberry Pi HATs (#956)
   {
     id: "hat-id-memory",

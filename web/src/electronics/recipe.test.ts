@@ -3,7 +3,7 @@ import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { emptyDesign, netlist, type LibraryPack } from "@bettercad/electronics";
 import { check } from "@bettercad/electronics/erc";
-import { BRAINS, buildCircuit, planOf, type Answers, type Extra } from "./recipe";
+import { BRAINS, buildCircuit, cautions, planOf, type Answers, type Extra } from "./recipe";
 
 const pack = JSON.parse(readFileSync(join(__dirname, "../../../packages/electronics/library/starter.json"), "utf8")) as LibraryPack;
 const found = (a: Answers) => {
@@ -29,8 +29,8 @@ describe("the guided path's circuit", () => {
   });
 
   it("builds every mix of answers with nothing left over and no error in the rules check", () => {
-    const sets: Extra[][] = [[], ["qwiic"], ["ultrasonic"], ["button"], ["qwiic", "ultrasonic", "button"]];
-    for (const power of ["usb", "lipo"] as const)
+    const sets: Extra[][] = [[], ["qwiic"], ["ultrasonic"], ["button"], ["line"], ["buzzer"], ["qwiic", "ultrasonic", "button", "line", "buzzer"]];
+    for (const power of ["usb", "lipo", "aa"] as const)
       for (const motors of [true, false])
         for (const servos of [true, false])
           for (const extras of sets) {
@@ -43,15 +43,37 @@ describe("the guided path's circuit", () => {
               lines.filter((r) => r.level === "error").map((r) => r.text),
               what,
             ).toEqual([]);
-            // The one warning is a true one: a 1 A boost with four servos on it.
+            // The one warning is a true one: four servos can ask for more than a 1 A boost or a 3 A battery path gives.
             const warnings = lines.filter((r) => r.level === "warning").map((r) => r.text);
             expect(
-              warnings.every((t) => /gives about 1 A/.test(t)),
+              warnings.every((t) => /gives about [13] A/.test(t)),
               `${what} ${warnings.join(" | ")}`,
             ).toBe(true);
-            expect(warnings.length, what).toBe(power === "lipo" && servos ? 1 : 0);
+            expect(warnings.length, what).toBe(power !== "usb" && servos ? 1 : 0);
           }
   }, 120_000);
+
+  it("says what a mix of answers costs before it is built", () => {
+    const base: Answers = { brain: "pico", motors: true, servos: false, power: "usb", extras: [] };
+    expect(cautions(base)).toEqual([]);
+    expect(cautions({ ...base, servos: true })).toEqual(["USB power runs one or two small servos. Pick the LiPo battery for more."]);
+    expect(cautions({ ...base, power: "aa", servos: true, extras: ["ultrasonic"] })).toEqual([
+      "Three AA batteries give about 4.5 V. Servos and the distance sensor want 5 V, so pick the LiPo battery for them.",
+    ]);
+    expect(cautions({ ...base, power: "aa", extras: ["line", "buzzer"] })).toEqual([]);
+  });
+
+  it("runs a pack of AA cells through reverse protection to the module and the motors", () => {
+    const { built } = found({ brain: "pico", motors: true, servos: false, power: "aa", extras: ["line", "buzzer"] });
+    const nl = netlist(built.design);
+    const mcu = built.design.parts[0]!;
+    const vsys = nl.nets.find((n) => n.pins.some((p) => p.part === mcu.id && p.pin === "39"));
+    expect(vsys?.names).toEqual(expect.arrayContaining(["RP1.OUT", "MD1.VM"]));
+    expect(nl.nets.find((n) => n.names.includes("PK1.BAT"))?.names).toContain("RP1.IN");
+    // The sensors and the buzzer run from the module's 3.3 V.
+    const three = nl.nets.find((n) => n.pins.some((p) => p.part === mcu.id && p.pin === "36"));
+    expect(three?.names).toEqual(expect.arrayContaining(["LS1.3V3", "BZ1.3V3"]));
+  });
 
   it("builds on each kind of Pico", () => {
     for (const [brain] of BRAINS) {

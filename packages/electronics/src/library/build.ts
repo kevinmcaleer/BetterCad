@@ -42,6 +42,8 @@ export interface ManifestPart {
   buy?: Record<string, { manufacturer: string; mpn: string; lcsc?: string; type?: string; source: string; read: string }>;
   /** Makes one part per number: `{n}` and `{nn}` (two digits) are filled in everywhere. */
   repeat?: { from: number; to: number };
+  /** On a repeated entry, the parts to buy for one size of it, by its number: `{ "2": { … } }` (#937). */
+  buyEach?: Record<string, NonNullable<ManifestPart["buy"]>>;
 }
 
 export interface Sources {
@@ -83,6 +85,9 @@ export function expand(parts: ManifestPart[]): ManifestPart[] {
     for (let n = p.repeat.from; n <= p.repeat.to; n += 1) {
       const one = { ...p };
       delete one.repeat;
+      delete one.buyEach;
+      const buy = p.buyEach?.[String(n)];
+      if (buy) one.buy = buy;
       out.push(JSON.parse(fill(JSON.stringify(one), n)) as ManifestPart);
     }
     return out;

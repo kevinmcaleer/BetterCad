@@ -319,6 +319,18 @@
       "type": "Extended",
       "source": "https://jlcpcb.com/partdetail/EverlightElec-19_217_GHC_YR1S23T/C72043",
       "read": "2026-10-25"
+    },
+    {
+      "prefix": "C",
+      "value": "470 µF",
+      "package": "D8.0mm_P3.50mm",
+      "lcsc": "C59413",
+      "mpn": "KM471M016F115A",
+      "manufacturer": "Capxon International Elec",
+      "spec": "±20%, 16 V, electrolytic, 8 × 11.5 mm",
+      "type": "Extended",
+      "source": "https://jlcpcb.com/partdetail/60466-KM471M016F115A/C59413",
+      "read": "2026-09-24"
     }
   ]
 }

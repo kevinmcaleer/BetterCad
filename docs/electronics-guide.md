@@ -19,9 +19,9 @@ If you are new to this, start here. **Build a board** asks a few questions and t
 empty schematic to files you can order. Start it from the welcome card ("Build a circuit board"), from the card on an
 empty schematic, or with **Build a board** on the Electronics toolbar.
 
-1. **What you are making.** Pick the brain (a Pico, Pico W, Pico 2 or Pico 2 W), the power (USB only, or a LiPo
-   battery charged over USB) and what the board does: two DC motors, four servos, a Qwiic sensor port, a distance
-   sensor header, a button and a light.
+1. **What you are making.** Pick the brain (a Pico, Pico W, Pico 2 or Pico 2 W), the power (USB only, a LiPo
+   battery charged over USB, or three AA batteries) and what the board does: two DC motors, four servos, a Qwiic
+   sensor port, a distance sensor header, a button and a light, two line sensors, a buzzer.
 2. **Your circuit.** The circuits for your answers are placed and joined for you: power, ground, and each signal on a
    pin that can do the job. The rules check has already run. Change my answers builds it again.
 3. **Board shape.** The board is sized to fit your parts, with a hole for an M3 screw near each corner. Pick a credit
@@ -35,6 +35,8 @@ While the path runs, the toolbar shows only the few tools a step needs. **Show a
 to. On a schematic of your own it carries on from your parts and never rebuilds them.
 
 A battery board with four servos gets a true warning: the 5 V boost gives about 1 A, and four servos can ask for more.
+Three AA batteries give about 4.5 V, which suits a Pico and small motors; servos and the distance sensor want 5 V, so
+the card points you to the LiPo battery for those.
 
 ## Draw the schematic
 
@@ -108,6 +110,9 @@ and a LiPo battery". It places the blocks, joins them and runs the rules check, 
    pin for PWM, GP26 to GP28 for analogue, the serial pins for TX and RX). It shows the list first, and says why it
    left the rest: a motor supply that takes a range of voltages, a motor's own connector, or a 5 V output that a
    3.3 V pin must not see.
+   It knows the pins of the Pico family and the Arduino Nano. On a Nano, I2C goes to A4 and A5, analogue to A0 to
+   A7 and PWM to D3, D5, D6, D9, D10 and D11; D0 and D1 are left for uploading, and a 3.3 V block's I2C is left
+   for a level shifter, because the Nano's pins work at 5 V.
 3. **Check it.** The rules check (E) says when a Needed point is open, when two outputs drive one net, when a 5 V
    output feeds a 3.3 V input, and when an I2C bus has no pull-ups or too many.
 4. **Tidy up.** Drag the outline to move the whole block. Fold to a box hides its inside and leaves its points;
@@ -181,7 +186,8 @@ from. Star the ones you use.
 Choose Push to PCB in the schematic. It lists what it will do (make the board, add each part) before you say yes.
 The parts land on the board, each block's parts together and blocks that join each other side by side, and a new
 board grows to hold them. Sockets a cable plugs into (USB, battery, screw terminals) go to the outside, at the
-board's edge. On a board you have already worked on, new parts take the first clear space; only what
+board's edge. A socket a cable enters from the side is turned so its opening faces that edge and moved out to it,
+where the way is clear. On a board you have already worked on, new parts take the first clear space; only what
 has no room is set down beside the board. When the board is first made the Autoroute card opens. For a simple
 board, press **Lay it out**: it pours
 ground on both sides, routes every connection and joins the two pours with vias, as one step you can undo.

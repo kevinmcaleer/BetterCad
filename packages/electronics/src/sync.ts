@@ -1,5 +1,5 @@
 import { arrange, type Piece } from "./arrange";
-import { emptyBox, grow, placeOnBoard, type Box } from "./geom";
+import { emptyBox, grow, placeOnBoard, turn, type Box } from "./geom";
 import {
   eid,
   emptyBoard,
@@ -137,6 +137,87 @@ export function outlineBox(board: Pick<Board, "outline">): Box {
   return b;
 }
 
+/**
+ * The way a socket's opening faces in its own footprint, as a unit step along one axis: from its pads out through its
+ * body, which is where a cable goes in on a side-entry socket. None for a socket a cable enters from above.
+ */
+export function mouthOf(f: FootprintDef): [number, number] | undefined {
+  if (/vertical/i.test(f.name) || !f.pads.length) return undefined;
+  const b = footprintBox(f);
+  const vx = (b.x1 + b.x2) / 2 - f.pads.reduce((a, p) => a + p.x, 0) / f.pads.length;
+  const vy = (b.y1 + b.y2) / 2 - f.pads.reduce((a, p) => a + p.y, 0) / f.pads.length;
+  if (Math.max(Math.abs(vx), Math.abs(vy)) < 0.4) return undefined;
+  return Math.abs(vx) > Math.abs(vy) ? [Math.sign(vx), 0] : [0, Math.sign(vy)];
+}
+
+/** How near the board's edge a socket has to be before it is turned to face it, mm. */
+const FACE_WITHIN = 15;
+/** Room kept between a socket's body and the edge it faces, mm. */
+const EDGE_GAP = 0.5;
+
+/**
+ * Turns each of these sockets, where it sits near the board's edge, so its opening faces that edge (#933). A socket
+ * turns about the middle of its body, and only where it then still clears every other part and stays on the board.
+ */
+function faceOut(d: ElectronicsDesign, board: Board, ids: Set<Id>): void {
+  const parts = new Map(d.parts.map((p) => [p.id, p]));
+  const edge = outlineBox(board);
+  const poly = outlinePoints(board.outline);
+  const boxAt = (at: Placement, own: Box): Box => {
+    const t = turnedBox(own, at.rot);
+    return { x1: at.x + t.x1, y1: at.y + t.y1, x2: at.x + t.x2, y2: at.y + t.y2 };
+  };
+  for (const at of board.placements) {
+    const part = parts.get(at.part);
+    if (!ids.has(at.part) || !part || at.side !== "top" || at.rot % 90 || !isSocket(d.defs[part.def]?.name)) continue;
+    const f = packageOf(d, part)?.footprint;
+    const mouth = f && mouthOf(f);
+    if (!f || !mouth) continue;
+    const own = footprintBox(f);
+    const now = boxAt(at, own);
+    const cx = (now.x1 + now.x2) / 2;
+    const cy = (now.y1 + now.y2) / 2;
+    // The nearest side of the board, and the way out through it.
+    const sides: [number, [number, number]][] = [
+      [cx - edge.x1, [-1, 0]],
+      [edge.x2 - cx, [1, 0]],
+      [cy - edge.y1, [0, -1]],
+      [edge.y2 - cy, [0, 1]],
+    ];
+    sides.sort((a, b) => a[0] - b[0]);
+    const [far, out] = sides[0]!;
+    if (far > FACE_WITHIN) continue;
+    const rot = [0, 90, 180, 270].find((r) => {
+      const m = turn(mouth, r);
+      return m[0] === out[0] && m[1] === out[1];
+    });
+    if (rot === undefined) continue;
+    // Turned about the middle of its body, so it takes the same spot.
+    const t = turnedBox(own, rot);
+    const to = { ...at, rot, x: round(cx - (t.x1 + t.x2) / 2), y: round(cy - (t.y1 + t.y2) / 2) };
+    const box = boxAt(to, own);
+    const others = takenBoxes(d, { ...board, placements: board.placements.filter((p) => p !== at) });
+    const clear = (b: Box) =>
+      (
+        [
+          [b.x1, b.y1],
+          [b.x2, b.y1],
+          [b.x2, b.y2],
+          [b.x1, b.y2],
+        ] as [number, number][]
+      ).every((c) => pointInPolygon(c, poly)) && !others.some((o) => b.x1 < o.x2 && o.x1 < b.x2 && b.y1 < o.y2 && o.y1 < b.y2);
+    if (!clear(box)) continue;
+    // Then out to the edge, as far as the way is clear, so a plug does not have to reach over the board.
+    let step = 0;
+    const moved = (n: number): Box => ({ x1: box.x1 + out[0] * n, y1: box.y1 + out[1] * n, x2: box.x2 + out[0] * n, y2: box.y2 + out[1] * n });
+    const gap = (b: Box) => (out[0] ? (out[0] > 0 ? edge.x2 - b.x2 : b.x1 - edge.x1) : out[1] > 0 ? edge.y2 - b.y2 : b.y1 - edge.y1);
+    while (gap(moved(step + 0.5)) >= EDGE_GAP && clear(moved(step + 0.5))) step += 0.5;
+    at.rot = rot;
+    at.x = round(to.x + out[0] * step);
+    at.y = round(to.y + out[1] * step);
+  }
+}
+
 /** Room left between the parts and the board's edge, and between one cluster and the next, mm. */
 const MARGIN = 3;
 const GAP = 2;
@@ -223,6 +304,9 @@ export function applyChanges(d: ElectronicsDesign, changes: Change[], nl: Netlis
       if (!found) parked.push(c);
     }
   }
+  // What landed on the board, not what is parked beside it, turns to face the edge it is near.
+  const gone = new Set(parked.flatMap((c) => c.placements.map((p) => p.part)));
+  faceOut(d, board, new Set(adds.filter((id) => !gone.has(id))));
   const edge = outlineBox(board);
   // Rows start to the right of the board and of anything already parked there.
   let left = edge.x2 + 5;
