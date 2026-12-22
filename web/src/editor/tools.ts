@@ -35,6 +35,7 @@ export type ToolId =
   | "reduce"
   | "separate"
   | "smooth"
+  | "tessellate"
   | "hole"
   | "mount"
   | "gear"
@@ -213,15 +214,22 @@ export const TOOLS: Tool[] = [
     id: "reduce",
     label: "Reduce",
     icon: "reduce",
-    title: "Thin an imported mesh to fewer triangles in the same shape",
-    help: "Click an imported mesh to thin.",
+    title: "Thin a mesh to fewer triangles in the same shape",
+    help: "Click a mesh to thin.",
+  },
+  {
+    id: "tessellate",
+    label: "Tessellate",
+    icon: "tessellate",
+    title: "Turn a body into a mesh of flat triangles",
+    help: "Click a body to make a mesh of.",
   },
   {
     id: "smooth",
     label: "Smooth",
     icon: "smooth",
-    title: "Even out an imported mesh's bumps without shrinking it",
-    help: "Click an imported mesh to smooth.",
+    title: "Even out a mesh's bumps without shrinking it",
+    help: "Click a mesh to smooth.",
   },
   {
     id: "separate",
@@ -312,6 +320,7 @@ export const TOOL_GROUPS: { id: string; label: string; tools: Tool[] }[] = [
       "reduce",
       "separate",
       "smooth",
+      "tessellate",
     ]),
   },
 ];

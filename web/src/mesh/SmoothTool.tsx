@@ -14,11 +14,9 @@ export interface SmoothToolProps {
   onClose: () => void;
 }
 
-/** Why Smooth can't work on this body, or null when it can: it works on an imported mesh, before other steps change it. */
+/** Why Smooth can't work on this body, or null when it can: it works on an imported mesh or a body after Tessellate. */
 export function smoothRefusal(p: Part): string | null {
-  if (!p.imported?.mesh || p.copy) return `${p.name} is not an imported mesh. Smooth works on STL and 3MF bodies`;
-  if (p.ops?.some((o) => o.op !== "reduce" && o.op !== "smooth"))
-    return `${p.name} has other steps on it. Smooth comes before them: roll the timeline back first`;
+  if ((!p.imported?.mesh && !p.ops?.some((o) => o.op === "tessellate")) || p.copy) return `${p.name} is not a mesh. Use Tessellate on it first`;
   return null;
 }
 
@@ -64,7 +62,7 @@ export function SmoothTool({ parts, first, view, record, say, onHelp, onClose }:
     };
   }, [view, parts, say]);
 
-  useEffect(() => onHelp(body ? "Set the strength, then OK." : "Click an imported mesh to smooth."), [body, onHelp]);
+  useEffect(() => onHelp(body ? "Set the strength, then OK." : "Click a mesh to smooth."), [body, onHelp]);
   useEffect(() => () => onHelp(null), [onHelp]);
 
   const ok = !!part && strength >= 1 && strength <= 100;
@@ -84,7 +82,7 @@ export function SmoothTool({ parts, first, view, record, say, onHelp, onClose }:
       ok={{ title: "Smooth the mesh", disabled: !ok, onClick: done }}
     >
       <FeatureRow label="Mesh">
-        <span>{part?.name ?? "Click an imported mesh"}</span>
+        <span>{part?.name ?? "Click a mesh"}</span>
       </FeatureRow>
       <NumberField id="bc-smooth-strength" label="Strength" unit="%" value={strength} min={1} max={100} onCommit={setStrength} />
       <PanelNote>Evens out bumps and layer lines without shrinking the part. Sharp corners soften too, so start low. Open edges stay where they are.</PanelNote>
