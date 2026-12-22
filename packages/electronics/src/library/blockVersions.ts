@@ -20,7 +20,7 @@ export const STARTER_VERSIONS: Readonly<Record<string, number>> = {
   "level-shifter-8": 1,
   "neopixel-start": 1,
   "battery-monitor": 1,
-  "button-led": 1,
+  "button-led": 2,
   "uart-header": 1,
   "rp2350a-core": 1,
   "rp2350b-core": 1,

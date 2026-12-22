@@ -580,7 +580,7 @@ export const STARTER_BLOCKS: BlockSpec[] = [
   },
   {
     id: "button-led",
-    version: 1,
+    version: 2,
     name: "Button and status light",
     shelf: "Sensors and signals",
     tag: "UI",
@@ -598,8 +598,8 @@ export const STARTER_BLOCKS: BlockSpec[] = [
     nets: { "3V3": ["R1.1"], BTN: ["R1.2", "SW1.1", "C1.1"], LED: ["R2.1"], LEDA: ["R2.2", "D1.A"], GND: ["SW1.2", "C1.2", "D1.K"] },
     points: [
       { name: "3V3", net: "3V3", kind: "power-in", volts: "3.3 V", required: true },
-      { name: "LED", net: "LED", kind: "signal-in", note: "High turns the light on" },
-      { name: "BTN", net: "BTN", kind: "signal-out", note: "Low while pressed" },
+      { name: "LED", net: "LED", kind: "signal-in", note: "From a microcontroller pin. High turns the light on" },
+      { name: "BTN", net: "BTN", kind: "signal-out", note: "To a microcontroller pin. Low while pressed" },
       G,
     ],
   },

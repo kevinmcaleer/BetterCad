@@ -5,7 +5,24 @@ import { plainBoard, setBoardBox, type BoardBox } from "@bettercad/electronics/p
 import { applyPreset } from "@bettercad/electronics/pcb/rules";
 import { Button, ESC, FeatureCheck, FeaturePanel, FeatureRow, PanelNote, cx, useEscape } from "@bettercad/ui";
 import { GUIDE_STEPS, eactions, type EEdit } from "./actions";
-import { BRAINS, EXTRAS, FIRST_ANSWERS, POWERS, buildCircuit, cautions, planOf, type Answers, type Extra } from "./recipe";
+import {
+  BRAINS,
+  BRAIN_PINS,
+  KINDS,
+  POWERS,
+  STARTERS,
+  asAnswers,
+  blocker,
+  buildCircuit,
+  cautions,
+  kindOf,
+  pinsFor,
+  planOf,
+  tidy,
+  type Answers,
+  type Kind,
+  type Want,
+} from "./recipe";
 import { loadStarter } from "./starter";
 import { eui, type EView, type Guide } from "./ui";
 import { useEui } from "./useEui";
@@ -38,7 +55,7 @@ export default function GuidePath({ design, edit, go }: { design: ElectronicsDes
   const [error, setError] = useState("");
   const [left, setLeft] = useState<string[]>([]);
   const [found, setFound] = useState<string | null>(null);
-  const answers = g.answers ?? FIRST_ANSWERS;
+  const answers = asAnswers(g.answers);
   const set = (patch: Partial<Guide>) => eui.set({ guide: { ...eui.get().guide!, ...patch } });
   const leave = () => eui.set({ guide: null });
   const mine = design.parts.length > 0 && !g.built;
@@ -64,7 +81,11 @@ export default function GuidePath({ design, edit, go }: { design: ElectronicsDes
   }, [design, g.step]);
 
   const answer = (patch: Partial<Answers>) => set({ answers: { ...answers, ...patch } });
-  const nothing = !answers.motors && !answers.servos && !answers.extras.length;
+  const list = (parts: Want[]) => answer({ parts: tidy(parts) });
+  const stuck = blocker(answers);
+  const pins = pinsFor(answers);
+  const brainName = BRAINS.find(([id]) => id === answers.brain)![1];
+  const toAdd = KINDS.filter((k) => !answers.parts.some((w) => w.kind === k.kind));
 
   const build = () => {
     setBusy(true);
@@ -172,7 +193,7 @@ export default function GuidePath({ design, edit, go }: { design: ElectronicsDes
               : {
                   label: busy ? "Building" : "Pick my circuits",
                   title: "Place and join the circuits for these answers",
-                  disabled: busy || nothing,
+                  disabled: busy || !!stuck,
                   onClick: build,
                 }
           }
@@ -209,23 +230,74 @@ export default function GuidePath({ design, edit, go }: { design: ElectronicsDes
                   ))}
                 </select>
               </FeatureRow>
-              <FeatureCheck
-                label="Two DC motors"
-                title="A driver for two small motors, with screw terminals"
-                on={answers.motors}
-                onChange={(motors) => answer({ motors })}
-              />
-              <FeatureCheck label="Four servos" title="Four 3-pin servo headers on 5 V" on={answers.servos} onChange={(servos) => answer({ servos })} />
-              {EXTRAS.map(([id, name]) => (
-                <FeatureCheck
-                  key={id}
-                  label={name}
-                  title={EXTRA_TIPS[id]}
-                  on={answers.extras.includes(id)}
-                  onChange={(on) => answer({ extras: on ? [...answers.extras, id] : answers.extras.filter((x: Extra) => x !== id) })}
-                />
-              ))}
-              {nothing && <PanelNote>Pick at least one thing for the board to do.</PanelNote>}
+              <div className="bc-ec-guide-starters" role="group" aria-label="Start from">
+                <span className="bc-note">Start from</span>
+                {STARTERS.map((st) => (
+                  <Button key={st.name} size="dense" label={st.name} title={st.tip} onClick={() => list(st.parts)} />
+                ))}
+              </div>
+              <ul className="bc-ec-guide-parts" aria-label="Parts on the board">
+                {answers.parts.map((w) => {
+                  const spec = kindOf(w.kind);
+                  return (
+                    <li key={w.kind}>
+                      <span className="bc-ec-guide-part" title={spec.tip}>
+                        {spec.name}
+                      </span>
+                      {spec.max > 1 ? (
+                        <select
+                          className="bc-select"
+                          aria-label={`How many: ${spec.name}`}
+                          value={w.qty}
+                          onChange={(e) => list(answers.parts.map((x) => (x.kind === w.kind ? { ...x, qty: Number(e.currentTarget.value) } : x)))}
+                        >
+                          {Array.from({ length: spec.max }, (_, i) => i + 1).map((n) => (
+                            <option key={n} value={n}>
+                              {n}
+                            </option>
+                          ))}
+                        </select>
+                      ) : (
+                        <span className="bc-note">1</span>
+                      )}
+                      <Button
+                        size="dense"
+                        variant="secondary"
+                        icon="trash"
+                        aria-label={`Remove ${spec.name}`}
+                        title="Take it off the list"
+                        onClick={() => list(answers.parts.filter((x) => x.kind !== w.kind))}
+                      />
+                    </li>
+                  );
+                })}
+              </ul>
+              {toAdd.length > 0 && (
+                <FeatureRow label="Add">
+                  <select
+                    className="bc-select"
+                    aria-label="Add a part"
+                    value=""
+                    onChange={(e) => {
+                      const kind = e.currentTarget.value as Kind;
+                      if (kind) list([...answers.parts, { kind, qty: kindOf(kind).per }]);
+                    }}
+                  >
+                    <option value="">Choose a part</option>
+                    {toAdd.map((k) => (
+                      <option key={k.kind} value={k.kind}>
+                        {k.name}
+                      </option>
+                    ))}
+                  </select>
+                </FeatureRow>
+              )}
+              {answers.parts.length > 0 && (
+                <p className="bc-note" role="status">
+                  Uses {pins} of the {brainName}'s {BRAIN_PINS} pins.
+                </p>
+              )}
+              {stuck && <PanelNote>{stuck}</PanelNote>}
               {cautions(answers).map((c) => (
                 <PanelNote key={c}>{c}</PanelNote>
               ))}
@@ -254,8 +326,8 @@ export default function GuidePath({ design, edit, go }: { design: ElectronicsDes
         >
           {plan.length > 0 ? (
             <ul className="bc-ec-guide-plan" aria-label="Circuits">
-              {plan.map((p) => (
-                <li key={p.id}>
+              {plan.map((p, i) => (
+                <li key={`${p.id} ${i}`}>
                   <strong>{p.name}</strong>
                   <span className="bc-note">{p.note}</span>
                 </li>
@@ -331,11 +403,3 @@ export default function GuidePath({ design, edit, go }: { design: ElectronicsDes
     </>
   );
 }
-
-const EXTRA_TIPS: Record<Extra, string> = {
-  qwiic: "A socket for plug-in I2C sensors and displays",
-  ultrasonic: "A header for an HC-SR04 ultrasonic sensor",
-  button: "One push button and one LED",
-  line: "Two headers for line sensor modules, to follow a line",
-  buzzer: "A small buzzer for beeps and simple tunes",
-};
