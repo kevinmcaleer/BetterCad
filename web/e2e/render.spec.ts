@@ -76,7 +76,8 @@ async function middleColour(page: import("@playwright/test").Page): Promise<[num
 }
 
 test("switching an open render to Paper drops the colours", async ({ page }) => {
-  test.setTimeout(300_000);
+  // Two renders on a software GPU: each wait below can take its whole time, so the test allows for both.
+  test.setTimeout(560_000);
   await page.addInitScript(() => ((window as unknown as { __bcRenderMax: number }).__bcRenderMax = 2));
   await page.goto("/");
   await page.getByRole("button", { name: "Library" }).click();
@@ -95,9 +96,10 @@ test("switching an open render to Paper drops the colours", async ({ page }) => 
   await bar.getByRole("button", { name: "Paper" }).click({ force: true });
   // Paper builds the path tracer's shader again, freezing a software GPU's page for a minute or more, so don't wait
   // for the count to drop first (that check can stall past its own timeout): wait for a finished picture in paper.
+  // 200 s ran out on a busy runner (2026-12-22, PR #1017, which does not touch the renderer), so it gets 320 s.
   await expect
     .poll(async () => (await status.textContent()) === "2 of 2 samples" && (([pr, , pb]) => pr - pb)(await middleColour(page)) < 30, {
-      timeout: 200_000,
+      timeout: 320_000,
     })
     .toBe(true);
 });
