@@ -5,12 +5,18 @@ import type { PreviewBody } from "../viewport/engine";
 import type { Pick } from "../viewport/ids";
 import { usePreview, type PreviewView } from "../kernel/usePreview";
 import type { KernelView } from "../kernel/useKernel";
-import { useSurface, type SurfaceDeps, type SurfaceSession } from "./useSurface";
+import { useSurface, type Gap, type SurfaceDeps, type SurfaceSession } from "./useSurface";
 
 const SIDES: { id: ThickenSide; label: string; title: string }[] = [
   { id: "out", label: "Out", title: "Add the wall on the side the surface faces" },
   { id: "in", label: "In", title: "Add the wall behind the surface" },
   { id: "both", label: "Both", title: "Half the wall on each side" },
+];
+
+const GAPS: { id: Gap; label: string; title: string }[] = [
+  { id: "heal", label: "Heal", title: "The faces beside them grow to close the gap" },
+  { id: "fill", label: "Fill", title: "A flat patch covers the gap. Use this on a mesh" },
+  { id: "open", label: "Open", title: "The body is left open there and becomes a surface" },
 ];
 
 const HOWS: { id: ExtendHow; label: string; title: string }[] = [
@@ -94,13 +100,18 @@ export function SurfacePanel({ x, preview, onCancel }: { x: SurfaceSession; prev
           onClear={x.clear}
           clearTitle="Take every face out"
         />
-        <FeatureCheck
-          label="Heal"
-          title="The faces beside them grow to close the gap. Unticked, the body is left open there and becomes a surface"
-          on={x.heal}
-          onChange={x.setHeal}
-        />
-        <PanelNote>Takes a fillet, a chamfer, a boss or a hole off a body. Pick every face of the feature.</PanelNote>
+        <FeatureRow label="Gap">
+          <span role="group" aria-label="Gap" className="bc-segmented">
+            {GAPS.map((g) => (
+              <Button key={g.id} label={g.label} title={g.title} on={x.gap === g.id} onClick={() => x.setGap(g.id)} />
+            ))}
+          </span>
+        </FeatureRow>
+        <PanelNote>
+          {x.gap === "fill"
+            ? "Erases the faces and covers the gap with a flat patch. The way to take a bump or a logo off a mesh."
+            : "Takes a fillet, a chamfer, a boss or a hole off a body. Pick every face of the feature."}
+        </PanelNote>
         {error}
       </FeaturePanel>
     );

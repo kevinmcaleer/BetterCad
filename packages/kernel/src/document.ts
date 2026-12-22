@@ -265,6 +265,7 @@ export interface BodyOp {
     | "stitch"
     | "trim"
     | "unface"
+    | "fillFace"
     | "fillet"
     | "chamfer"
     | "shell"
@@ -681,6 +682,11 @@ export interface FinishFeature extends FeatureBase {
    * round them grow to close the gap, as when a fillet, a chamfer, a boss or a hole is taken off.
    */
   open?: true;
+  /**
+   * Delete face only (#891, erase and fill): fill the gap the faces leave with a flat patch, or a fan of triangles
+   * where its rim is not flat, instead of stretching the faces round it. The way that works on a mesh.
+   */
+  fill?: true;
   /**
    * Replace face (#884) only: the surface body the picked faces give way to. The faces beside them grow or are cut
    * back to meet it; the surface stays as it is. With `extend` it is carried on past its own edges first.
@@ -2432,7 +2438,10 @@ export function build(doc: ModelDoc, upTo = doc.features.length): Build {
           failed.set(f.id, "Pick the faces to delete");
           break;
         }
-        t.ops = [...(t.ops ?? []), { op: f.open ? "unface" : "deleteFace", refs: [...f.refs], ...(f.names ? { names: [...f.names] } : {}), feature: f.id }];
+        t.ops = [
+          ...(t.ops ?? []),
+          { op: f.open ? "unface" : f.fill ? "fillFace" : "deleteFace", refs: [...f.refs], ...(f.names ? { names: [...f.names] } : {}), feature: f.id },
+        ];
         break;
       }
       case "replaceFace": {
@@ -3313,7 +3322,7 @@ export function featureSummary(doc: ModelDoc, f: Feature): string {
       return f.size > 0 ? `Pieces of ${who([f.part])} under ${f.size} mm across` : `Small separate pieces of ${who([f.part])}`;
     case "deleteFace": {
       const n = f.refs.length;
-      return `${n === 1 ? "1 face" : `${n} faces`} off ${who([f.part])}, ${f.open ? "left open" : "healed"}`;
+      return `${n === 1 ? "1 face" : `${n} faces`} off ${who([f.part])}, ${f.open ? "left open" : f.fill ? "filled" : "healed"}`;
     }
     case "replaceFace": {
       const n = f.refs.length;
@@ -3437,7 +3446,7 @@ export function updateExtrude(doc: ModelDoc, id: string, change: Partial<Extrude
   return { ...doc, features: doc.features.map((f) => (f.id === id && f.type === "extrude" ? { ...f, ...change } : f)) };
 }
 
-export type FinishParams = Pick<FinishFeature, "type" | "part" | "refs" | "size" | "outside" | "side" | "how" | "open" | "tool" | "extend"> & {
+export type FinishParams = Pick<FinishFeature, "type" | "part" | "refs" | "size" | "outside" | "side" | "how" | "open" | "fill" | "tool" | "extend"> & {
   names?: string[];
 };
 

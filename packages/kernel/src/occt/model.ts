@@ -43,6 +43,7 @@ import {
   isSurface,
   mergeFaces,
   closeHoles,
+  eraseAndFill,
   removeLoose,
   pieceOf,
   openEdges,
@@ -726,6 +727,9 @@ export class ModelBuilder {
           } else if (o.op === "unface") {
             s = withoutFaces(oc, s, refs);
             open = true;
+          } else if (o.op === "fillFace") {
+            s = eraseAndFill(oc, s, refs);
+            open = isSurface(oc, s);
           } else if (o.op === "tessellate") {
             // Tessellate (#896): the body's own triangles, within `size` mm of it, sewn back as a mesh body.
             if (p.imported?.mesh) throw new KernelError("failed", "This body is already a mesh.");

@@ -262,7 +262,7 @@ test("fill the space an open box and its lid close off", async ({ page }) => {
 });
 
 // Delete face (#884): a fillet taken off a box by deleting its round face; the flat faces beside it grow back to a
-// sharp corner, so the box holds 8,000 mm³ again. Then the top deleted with Heal off leaves an open box.
+// sharp corner, so the box holds 8,000 mm³ again. Then the top deleted with the gap left open leaves an open box.
 test("delete a fillet's face to get the sharp corner back", async ({ page }) => {
   await page.setViewportSize({ width: 1400, height: 900 });
   await page.addInitScript(() => localStorage.removeItem("bettercad.toolbar"));
@@ -284,7 +284,8 @@ test("delete a fillet's face to get the sharp corner back", async ({ page }) => 
   await page.getByRole("menuitem", { name: /^Delete face/ }).click();
   await expect(page.getByText("Click the faces to delete.").first()).toBeVisible({ timeout: 20_000 });
   const panel = page.getByRole("group", { name: "Delete face options" });
-  await expect(panel.getByRole("checkbox", { name: "Heal" })).toBeChecked();
+  const gap = panel.getByRole("group", { name: "Gap" });
+  await expect(gap.getByRole("button", { name: "Heal" })).toHaveAttribute("aria-pressed", "true");
   // The middle of the round face: 4 mm in from the corner along both sides, less the radius times 1 − 1/√2.
   await click(page, 8.83, -8.83, 10);
   await expect(panel.getByText("1 selected", { exact: true })).toBeVisible();
@@ -296,7 +297,7 @@ test("delete a fillet's face to get the sharp corner back", async ({ page }) => 
 
   await page.getByRole("button", { name: "Modify", exact: true }).click();
   await page.getByRole("menuitem", { name: /^Delete face/ }).click();
-  await panel.getByRole("checkbox", { name: "Heal" }).uncheck();
+  await gap.getByRole("button", { name: "Open" }).click();
   await click(page, 0, 0, 20);
   await expect(panel.getByText("1 selected", { exact: true })).toBeVisible();
   await page.keyboard.press("Enter");
@@ -373,4 +374,59 @@ test("a body is made a mesh with Tessellate, then smoothed", async ({ page }) =>
   const card = page.getByRole("group", { name: "Check geometry options" });
   await ed.view.clickUntil(0, 0, 10, card.getByText("Cylinder 1", { exact: true }));
   await expect(card.getByText(/Nothing wrong found\./)).toBeVisible({ timeout: 30_000 });
+});
+
+/** A 20 mm cube as an ASCII STL: twelve triangles, wound outwards. */
+function cubeStl(): string {
+  const c = (i: number) => [i & 1 ? 20 : 0, i & 2 ? 20 : 0, i & 4 ? 20 : 0];
+  const tris = [
+    [0, 2, 3, 1],
+    [4, 5, 7, 6],
+    [0, 1, 5, 4],
+    [2, 6, 7, 3],
+    [0, 4, 6, 2],
+    [1, 3, 7, 5],
+  ].flatMap(([a, b, d, e]) => [
+    [c(a!), c(b!), c(d!)],
+    [c(a!), c(d!), c(e!)],
+  ]);
+  const tri = (t: number[][]) => `facet normal 0 0 0\n outer loop\n${t.map((v) => `  vertex ${v.join(" ")}`).join("\n")}\n endloop\nendfacet\n`;
+  return `solid cube\n${tris.map(tri).join("")}endsolid cube\n`;
+}
+
+// Erase and fill (#891): on an imported mesh Delete face starts on Fill, since a mesh's faces can't grow to heal. The
+// top of a cube is erased and a flat patch put in its place, so the body is still closed.
+test("erase a face of an imported mesh and fill the gap", async ({ page }) => {
+  test.setTimeout(120_000);
+  await page.setViewportSize({ width: 1400, height: 900 });
+  await page.addInitScript(() => localStorage.removeItem("bettercad.toolbar"));
+  await page.goto("/");
+  await expect(page.locator(".bc-view-engine")).toHaveCount(0, { timeout: 60_000 });
+  const box = (await page.getByTestId("view-canvas").boundingBox())!;
+  await page.evaluate(
+    ({ text, x, y }) => {
+      const dt = new DataTransfer();
+      dt.items.add(new File([text], "cube.stl"));
+      const target = document.querySelector("[data-testid='view-canvas']")!;
+      for (const type of ["dragenter", "dragover", "drop"])
+        target.dispatchEvent(new DragEvent(type, { dataTransfer: dt, bubbles: true, cancelable: true, clientX: x, clientY: y }));
+    },
+    { text: cubeStl(), x: box.x + box.width / 2, y: box.y + box.height / 2 },
+  );
+  await expect(page.getByRole("treeitem", { name: /cube/ })).toBeVisible({ timeout: 30_000 });
+  await page.waitForTimeout(800);
+
+  await page.getByRole("tab", { name: "Surface" }).click();
+  await page.getByRole("button", { name: "Modify", exact: true }).click();
+  await page.getByRole("menuitem", { name: /^Delete face/ }).click();
+  await expect(page.getByText("Click the faces to delete.").first()).toBeVisible({ timeout: 20_000 });
+  const panel = page.getByRole("group", { name: "Delete face options" });
+  await click(page, 0, 0, 20);
+  await expect(panel.getByText("1 selected", { exact: true })).toBeVisible();
+  await expect(panel.getByRole("group", { name: "Gap" }).getByRole("button", { name: "Fill" })).toHaveAttribute("aria-pressed", "true");
+  await page.keyboard.press("Enter");
+  await expect(page.getByText("Deleted 1 face of cube and filled the gap")).toBeVisible();
+  await expect(page.getByRole("button", { name: /^Delete face 1, 1 face off cube, filled/ })).toBeVisible();
+  await page.getByRole("button", { name: /^Check geometry/ }).click();
+  await expect(page.getByRole("group", { name: "Check geometry options" }).getByText(/Nothing wrong found\./)).toBeVisible({ timeout: 60_000 });
 });

@@ -84,6 +84,10 @@ export interface SurfaceDeps {
 /** The body the preview of a new surface is drawn as, before it has one of its own. */
 const PREVIEW_BODY = "preview-surface";
 
+/** What Delete face does with the gap the faces leave. */
+export type Gap = "heal" | "fill" | "open";
+const GAP: Record<Gap, { open?: true; fill?: true }> = { heal: {}, fill: { fill: true }, open: { open: true } };
+
 const faces = (n: number) => (n === 1 ? "1 face" : `${n} faces`);
 const surfaces = (n: number) => (n === 1 ? "1 surface" : `${n} surfaces`);
 
@@ -97,8 +101,13 @@ export function useSurface(d: SurfaceDeps) {
   const [side, setSide] = useState<ThickenSide>("out");
   const [tangent, setTangent] = useState(false);
   const [tolerance, setTolerance] = useState(0.01);
-  /** Delete face: the faces beside grow to close the gap, or the body is left open. */
-  const [heal, setHeal] = useState(true);
+  /**
+   * Delete face: the faces beside grow to close the gap, a flat patch fills it (#891), or the body is left open.
+   * Until you choose, a mesh is filled, since its faces can't grow, and any other body is healed.
+   */
+  const [chosenGap, setGap] = useState<Gap | null>(null);
+  const picked = d.parts.find((p) => p.id === part);
+  const gap: Gap = chosenGap ?? (picked && (picked.imported?.mesh || picked.ops?.some((o) => o.op === "tessellate")) ? "fill" : "heal");
   /** Replace face: the surface is carried on past its own edges, so it reaches across the body. */
   const [stretch, setStretch] = useState(false);
   /** Stitch: the surfaces joined to the first one picked (`part`). */
@@ -113,8 +122,8 @@ export function useSurface(d: SurfaceDeps) {
   const [angle, setAngle] = useState(0);
   /** A step opened from the timeline: its sizes change, its picks stay. */
   const [editId, setEditId] = useState<string | null>(null);
-  const live = useRef({ part, refs, distance, thickness, side, editId, tangent, tolerance, others, drop, reach, how, rule, angle, heal, stretch });
-  live.current = { part, refs, distance, thickness, side, editId, tangent, tolerance, others, drop, reach, how, rule, angle, heal, stretch };
+  const live = useRef({ part, refs, distance, thickness, side, editId, tangent, tolerance, others, drop, reach, how, rule, angle, gap, stretch });
+  live.current = { part, refs, distance, thickness, side, editId, tangent, tolerance, others, drop, reach, how, rule, angle, gap, stretch };
   const kind = PICKS[d.tool];
   const engineOf = useCallback((): Engine | null => d.view.current?.engine() ?? null, [d.view]);
 
@@ -293,9 +302,9 @@ export function useSurface(d: SurfaceDeps) {
     } else if (D.tool === "deleteFace") {
       if (!L.part || !L.refs.length) return D.say("Click the faces to delete", true);
       const names = pickNames(D.meshes?.get(L.part)?.names, "faces", L.refs);
-      const params = { type: "deleteFace" as const, part: L.part, refs: L.refs, names, size: 0, ...(L.heal ? {} : { open: true as const }) };
+      const params = { type: "deleteFace" as const, part: L.part, refs: L.refs, names, size: 0, ...GAP[L.gap] };
       D.record((doc, at) => addFinish(doc, params, newId("f"), at), "Delete face");
-      D.say(`Deleted ${faces(L.refs.length)} of ${name}${L.heal ? "" : ", left open"}`);
+      D.say(`Deleted ${faces(L.refs.length)} of ${name}${L.gap === "open" ? ", left open" : L.gap === "fill" ? " and filled the gap" : ""}`);
     } else if (D.tool === "replaceFace") {
       if (!L.part || !L.refs.length) return D.say("Click the faces to replace", true);
       const tool = L.others[0];
@@ -417,7 +426,7 @@ export function useSurface(d: SurfaceDeps) {
     if (d.tool === "unstitch") return null;
     if (d.tool === "deleteFace") {
       if (!refs.length) return null;
-      const params = { type: "deleteFace" as const, part, refs, size: 0, ...(heal ? {} : { open: true as const }) };
+      const params = { type: "deleteFace" as const, part, refs, size: 0, ...GAP[gap] };
       return { doc: addFinish(d.doc, params, PREVIEW_ID, d.at), upTo: d.at + 1, step: PREVIEW_ID, show: [part] };
     }
     if (d.tool === "replaceFace") {
@@ -489,7 +498,7 @@ export function useSurface(d: SurfaceDeps) {
       step: PREVIEW_ID,
       show: [part],
     };
-  }, [d.tool, d.doc, d.at, part, refs, others, distance, thickness, side, tangent, tolerance, editId, drop, reach, how, rule, angle, heal, stretch]);
+  }, [d.tool, d.doc, d.at, part, refs, others, distance, thickness, side, tangent, tolerance, editId, drop, reach, how, rule, angle, gap, stretch]);
 
   const partName = part ? (d.parts.find((p) => p.id === part)?.name ?? null) : null;
   const help = editId
@@ -572,8 +581,8 @@ export function useSurface(d: SurfaceDeps) {
     setSide,
     tangent,
     setTangent,
-    heal,
-    setHeal,
+    gap,
+    setGap,
     stretch,
     setStretch,
     tolerance,
