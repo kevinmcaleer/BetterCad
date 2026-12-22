@@ -6,7 +6,7 @@ import { exportBytes, exportPdfPages } from "../drawing/ExportCard";
 import { createFileStore } from "../files/fileStore";
 import { assemblyScene, schematicScene, sidesWithParts, type SchematicPage } from "./sheetScene";
 
-type Format = "pdf" | "svg" | "net" | "kicad";
+type Format = "pdf" | "svg" | "net" | "kicad" | "datasheet";
 const FORMATS: { id: Format; label: string; title: string; mime: string; ext?: string }[] = [
   { id: "pdf", label: "PDF", title: "Every sheet at its exact paper size, for printing and sharing", mime: "application/pdf" },
   { id: "svg", label: "SVG", title: "This sheet in millimetres, with text you can still edit, for Inkscape and the web", mime: "image/svg+xml" },
@@ -18,6 +18,13 @@ const FORMATS: { id: Format; label: string; title: string; mime: string; ext?: s
     mime: "application/zip",
     ext: "zip",
   },
+  {
+    id: "datasheet",
+    label: "Datasheet",
+    title: "The board on a page or two, for whoever wires or uses it: a picture, what it does, its power, pinout, size, holes and parts",
+    mime: "application/pdf",
+    ext: "pdf",
+  },
 ];
 const PAPER: SchematicPage["size"][] = ["A4", "A3"];
 
@@ -28,8 +35,10 @@ const safe = (name: string) => name.replace(/[\\/:*?"<>|]+/g, " ").trim() || "Sc
 export async function schematicBytes(
   design: ElectronicsDesign,
   sheet: Sheet,
-  format: Format,
+  format: Exclude<Format, "datasheet">,
   page: Omit<SchematicPage, "index" | "count">,
+  /** For a PDF: the board's datasheet (#1004) after the schematic's sheets. */
+  withDatasheet = false,
 ): Promise<ArrayBuffer> {
   if (format === "net") {
     const { kicadNetlist } = await import("@bettercad/electronics/kicad/netlist");
@@ -44,7 +53,9 @@ export async function schematicBytes(
   const count = design.sheets.length;
   const scene = (s: Sheet) => schematicScene(design, s, { ...page, index: design.sheets.indexOf(s) + 1, count });
   const info = { title: page.title.title, author: page.title.author };
-  return format === "svg" ? exportBytes(scene(sheet), "svg", info) : exportPdfPages(design.sheets.map(scene), info);
+  if (format === "svg") return exportBytes(scene(sheet), "svg", info);
+  const extra = withDatasheet ? await (await import("./datasheet")).datasheetPages(design, page.title.title ?? "Board") : [];
+  return exportPdfPages([...design.sheets.map(scene), ...extra], info);
 }
 
 /** The assembly drawing (#662) as a PDF: a page for each side of the board with parts on it. */
@@ -69,18 +80,24 @@ export default function ExportSchematic({ design, sheet, name, onClose }: { desi
   const [title, setTitle] = useState(name);
   const [busy, setBusy] = useState(false);
   const [bad, setBad] = useState("");
+  const [withSheet, setWithSheet] = useState(false);
   const f = FORMATS.find((x) => x.id === format)!;
+  const noBoard = format === "datasheet" && !design.board;
 
   const run = async () => {
     setBusy(true);
     setBad("");
     try {
       const page = { size, title: { title: title.trim() || name, author: account?.name, date: new Date().toISOString().slice(0, 10) } };
+      const data =
+        format === "datasheet"
+          ? import("./datasheet").then((m) => m.datasheetPdf(design, page.title.title, account?.name))
+          : schematicBytes(design, sheet, format, page, format === "pdf" && withSheet && !!design.board);
       const saved = await createFileStore().saveFiles([
         {
-          name: `${safe(title || name)}${format === "kicad" ? " KiCad" : ""}.${f.ext ?? format}`,
+          name: `${safe(title || name)}${format === "kicad" ? " KiCad" : format === "datasheet" ? " datasheet" : ""}.${f.ext ?? format}`,
           mime: f.mime,
-          data: schematicBytes(design, sheet, format, page),
+          data,
         },
       ]);
       if (saved) onClose();
@@ -102,7 +119,7 @@ export default function ExportSchematic({ design, sheet, name, onClose }: { desi
       footer={
         <>
           <Button kind="cancel" label="Cancel" onClick={onClose} />
-          <Button kind="done" label={busy ? "Exporting…" : "Export"} disabled={busy} onClick={() => void run()} />
+          <Button kind="done" label={busy ? "Exporting…" : "Export"} disabled={busy || noBoard} onClick={() => void run()} />
         </>
       }
     >
@@ -115,7 +132,7 @@ export default function ExportSchematic({ design, sheet, name, onClose }: { desi
             <Button key={x.id} label={x.label} title={x.title} on={format === x.id} onClick={() => setFormat(x.id)} />
           ))}
         </span>
-        {format !== "net" && format !== "kicad" && (
+        {(format === "pdf" || format === "svg") && (
           <>
             <label className="bc-field-label" htmlFor={`${id}p`}>
               Paper
@@ -127,14 +144,24 @@ export default function ExportSchematic({ design, sheet, name, onClose }: { desi
                 </option>
               ))}
             </select>
+          </>
+        )}
+        {(format === "pdf" || format === "svg" || format === "datasheet") && (
+          <>
             <label className="bc-field-label" htmlFor={`${id}t`}>
               Title
             </label>
             <input id={`${id}t`} className="bc-text" value={title} onChange={(e) => setTitle(e.target.value)} />
           </>
         )}
+        {format === "pdf" && design.board && (
+          <label className="bc-check">
+            <input type="checkbox" checked={withSheet} onChange={(e) => setWithSheet(e.target.checked)} />
+            Add the board's datasheet
+          </label>
+        )}
         <p className="bc-note" role={bad ? "alert" : "status"}>
-          {bad || f.title + "."}
+          {bad || (noBoard ? "Push to PCB first to make a datasheet." : f.title + ".")}
         </p>
       </div>
     </Dialog>
