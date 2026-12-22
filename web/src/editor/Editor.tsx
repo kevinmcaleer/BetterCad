@@ -264,8 +264,11 @@ const SurfaceTool = lazy(() => import("../surface/SurfaceTool").then((m) => ({ d
 const SplitTool = lazy(() => import("../split/SplitTool").then((m) => ({ default: m.SplitTool })));
 /** A mesh body Recognise features can read (#437): as it was imported, or with only repairs on it (#864, #865). */
 const asImported = (p: Part) =>
-  !!p.imported?.mesh && !p.copy && !p.ops?.some((o) => o.op !== "closeHoles" && o.op !== "removeLoose" && o.op !== "reduce" && o.op !== "smooth");
+  !!p.imported?.mesh &&
+  !p.copy &&
+  !p.ops?.some((o) => o.op !== "closeHoles" && o.op !== "removeLoose" && o.op !== "reduce" && o.op !== "smooth" && o.op !== "weld");
 const TessellateTool = lazy(() => import("../mesh/TessellateTool").then((m) => ({ default: m.TessellateTool })));
+const WeldTool = lazy(() => import("../mesh/WeldTool").then((m) => ({ default: m.WeldTool })));
 const SmoothTool = lazy(() => import("../mesh/SmoothTool").then((m) => ({ default: m.SmoothTool })));
 const SeparateTool = lazy(() => import("../mesh/SeparateTool").then((m) => ({ default: m.SeparateTool })));
 const ReduceTool = lazy(() => import("../mesh/ReduceTool").then((m) => ({ default: m.ReduceTool })));
@@ -1201,7 +1204,11 @@ export function Editor({ active = true, model, share: shareToken, sample, frame 
   const [checkUiHelp, setCheckHelp] = useState<string | null>(null);
   const [reduceUiHelp, setReduceHelp] = useState<string | null>(null);
   const checkHelp =
-    tool === "checkGeometry" ? checkUiHelp : tool === "reduce" || tool === "separate" || tool === "smooth" || tool === "tessellate" ? reduceUiHelp : null;
+    tool === "checkGeometry"
+      ? checkUiHelp
+      : tool === "reduce" || tool === "separate" || tool === "smooth" || tool === "weld" || tool === "tessellate"
+        ? reduceUiHelp
+        : null;
 
   // Construction geometry (#265): the Construct menu arms the tool for one kind.
   const [constructKind, setConstructKind] = useState<ConstructKind | null>(null);
@@ -5475,6 +5482,19 @@ export function Editor({ active = true, model, share: shareToken, sample, frame 
               {tool === "tessellate" && (
                 <Suspense fallback={null}>
                   <TessellateTool
+                    parts={parts}
+                    first={parts.find((p) => selection.includes(p.id))?.id ?? null}
+                    view={vp.ref}
+                    record={record}
+                    say={say}
+                    onHelp={setReduceHelp}
+                    onClose={() => setTool("select")}
+                  />
+                </Suspense>
+              )}
+              {tool === "weld" && (
+                <Suspense fallback={null}>
+                  <WeldTool
                     parts={parts}
                     first={parts.find((p) => selection.includes(p.id))?.id ?? null}
                     view={vp.ref}

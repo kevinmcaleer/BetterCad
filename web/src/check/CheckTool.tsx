@@ -102,6 +102,9 @@ export function CheckTool({ doc, at, parts, first, call, view, record, onHelp, o
   const found = report?.problems.length ?? 0;
   const holes = report?.problems.find((p) => p.kind === "hole")?.count ?? 0;
   const loose = report?.problems.find((p) => p.kind === "loose")?.count ?? 0;
+  // Weld works on a mesh: an import, or a body after Tessellate.
+  const checked = parts.find((p) => p.id === body);
+  const isMesh = !!checked && !checked.copy && (!!checked.imported?.mesh || !!checked.ops?.some((o) => o.op === "tessellate"));
   useEffect(() => {
     onHelp(
       !body
@@ -177,6 +180,13 @@ export function CheckTool({ doc, at, parts, first, call, view, record, onHelp, o
                       label="Remove loose bits"
                       title={`Take away ${loose === 1 ? "the loose bit" : `all ${loose} loose bits`} as a timeline step. Undo takes it back`}
                       onClick={() => record((d, i) => addFinish(d, { type: "removeLoose", part: body, refs: [], size: 0 }, newId("f"), i), "Remove loose bits")}
+                    />
+                  )}
+                  {holes > 0 && isMesh && (
+                    <Button
+                      label="Weld seams"
+                      title="Join corners within 0.01 mm of each other as a timeline step, for edges that almost meet. Undo takes it back"
+                      onClick={() => record((d, i) => addFinish(d, { type: "weld", part: body, refs: [], size: 0.01 }, newId("f"), i), "Weld")}
                     />
                   )}
                   {holes > 0 && (
