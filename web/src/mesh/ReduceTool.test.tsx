@@ -19,13 +19,13 @@ function open(first: string | null) {
 describe("Reduce panel (#888)", () => {
   it("asks for a mesh, and will not run without one", () => {
     const x = open(null);
-    expect(screen.getByText("Click an imported mesh")).toBeInTheDocument();
+    expect(screen.getByText("Click a mesh")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "OK" })).toHaveAttribute("aria-disabled", "true");
-    expect(x.onHelp).toHaveBeenLastCalledWith("Click an imported mesh to thin.");
+    expect(x.onHelp).toHaveBeenLastCalledWith("Click a mesh to thin.");
   });
   it("does not take a body that is no mesh, even when it was selected", () => {
     open("b");
-    expect(screen.getByText("Click an imported mesh")).toBeInTheDocument();
+    expect(screen.getByText("Click a mesh")).toBeInTheDocument();
   });
   it("records a Reduce step with the share to keep, says so and closes", () => {
     const x = open("m");
@@ -41,12 +41,9 @@ describe("Reduce panel (#888)", () => {
     expect(x.say).toHaveBeenCalledWith("Thinned bracket to 20% of its triangles");
     expect(x.onClose).toHaveBeenCalled();
   });
-  it("says why a body can't be thinned", () => {
-    expect(reduceRefusal(box)).toBe("Box 1 is not an imported mesh. Reduce thins STL and 3MF bodies");
-    expect(reduceRefusal({ ...mesh, ops: [{ op: "closeHoles", feature: "f" }] } as unknown as Part)).toMatch(
-      /has other steps on it\. Reduce comes before them/,
-    );
-    expect(reduceRefusal({ ...mesh, ops: [{ op: "reduce", feature: "f" }] } as unknown as Part)).toBeNull();
-    expect(reduceRefusal({ ...mesh, ops: [{ op: "smooth", feature: "f" }] } as unknown as Part)).toBeNull();
+  it("says why a body can't be used, and takes a mesh whatever steps it has had", () => {
+    expect(reduceRefusal(box)).toBe("Box 1 is not a mesh. Use Tessellate on it first");
+    expect(reduceRefusal({ ...box, ops: [{ op: "tessellate", feature: "f" }] } as unknown as Part)).toBeNull();
+    expect(reduceRefusal({ ...mesh, ops: [{ op: "closeHoles", feature: "f" }] } as unknown as Part)).toBeNull();
   });
 });

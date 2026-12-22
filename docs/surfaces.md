@@ -62,16 +62,19 @@ Not built yet: triangles that cross each other (overlaps), normals stored in the
 
 ## Mesh tools
 
-The Mesh group on the Surface tab holds the tools that work on an imported mesh as triangles.
+The Mesh group on the Surface tab holds the tools that work on a body as triangles: an imported STL or 3MF, or any body after Tessellate.
 
 | Tool | What it does |
 | --- | --- |
-| Reduce | Thins an imported STL or 3MF to a share of its triangles (50% unless you say) in the same shape, so a heavy mesh is lighter to work with. Open edges stay where they are. |
+| Tessellate | Turns a solid or surface into a mesh of flat triangles that stay within a distance you set of its shape (0.1 mm unless you say). After it, Smooth and Reduce work on the body. The mesh follows the body when earlier steps change. |
+| Reduce | Thins a mesh (an imported STL or 3MF, or a body after Tessellate) to a share of its triangles (50% unless you say) in the same shape, so a heavy mesh is lighter to work with. Open edges stay where they are. |
 | Smooth | Evens out bumps and layer lines on an imported STL or 3MF without shrinking it. Strength 1% to 100% (50% unless you say). The triangles stay the same in number; sharp corners soften too. Open edges stay where they are. |
 | Separate | Makes a body for each piece of a body that touches no other piece: a download that is several parts in one file. It counts the pieces first; the biggest keeps the name and the others are named after it. Works on any body, not only meshes. |
 | Split body | The same tool as on the Model tab. On an imported mesh it cuts along a plane or a surface: a closed mesh gives solids with the cut filled flat, and a mesh with gaps is cut too and stays open, for Close holes to fill. |
 
-A mesh step works on the file's triangles before they are sewn into a body, so it comes before any other step on that body: Reduce first, then repairs, Recognise features and solid tools. Asked for later, it says so. This is the start of meshes that keep their triangles (#854): the step stores its setting, not a mesh, and the body after each step is kept by the builder like any other step, so scrubbing the timeline does not thin it again.
+Reduce and Smooth are mesh steps. On an import that has had only mesh steps they work on the file's triangles before they are sewn, which is exact and quick. Anywhere else (after a repair or a Split, or on a tessellated body) they read the triangles the body is made of at that point, so they can come at any place on the timeline. This is the start of meshes that keep their triangles (#854).
+
+Tessellate is the `tessellate` finish step (`size` is the distance in mm, 0.01 to 5): the body's triangles from `triangles()` with a loose bound on the turn between points, so the distance is what sets how fine it is, snapped to 0.0001 mm so shared corners are one corner, and sewn by `meshSolid`. It needs no mesh tools. The panel is `web/src/mesh/TessellateTool.tsx`. Not built: a bound on the angle, the triangle count before OK, and face groups from the solid's faces (#896).
 
 Reduce is the `reduce` finish step (`size` is the percentage kept). The thinning is meshoptimizer's simplifier (MIT), in `packages/kernel/src/mesh/reduce.ts`: a chunk the kernel worker loads the first time a model has a mesh step, and hands to `ModelBuilder.meshTools`. The panel is `web/src/mesh/ReduceTool.tsx`, loaded when first opened. Not built: a target count or a largest deviation in mm, showing the distance moved, a picked area, a preview, and the triangle counts before and after (#888).
 

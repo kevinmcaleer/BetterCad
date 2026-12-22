@@ -1,5 +1,5 @@
 import { beforeAll, describe, expect, it } from "vitest";
-import { addFinish, addImport, build, featureSummary, newDoc, type ModelDoc } from "../document";
+import { addFinish, addImport, addPart, addSplit, build, featureSummary, newDoc, type ModelDoc } from "../document";
 import { loadOCCT, type OC } from "../occt/oc";
 import { ModelBuilder } from "../occt/model";
 import { sphere as ball } from "../occt/shapes";
@@ -78,17 +78,13 @@ describe("Reduce (#888)", () => {
     expect(twice.failed).toEqual([]);
     expect(twice.bodies[0]!.measure.faces).toBeLessThan(b.measure.faces * 0.6);
   }, 120_000);
-  it("says what is wrong: a share out of range, a body that is no mesh, a step in the wrong place, tools not loaded", () => {
+  it("says what is wrong: a share out of range, a body that is no mesh, tools not loaded", () => {
     const d0 = imported(sphere);
     expect([...build(addFinish(d0, { type: "reduce", part: "m", refs: [], size: 100 }, "r1")).failed.values()]).toEqual([
       "Keep between 1% and 99% of the triangles",
     ]);
-    const late = addFinish(addFinish(d0, { type: "mergeFaces", part: "m", refs: [], size: 0 }, "mf"), { type: "reduce", part: "m", refs: [], size: 50 }, "r1");
-    expect(
-      builder()
-        .build(late)
-        .failed.find(([id]) => id === "r1")?.[1],
-    ).toMatch(/as it was imported\. Move it before/);
+    const plain = addFinish(addPart(newDoc("Box"), "box", "b"), { type: "reduce", part: "b", refs: [], size: 50 }, "r1");
+    expect(builder().build(plain).failed[0]?.[1]).toBe("Reduce works on a mesh: an imported STL or 3MF, or a body after Tessellate. This body is not one.");
     const cold = new ModelBuilder(oc).build(addFinish(d0, { type: "reduce", part: "m", refs: [], size: 50 }, "r1"));
     expect(cold.failed[0]?.[1]).toMatch(/still loading/);
   }, 120_000);
@@ -113,14 +109,58 @@ describe("Smooth as a timeline step (#890)", () => {
     expect(both.failed).toEqual([]);
     expect(both.bodies[0]!.measure.faces).toBeLessThan(b.measure.faces * 0.6);
   }, 120_000);
-  it("says what is wrong: a strength out of range, a step in the wrong place", () => {
+  it("says what is wrong: a strength out of range, a body that is no mesh", () => {
     const d0 = imported(sphere);
     expect([...build(addFinish(d0, { type: "smooth", part: "m", refs: [], size: 0 }, "s1")).failed.values()]).toEqual(["Set the strength between 1% and 100%"]);
-    const late = addFinish(addFinish(d0, { type: "mergeFaces", part: "m", refs: [], size: 0 }, "mf"), { type: "smooth", part: "m", refs: [], size: 50 }, "s1");
-    expect(
-      builder()
-        .build(late)
-        .failed.find(([id]) => id === "s1")?.[1],
-    ).toBe("Smooth works on the mesh as it was imported. Move it before the body's other steps on the timeline.");
+    const plain = addFinish(addPart(newDoc("Box"), "box", "b"), { type: "smooth", part: "b", refs: [], size: 50 }, "s1");
+    expect(builder().build(plain).failed[0]?.[1]).toBe("Smooth works on a mesh: an imported STL or 3MF, or a body after Tessellate. This body is not one.");
+  }, 120_000);
+});
+
+describe("Tessellate as a timeline step (#896)", () => {
+  const can = () => addFinish(addPart(newDoc("Can"), "cylinder", "c"), { type: "tessellate", part: "c", refs: [], size: 0.1 }, "t1");
+  it("turns a solid into a mesh of the same shape: many flat faces, still one closed solid", () => {
+    const m = builder();
+    const doc = can();
+    expect(doc.features.at(-1)!.name).toBe("Tessellate 1");
+    expect(featureSummary(doc, doc.features.at(-1)!)).toBe("Cylinder 1 made a mesh, within 0.1 mm of its shape");
+    const exact = m.build(addPart(newDoc("Can"), "cylinder", "c")).bodies[0]!;
+    const r = m.build(doc);
+    expect(r.failed).toEqual([]);
+    const b = r.bodies[0]!;
+    expect(b.measure.solids).toBe(1);
+    expect(b.measure.faces).toBeGreaterThan(20);
+    expect(b.mesh.open).toBeFalsy();
+    expect(Math.abs(b.measure.volume - exact.measure.volume) / exact.measure.volume).toBeLessThan(0.01);
+    // A coarser mesh has fewer faces.
+    const coarse = m.build(addFinish(addPart(newDoc("Can"), "cylinder", "c"), { type: "tessellate", part: "c", refs: [], size: 1 }, "t1")).bodies[0]!;
+    expect(coarse.measure.faces).toBeLessThan(b.measure.faces);
+  }, 120_000);
+  it("lets Smooth and Reduce follow it, and Reduce follow a repair on an import", () => {
+    const m = builder();
+    const smoothed = addFinish(can(), { type: "smooth", part: "c", refs: [], size: 30 }, "s1");
+    const soft = m.build(smoothed);
+    expect(soft.failed).toEqual([]);
+    expect(soft.bodies[0]!.measure.solids).toBe(1);
+    const thinned = m.build(addFinish(smoothed, { type: "reduce", part: "c", refs: [], size: 50 }, "r1"));
+    expect(thinned.failed).toEqual([]);
+    expect(thinned.bodies[0]!.measure.solids).toBe(1);
+    expect(thinned.bodies[0]!.measure.faces).toBeLessThan(soft.bodies[0]!.measure.faces * 0.7);
+    // A ball cut in half with Split body, then thinned: Reduce reads the body as it stands.
+    const late = addFinish(
+      addSplit(imported(sphere), { part: "m", plane: "XY", offset: 10, keep: "back" }, "sp"),
+      { type: "reduce", part: "m", refs: [], size: 50 },
+      "r1",
+    );
+    const after = m.build(late);
+    expect(after.failed).toEqual([]);
+    expect(after.bodies[0]!.measure.solids).toBe(1);
+  }, 180_000);
+  it("says what is wrong: a body that is already a mesh, a size out of range", () => {
+    const twice = addFinish(imported(sphere), { type: "tessellate", part: "m", refs: [], size: 0.1 }, "t1");
+    expect(builder().build(twice).failed[0]?.[1]).toBe("This body is already a mesh.");
+    expect([...build(addFinish(addPart(newDoc("Can"), "cylinder", "c"), { type: "tessellate", part: "c", refs: [], size: 0 }, "t1")).failed.values()]).toEqual([
+      "Set how close the mesh keeps to the body between 0.01 mm and 5 mm",
+    ]);
   }, 120_000);
 });

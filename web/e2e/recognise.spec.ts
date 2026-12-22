@@ -187,6 +187,7 @@ test("an STL holding two parts is separated into a body for each", async ({ page
   await page.getByRole("treeitem", { name: /^kit \(2\)/ }).click();
   await page.getByRole("button", { name: /^Check geometry/ }).click();
   const card = page.getByRole("group", { name: "Check geometry options" });
-  await expect(card.getByText("kit (2)")).toBeVisible({ timeout: 30_000 });
+  // Exact: while the check runs, its note names the body too.
+  await expect(card.getByText("kit (2)", { exact: true })).toBeVisible({ timeout: 30_000 });
   await expect(card.getByText(/Nothing wrong found\./)).toBeVisible({ timeout: 30_000 });
 });

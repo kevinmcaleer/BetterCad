@@ -19,13 +19,13 @@ function open(first: string | null) {
 describe("Smooth panel (#890)", () => {
   it("asks for a mesh, and will not run without one", () => {
     const x = open(null);
-    expect(screen.getByText("Click an imported mesh")).toBeInTheDocument();
+    expect(screen.getByText("Click a mesh")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "OK" })).toHaveAttribute("aria-disabled", "true");
-    expect(x.onHelp).toHaveBeenLastCalledWith("Click an imported mesh to smooth.");
+    expect(x.onHelp).toHaveBeenLastCalledWith("Click a mesh to smooth.");
   });
   it("does not take a body that is no mesh, even when it was selected", () => {
     open("b");
-    expect(screen.getByText("Click an imported mesh")).toBeInTheDocument();
+    expect(screen.getByText("Click a mesh")).toBeInTheDocument();
   });
   it("records a Smooth step with the strength, says so and closes", () => {
     const x = open("m");
@@ -41,11 +41,9 @@ describe("Smooth panel (#890)", () => {
     expect(x.say).toHaveBeenCalledWith("Smoothed bracket, strength 20%");
     expect(x.onClose).toHaveBeenCalled();
   });
-  it("says why a body can't be smoothed, and comes after Reduce without complaint", () => {
-    expect(smoothRefusal(box)).toBe("Box 1 is not an imported mesh. Smooth works on STL and 3MF bodies");
-    expect(smoothRefusal({ ...mesh, ops: [{ op: "closeHoles", feature: "f" }] } as unknown as Part)).toMatch(
-      /has other steps on it\. Smooth comes before them/,
-    );
-    expect(smoothRefusal({ ...mesh, ops: [{ op: "reduce", feature: "f" }] } as unknown as Part)).toBeNull();
+  it("says why a body can't be used, and takes a mesh whatever steps it has had", () => {
+    expect(smoothRefusal(box)).toBe("Box 1 is not a mesh. Use Tessellate on it first");
+    expect(smoothRefusal({ ...box, ops: [{ op: "tessellate", feature: "f" }] } as unknown as Part)).toBeNull();
+    expect(smoothRefusal({ ...mesh, ops: [{ op: "closeHoles", feature: "f" }] } as unknown as Part)).toBeNull();
   });
 });

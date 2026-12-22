@@ -280,6 +280,7 @@ export interface BodyOp {
     | "removeLoose"
     | "reduce"
     | "smooth"
+    | "tessellate"
     | "piece"
     | "hole"
     | "plug";
@@ -650,6 +651,7 @@ export interface FinishFeature extends FeatureBase {
     | "removeLoose"
     | "reduce"
     | "smooth"
+    | "tessellate"
     | "deleteFace"
     | "replaceFace";
   part: string;
@@ -1225,6 +1227,7 @@ export const FEATURE_LABEL: Record<FeatureType, string> = {
   removeLoose: "Remove loose bits",
   reduce: "Reduce",
   smooth: "Smooth",
+  tessellate: "Tessellate",
   surface: "Offset surface",
   revolve: "Revolve",
   loft: "Loft",
@@ -1383,6 +1386,7 @@ const BUILT = new Set<string>([
   "removeLoose",
   "reduce",
   "smooth",
+  "tessellate",
   "deleteFace",
   "replaceFace",
   "surface",
@@ -2331,6 +2335,19 @@ export function build(doc: ModelDoc, upTo = doc.features.length): Build {
         t.ops = [...(t.ops ?? []), { op: "reduce", refs: [], size: f.size, feature: f.id }];
         break;
       }
+      case "tessellate": {
+        const t = parts[find(f.part)];
+        if (!t) {
+          failed.set(f.id, "The body it makes a mesh of is gone");
+          break;
+        }
+        if (!(f.size >= 0.01 && f.size <= 5)) {
+          failed.set(f.id, "Set how close the mesh keeps to the body between 0.01 mm and 5 mm");
+          break;
+        }
+        t.ops = [...(t.ops ?? []), { op: "tessellate", refs: [], size: f.size, feature: f.id }];
+        break;
+      }
       case "smooth": {
         const t = parts[find(f.part)];
         if (!t) {
@@ -3037,6 +3054,7 @@ export function featureParts(f: Feature): string[] {
     case "removeLoose":
     case "reduce":
     case "smooth":
+    case "tessellate":
     case "deleteFace":
     case "hole":
     case "mount":
@@ -3225,6 +3243,8 @@ export function featureSummary(doc: ModelDoc, f: Feature): string {
       return `Faces of ${who([f.part])} on the same surface`;
     case "closeHoles":
       return f.size > 0 ? `Holes of ${who([f.part])} up to ${f.size} mm across` : `Every hole of ${who([f.part])}`;
+    case "tessellate":
+      return `${who([f.part])} made a mesh, within ${f.size} mm of its shape`;
     case "smooth":
       return `${who([f.part])} smoothed, strength ${Math.round(f.size)}%`;
     case "reduce":
@@ -3387,6 +3407,7 @@ export function updateFinish(doc: ModelDoc, id: string, change: Partial<FinishPa
           f.type !== "removeLoose" &&
           f.type !== "reduce" &&
           f.type !== "smooth" &&
+          f.type !== "tessellate" &&
           f.type !== "deleteFace" &&
           f.type !== "replaceFace")
       )

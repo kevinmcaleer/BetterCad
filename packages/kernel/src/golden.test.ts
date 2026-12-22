@@ -776,6 +776,12 @@ const cases: Record<string, (oc: OC) => TopoDS_Shape> = {
   },
   // Reduce (#888): a 20 mm ball's mesh thinned to a quarter of its triangles and sewn back into a solid.
   "reduce-ball": (oc) => meshSolid(oc, meshTools.reduce(triangles(oc, sphere(oc, { x: 20, y: 20, z: 20 }), 0.05), 0.25)).shape,
+  // Tessellate (#896): a 20 mm can as a mesh within 0.1 mm of it, sewn into a solid of flat faces.
+  "tessellate-can": (oc) =>
+    meshSolid(
+      oc,
+      triangles(oc, cylinder(oc, { x: 20, y: 20, z: 20 }), 0.1, 1).map((v) => Math.round(v * 1e4) / 1e4),
+    ).shape,
   // Smooth (#890): a 20 mm ball's mesh smoothed at full strength and sewn back: the same triangles, the same size.
   "smooth-ball": (oc) => meshSolid(oc, meshTools.smooth(triangles(oc, sphere(oc, { x: 20, y: 20, z: 20 }), 0.05), 100).triangles).shape,
   // Remove loose bits (#865): a cube sewn from triangles with a 0.1 mm speck beside it; the speck goes, a solid is left.

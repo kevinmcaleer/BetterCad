@@ -1,4 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
+import { Editor } from "./pages/editor";
 
 type View = { __bcView: { project(p: number[]): { x: number; y: number } } };
 
@@ -341,4 +342,35 @@ test("replace a box's top with a surface above it", async ({ page }) => {
   await expect(page.getByRole("treeitem", { name: /Surface 1/ })).toBeVisible();
   await page.getByRole("treeitem", { name: /Box 1/ }).click();
   await expect(page.getByText("10,400 mm³")).toBeVisible({ timeout: 20_000 });
+});
+
+/** Tessellate (#896): a library cylinder becomes a mesh, and Smooth then works on it as it would on an STL. */
+test("a body is made a mesh with Tessellate, then smoothed", async ({ page }) => {
+  test.setTimeout(120_000);
+  await page.setViewportSize({ width: 1400, height: 900 });
+  await page.addInitScript(() => localStorage.removeItem("bettercad.toolbar"));
+  const ed = await new Editor(page).open();
+  await page.getByRole("button", { name: "Library" }).click();
+  await page.getByRole("button", { name: "Cylinder", exact: true }).click();
+  await expect(page.getByText("Added a cylinder")).toBeVisible();
+  await ed.view.preset("iso");
+
+  await page.getByRole("tab", { name: "Surface" }).click();
+  await page.getByRole("button", { name: /^Tessellate/ }).click();
+  const panel = page.getByRole("group", { name: "Tessellate options" });
+  await ed.view.clickUntil(0, 0, 10, panel.getByText("Cylinder 1"));
+  await panel.getByRole("button", { name: "OK" }).click();
+  await expect(page.getByText("Made Cylinder 1 a mesh, within 0.1 mm")).toBeVisible();
+  await expect(page.getByRole("button", { name: /^Tessellate 1, Cylinder 1 made a mesh, within 0\.1 mm of its shape/ })).toBeVisible();
+
+  await page.getByRole("button", { name: /^Smooth/ }).click();
+  const smooth = page.getByRole("group", { name: "Smooth options" });
+  await ed.view.clickUntil(0, 0, 10, smooth.getByText("Cylinder 1"));
+  await smooth.getByRole("button", { name: "OK" }).click();
+  await expect(page.getByText("Smoothed Cylinder 1, strength 50%")).toBeVisible();
+  // Both steps built: the body still checks as one closed skin.
+  await page.getByRole("button", { name: /^Check geometry/ }).click();
+  const card = page.getByRole("group", { name: "Check geometry options" });
+  await ed.view.clickUntil(0, 0, 10, card.getByText("Cylinder 1", { exact: true }));
+  await expect(card.getByText(/Nothing wrong found\./)).toBeVisible({ timeout: 30_000 });
 });

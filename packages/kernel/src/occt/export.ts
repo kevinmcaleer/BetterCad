@@ -10,10 +10,13 @@ import { KernelError } from "../errors";
 
 export { DEFLECTION, type Resolution } from "./deflection";
 
-/** The triangles of a shape, 9 numbers each, wound outward. */
-export function triangles(oc: OC, shape: TopoDS_Shape, deflection: number): Float32Array {
+/**
+ * The triangles of a shape, 9 numbers each, wound outward. `angular` is the most a curve may turn between two points,
+ * in radians: left out, a fine 0.35, so small rounds stay round whatever the deflection.
+ */
+export function triangles(oc: OC, shape: TopoDS_Shape, deflection: number, angular = 0.35): Float32Array {
   oc.BRepTools.Clean(shape, true);
-  const mesher = new oc.BRepMesh_IncrementalMesh(shape, Math.max(deflection, 1e-4), false, 0.35, false);
+  const mesher = new oc.BRepMesh_IncrementalMesh(shape, Math.max(deflection, 1e-4), false, angular, false);
   mesher.delete();
   const out: number[] = [];
   const reversed = oc.TopAbs_Orientation.TopAbs_REVERSED;
