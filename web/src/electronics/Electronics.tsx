@@ -22,7 +22,7 @@ import type { Sketch } from "@bettercad/sketch";
 import type { Command } from "../state/commands";
 import type { KernelCall } from "./bodyFile";
 import type { ModelFaces } from "./faceOutline";
-import { eactions, showView, type EEdit } from "./actions";
+import { GUIDE_TOOLS, eactions, edesign, showView, startGuide, type EEdit } from "./actions";
 import { SchematicCanvas, commitLabel, type LabelAsk } from "./SchematicCanvas";
 import { ELECTRONICS_GUIDE_URL as GUIDE_URL } from "../help/about";
 import { eui, toggleGrid, type EView, type PcbTool, type SchTool } from "./ui";
@@ -41,6 +41,7 @@ const PartsTable = lazy(() => import("./PartsTable"));
 const ExportSchematic = lazy(() => import("./ExportSchematic"));
 const OpenProject = lazy(() => import("./OpenProject"));
 const StartStandard = lazy(() => import("./StartStandard"));
+const GuidePath = lazy(() => import("./Guide"));
 const OrderBoard = lazy(() => import("./OrderBoard"));
 // The board's own cards: its check, its setup and the numbers of whatever is picked on it.
 const BoardChecks = lazy(() => import("./BoardChecks"));
@@ -91,6 +92,25 @@ const pickPart = () => {
 
 /** The tools of the open view, in ribbon order. The ribbon and the compact bar both draw from this. */
 function useTools(view: EView, readOnly: boolean): Tool[] {
+  const ui = useEui();
+  const all = useAllTools(view, readOnly);
+  if (readOnly) return all;
+  const guide: Tool = {
+    id: "guide",
+    group: "Guide",
+    label: "Build a board",
+    short: "Build",
+    icon: "pcb",
+    tip: ui.guide ? "Leave the step-by-step path; your board stays as it is" : "Go step by step from a few questions to a board you can order",
+    on: !!ui.guide,
+    run: () => (eui.get().guide ? eui.set({ guide: null }) : startGuide()),
+  };
+  // On the guided path (#944) a step shows the few tools it needs, until Show all tools.
+  const few = ui.guide && !ui.guide.tools ? GUIDE_TOOLS[ui.guide.step] : undefined;
+  return [guide, ...all].filter((t) => !few || few.includes(t.id));
+}
+
+function useAllTools(view: EView, readOnly: boolean): Tool[] {
   const ui = useEui();
   const none = ui.selected.length === 0 && !ui.placing && !ui.placingBlock;
   const find: Tool = {
@@ -916,6 +936,15 @@ function commands(design: () => ElectronicsDesign): Command[] {
     },
     {
       ...e,
+      id: "electronics.build",
+      label: "Build a board step by step",
+      group: "Tools",
+      icon: "pcb",
+      run: () => startGuide(design()),
+      keywords: "guided path wizard beginner robot questions start new board easy lego",
+    },
+    {
+      ...e,
       id: "electronics.guide",
       label: "Electronics guide",
       group: "Help",
@@ -1114,6 +1143,7 @@ export default function ElectronicsView({
   const go = (to: EView | null) => showView(to, design);
   const latest = useRef(design);
   latest.current = design;
+  edesign.current = design;
   useEffect(() => registry?.register(commands(() => latest.current)), [registry]);
   const loose = nl.floating.length + nl.nets.reduce((n, x) => n + x.openEnds.length, 0);
   const size = design.board ? boardSize(design.board) : null;
@@ -1160,11 +1190,18 @@ export default function ElectronicsView({
           <Button variant="primary" icon="schematic" label="Go to the schematic" onClick={() => go("schematic")} />
         </div>
       )}
-      {view === "schematic" && design.parts.length === 0 && ui.schTool === "select" && !ui.card && !readOnly && (
+      {view === "schematic" && design.parts.length === 0 && ui.schTool === "select" && !ui.card && !ui.guide && !readOnly && (
         <div className="bc-ec-empty" role="status">
           <p>Start with a part.</p>
           <p className="bc-note">Place parts, join their pins with wires, then push the schematic to a PCB.</p>
-          <Button variant="primary" icon="chip" label="Components" shortcut="P" onClick={() => eui.set({ card: "components" })} />
+          <Button
+            variant="primary"
+            icon="pcb"
+            label="Build a board step by step"
+            title="Answer a few questions and get a circuit, a board and the files to order it"
+            onClick={() => startGuide(design)}
+          />
+          <Button icon="chip" label="Components" shortcut="P" onClick={() => eui.set({ card: "components" })} />
           {onSample && <Button icon="folder" label="Open the sample board" onClick={() => onSample()} />}
           {onSample && <Button icon="folder" label="Open a board made from blocks" onClick={() => onSample("robot-blocks")} />}
           <Button
@@ -1180,6 +1217,11 @@ export default function ElectronicsView({
         </div>
       )}
 
+      {ui.guide && !readOnly && (
+        <Suspense fallback={null}>
+          <GuidePath design={design} edit={edit} go={go} />
+        </Suspense>
+      )}
       {ui.card === "changes" && !readOnly && (
         <ChangeCard
           design={design}

@@ -7,6 +7,19 @@ export interface PlacingBlock {
   place: (d: ElectronicsDesign, sheet: string, at: P2) => { design: ElectronicsDesign; ids: string[] };
 }
 import type { LayerId } from "./drawBoard";
+import type { Answers } from "./recipe";
+
+/** The guided Build a board path (#944), while it runs. */
+export interface Guide {
+  /** 0 What you are making, 1 Your circuit, 2 Board shape, 3 Lay it out, 4 Check, 5 Order. */
+  step: number;
+  /** What the person answered; null when the path was picked up on a schematic of their own. */
+  answers: Answers | null;
+  /** The schematic is the one the path built from the answers, so new answers may build it again. */
+  built: boolean;
+  /** Every tool shows, not only the few the step needs. */
+  tools: boolean;
+}
 import type { PickFilter } from "./hitBoard";
 
 /** Which electronics view covers the 3D view. 3D is the model itself, so it is "no electronics view". */
@@ -83,6 +96,8 @@ export interface EUi {
   pin: { part: string; pin: string; n: number } | null;
   /** Goes up each time something is double-clicked on the schematic or the board: the inspector opens for it. */
   inspect: number;
+  /** The guided path, while it runs. */
+  guide: Guide | null;
 }
 
 /** The board grids on offer, mm: round metric steps and the inch pitches parts are made on. */
@@ -138,6 +153,7 @@ const start = (): EUi => ({
   inGroup: null,
   pin: null,
   inspect: 0,
+  guide: null,
 });
 
 /**

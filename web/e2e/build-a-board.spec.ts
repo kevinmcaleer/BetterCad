@@ -1,0 +1,79 @@
+import AxeBuilder from "@axe-core/playwright";
+import { expect, test } from "@playwright/test";
+import { tools } from "./lib/electronics";
+
+/** Build a board (#944): the guided path from a few questions to the Order card. */
+test.describe("Build a board, the guided path", () => {
+  // The ribbon, as ribbon.spec.ts turns it on: the Electronics tab holds the open view's tools.
+  test.use({ viewport: { width: 1440, height: 900 } });
+  test.beforeEach(async ({ page }) => {
+    await page.addInitScript(() => localStorage.removeItem("bettercad.toolbar"));
+  });
+
+  test("answers become a circuit, then a board ready to lay out", async ({ page }) => {
+    test.setTimeout(90_000);
+    await page.goto("/");
+    await page.getByRole("group", { name: "View cube" }).getByRole("button", { name: "Fit", exact: true }).waitFor();
+    await page.getByRole("tab", { name: "Electronics" }).click();
+    await page
+      .getByRole("tablist", { name: "Electronics views" })
+      .getByRole("tab", { name: /^Schematic/ })
+      .click();
+
+    // The empty schematic offers the path first.
+    await page.getByRole("button", { name: "Build a board step by step" }).click();
+    const bar = page.getByRole("navigation", { name: "Build a board" });
+    await expect(bar.getByRole("button", { name: /What you are making/ })).toHaveAttribute("aria-current", "step");
+    await expect(page.getByText("Start with a part.")).toBeHidden();
+    // Only the few tools the step needs.
+    await expect(tools(page).getByRole("button", { name: /^Components/ })).toBeVisible();
+    await expect(tools(page).getByRole("button", { name: /^Wire/ })).toBeHidden();
+
+    const asks = page.getByRole("group", { name: "What are you making? options" });
+    await expect(asks).toBeVisible();
+    const found = await new AxeBuilder({ page }).withTags(["wcag2a", "wcag2aa", "wcag21aa"]).analyze();
+    expect(found.violations.map((v) => `${v.id}: ${v.nodes.map((n) => n.target.join(" ")).join(", ")}`)).toEqual([]);
+    await asks.getByLabel("Power").selectOption("lipo");
+    await asks.getByLabel("Qwiic sensor port").check();
+    await asks.getByRole("button", { name: /Pick my circuits/ }).click();
+
+    const circuit = page.getByRole("group", { name: "Your circuit options" });
+    await expect(circuit).toBeVisible({ timeout: 30_000 });
+    await expect(circuit.getByRole("list", { name: "Circuits" }).getByRole("listitem")).toHaveCount(8);
+    await expect(page.getByRole("img", { name: /^Schematic, Sheet 1: \d\d parts/ })).toBeVisible();
+    await expect(circuit.getByText("The rules check found nothing wrong.")).toBeVisible({ timeout: 20_000 });
+
+    await circuit.getByRole("button", { name: /Looks right, make the board/ }).click();
+    const shape = page.getByRole("group", { name: "Board shape options" });
+    await expect(shape).toBeVisible({ timeout: 20_000 });
+    await expect(page.getByRole("img", { name: /^PCB: \d\d parts/ })).toBeVisible();
+    await expect(shape.getByLabel("Mounting holes")).toBeChecked();
+    await shape.getByRole("button", { name: /Use this board/ }).click();
+
+    // Laying out, checking and ordering use the cards those jobs already have.
+    await expect(bar.getByRole("button", { name: /Lay it out/ })).toHaveAttribute("aria-current", "step");
+    await expect(page.getByRole("group", { name: "Autoroute options" }).getByRole("button", { name: "Lay it out" })).toBeVisible();
+    await bar.getByRole("button", { name: "Next" }).click();
+    await expect(page.getByRole("group", { name: "Board check options" })).toBeVisible({ timeout: 20_000 });
+    await bar.getByRole("button", { name: "Next" }).click();
+    await expect(page.getByRole("dialog", { name: /Order the board/ }).or(page.getByRole("group", { name: /Order the board/ }))).toBeVisible({
+      timeout: 20_000,
+    });
+    await page.keyboard.press("Escape");
+    await bar.getByRole("button", { name: "Leave" }).click();
+    await expect(bar).toBeHidden();
+    await expect(tools(page).getByRole("button", { name: "Build a board" })).toHaveAttribute("aria-pressed", "false");
+  });
+
+  test("the welcome card starts it", async ({ page }) => {
+    await page.addInitScript(() => localStorage.removeItem("bettercad.welcome.off"));
+    await page.goto("/");
+    await page
+      .getByRole("dialog", { name: /Welcome/ })
+      .getByRole("button", { name: "Build a circuit board" })
+      .click();
+    await expect(page.getByRole("navigation", { name: "Build a board" })).toBeVisible();
+    await expect(page.getByRole("group", { name: "What are you making? options" })).toBeVisible();
+    await expect(page.getByRole("tab", { name: "Schematic" })).toHaveAttribute("aria-selected", "true");
+  });
+});

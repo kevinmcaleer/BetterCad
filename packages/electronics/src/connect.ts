@@ -173,7 +173,10 @@ export function joinPoint(d: ElectronicsDesign, sheetId: Id, from: P2, to: P2): 
   const before = netlist(d);
   const pinsOn = (nl: Netlist, at: P2) => nl.nets.find((n) => n.name === netAt(nl, sheetId, at))?.pins.length ?? 0;
   const same = netAt(before, sheetId, a) !== undefined && netAt(before, sheetId, a) === netAt(before, sheetId, b);
-  const most = same ? pinsOn(before, a) : pinsOn(before, a) + pinsOn(before, b) + 1;
+  // An end with nothing on it yet still brings its own pin, where it is one.
+  const pinsAt = (at: P2) => placedPins(d).filter((p) => p.sheet === sheetId && key(q(p.at[0]), q(p.at[1])) === key(at[0], at[1])).length;
+  const brings = (at: P2) => pinsOn(before, at) || pinsAt(at);
+  const most = same ? pinsOn(before, a) : brings(a) + brings(b);
   const wired = (path: P2[], looked = true): ElectronicsDesign | null => {
     if (looked && !clear(path)) return null;
     const next = addWires(d, sheetId, path);

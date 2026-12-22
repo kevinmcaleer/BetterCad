@@ -46,6 +46,32 @@ export interface EActions {
 }
 export const eactions: { current: EActions | null } = { current: null };
 
+/** The design that is open, for a tool that has to look at it before it runs. */
+export const edesign: { current: ElectronicsDesign | undefined } = { current: undefined };
+
+/** The names of the guided path's steps (#944), in order. */
+export const GUIDE_STEPS = ["What you are making", "Your circuit", "Board shape", "Lay it out", "Check", "Order"];
+
+/** The few tools each step of the guided path needs; the rest wait behind Show all tools. */
+export const GUIDE_TOOLS: string[][] = [
+  ["guide", "components", "fit"],
+  ["guide", "components", "checks", "tidy", "fit"],
+  ["guide", "board", "fit", "measure"],
+  ["guide", "autoroute", "clearRoutes", "fit"],
+  ["guide", "checks", "autoroute", "fit", "measure"],
+  ["guide", "order", "checks", "fit"],
+];
+
+/**
+ * Starts the guided Build a board path, or picks it up where the design has got to: the questions on an empty
+ * schematic, the circuit once there are parts, laying out once there is a board.
+ */
+export function startGuide(d: ElectronicsDesign | undefined = edesign.current): void {
+  const step = !d?.parts.length ? 0 : !d.board ? 1 : 3;
+  showView(step > 1 ? "pcb" : "schematic", d);
+  eui.set({ guide: { step, answers: null, built: false, tools: false }, card: null });
+}
+
 /** Opens a view, or goes back to the model. The selection is carried across: a part stays picked in every view. */
 export function showView(to: EView | null, d?: ElectronicsDesign): void {
   const ui = eui.get();

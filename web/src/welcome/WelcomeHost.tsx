@@ -24,6 +24,8 @@ export interface WelcomeHostProps {
   sketch: () => void;
   /** Opens Ask AI. */
   describe?: () => void;
+  /** Opens Electronics on the guided Build a board path. */
+  board?: () => void;
   open: () => unknown;
   api: Api | null;
   signedIn: boolean;
@@ -50,6 +52,7 @@ export function WelcomeHost(h: WelcomeHostProps) {
       onSketch={then(h.sketch)}
       onOpen={then(h.open)}
       onDescribe={h.describe && then(h.describe)}
+      onBoard={h.board && then(h.board)}
       onSample={then(h.files.openSample)}
       onTour={then(h.tour)}
       onClose={close}

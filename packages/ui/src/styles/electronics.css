@@ -1508,3 +1508,131 @@ button.bc-ec-ready {
   gap: var(--bc-space-2);
   margin: var(--bc-space-2) 0 0;
 }
+
+/* ---- Build a board (#944): the guided path's step bar, under the view switcher */
+.bc-ec-guide {
+  position: absolute;
+  top: calc(var(--bc-ec-top) + 52px);
+  left: calc(var(--bc-view-left, 0px) + (100% - var(--bc-view-left, 0px) - var(--bc-view-right, 0px)) / 2);
+  transform: translateX(-50%);
+  display: grid;
+  justify-items: center;
+  gap: var(--bc-space-3);
+  max-width: calc(100% - var(--bc-view-left, 0px) - var(--bc-view-right, 0px) - 2 * var(--bc-ec-gap));
+  padding: var(--bc-space-3) var(--bc-space-4);
+  border: 1px solid var(--bc-color-line);
+  border-radius: var(--bc-radius-xl);
+  background: var(--bc-color-bar);
+  box-shadow: var(--bc-shadow-float);
+  z-index: 2;
+}
+.bc-electronics:has(.bc-ec-tools) .bc-ec-guide {
+  top: calc(var(--bc-ec-top) + 104px);
+}
+.bc-ec-guide-steps {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: var(--bc-space-1);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.bc-ec-guide-step {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--bc-space-3);
+  min-height: var(--bc-control);
+  padding: 0 var(--bc-space-4);
+  border: 0;
+  border-radius: var(--bc-radius-md);
+  background: transparent;
+  color: var(--bc-color-muted);
+  font: inherit;
+  font-weight: 600;
+  white-space: nowrap;
+  cursor: pointer;
+}
+.bc-ec-guide-step:hover:not(:disabled) {
+  background: var(--bc-color-hover);
+  color: var(--bc-color-ink);
+}
+.bc-ec-guide-step:disabled {
+  cursor: default;
+  opacity: 0.6;
+}
+.bc-ec-guide-step.bc-done {
+  color: var(--bc-color-ink);
+}
+.bc-ec-guide-step.bc-on {
+  background: var(--bc-color-accent);
+  color: var(--bc-color-on-accent);
+}
+.bc-ec-guide-n {
+  display: inline-grid;
+  place-items: center;
+  width: 20px;
+  height: 20px;
+  border: 1px solid currentColor;
+  border-radius: var(--bc-radius-pill);
+  font-size: var(--bc-type-small-size);
+}
+.bc-ec-guide-foot {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: var(--bc-space-3) var(--bc-space-6);
+}
+.bc-ec-guide-hint {
+  margin: 0;
+}
+.bc-ec-guide-acts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--bc-space-3);
+}
+/* While the path runs, every card sits below its bar. */
+.bc-electronics:has(.bc-ec-guide) .bc-ec-card {
+  top: calc(var(--bc-ec-top) + 164px);
+  max-height: calc(100% - var(--bc-ec-top) - 240px);
+}
+.bc-electronics:has(.bc-ec-guide):has(.bc-ec-tools) .bc-ec-card {
+  top: calc(var(--bc-ec-top) + 216px);
+  max-height: calc(100% - var(--bc-ec-top) - 292px);
+}
+.bc-ec-guide-plan {
+  display: grid;
+  gap: var(--bc-space-3);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.bc-ec-guide-plan li {
+  display: grid;
+  gap: 0;
+}
+.bc-ec-guide-error {
+  color: var(--bc-color-danger);
+}
+@media (max-width: 640px) {
+  .bc-ec-guide {
+    left: var(--bc-ec-gap);
+    right: var(--bc-ec-gap);
+    transform: none;
+    max-width: none;
+  }
+  /* On a phone the bar names only the step you are on. */
+  .bc-ec-guide-step:not(.bc-on) {
+    padding: 0 var(--bc-space-2);
+    font-size: 0;
+  }
+  .bc-ec-guide-step:not(.bc-on) .bc-ec-guide-n {
+    font-size: var(--bc-type-small-size);
+  }
+  .bc-electronics:has(.bc-ec-guide) .bc-ec-card,
+  .bc-electronics:has(.bc-ec-guide):has(.bc-ec-tools) .bc-ec-card {
+    top: auto;
+    max-height: 50vh;
+  }
+}

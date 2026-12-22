@@ -66,6 +66,16 @@ describe("Welcome", () => {
     expect(onDescribe).toHaveBeenCalled();
   });
 
+  it("offers Build a circuit board, which starts the guided path", async () => {
+    const onBoard = vi.fn();
+    const { unmount } = render(<Welcome {...props()} />);
+    expect(screen.queryByRole("button", { name: "Build a circuit board" })).toBeNull();
+    unmount();
+    render(<Welcome {...props({ onBoard })} />);
+    await userEvent.click(screen.getByRole("button", { name: "Build a circuit board" }));
+    expect(onBoard).toHaveBeenCalled();
+  });
+
   it("puts your recent models first when you come back", async () => {
     const p = props({ recent: [{ id: "r1", name: "Rover chassis", date: Date.now() - 2 * 3600_000 } as WelcomeProps["recent"][number]] });
     render(<Welcome {...p} />);

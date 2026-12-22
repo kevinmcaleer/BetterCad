@@ -13,6 +13,29 @@ Raspberry Pi Pico with two servo headers, routed and ready to order. The lesson
 
 ![The schematic of the sample board](images/electronics-schematic.png)
 
+## Build a board step by step
+
+If you are new to this, start here. **Build a board** asks a few questions and takes you through six steps, from an
+empty schematic to files you can order. Start it from the welcome card ("Build a circuit board"), from the card on an
+empty schematic, or with **Build a board** on the Electronics toolbar.
+
+1. **What you are making.** Pick the brain (a Pico, Pico W, Pico 2 or Pico 2 W), the power (USB only, or a LiPo
+   battery charged over USB) and what the board does: two DC motors, four servos, a Qwiic sensor port, a distance
+   sensor header, a button and a light.
+2. **Your circuit.** The circuits for your answers are placed and joined for you: power, ground, and each signal on a
+   pin that can do the job. The rules check has already run. Change my answers builds it again.
+3. **Board shape.** The board is sized to fit your parts, with a hole for an M3 screw near each corner. Pick a credit
+   card (86 × 54 mm) where the parts fit, or drag an edge to any size.
+4. **Lay it out.** Press Lay it out: ground is poured, every track is routed and the pours are joined.
+5. **Check.** The board check lists what is left, most lines with a button that fixes it.
+6. **Order.** Save the files and upload them on PCBWay's order page.
+
+While the path runs, the toolbar shows only the few tools a step needs. **Show all tools** brings the rest back, and
+**Leave** ends the path with your board as it is. Start it again at any time and it picks up where the design has got
+to. On a schematic of your own it carries on from your parts and never rebuilds them.
+
+A battery board with four servos gets a true warning: the 5 V boost gives about 1 A, and four servos can ask for more.
+
 ## Draw the schematic
 
 1. **Place parts.** Press P for Components. Type what you want ("10k", "header 3", "pico"), pick a part and a
