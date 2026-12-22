@@ -17,6 +17,7 @@ import { readSettings } from "./settings";
 import { AiSetup, useSavedKeys, type AccountKeys } from "./AiSetup";
 import { describeModel, runTool, type SketchSolver } from "./tools";
 import { loadSolver } from "../sketch/solver";
+import { Reply } from "./Reply";
 import "./askAi.css";
 
 export type { AccountKeys } from "./AiSetup";
@@ -474,9 +475,7 @@ export function AskAi(p: AskAiProps) {
                   {e.text && <p>{e.text}</p>}
                 </div>
               ) : e.kind === "ai" ? (
-                <p key={i} className="bc-ai-said">
-                  {e.text}
-                </p>
+                <Reply key={i} text={e.text} />
               ) : e.kind === "step" ? (
                 <p key={i} className={e.error ? "bc-ai-step bc-ai-step-error" : "bc-ai-step"}>
                   <Icon name={e.error ? "warning" : "check"} size={14} />

@@ -68,11 +68,14 @@ const MCU_PIN = /^(GPIO|GP|PA|PB|PC|PD|P\d|D\d|A\d)/i;
  * right, each side on a bus. Returns the design as it was, with `done` false, when there is nothing to lay out or the
  * nets could not be kept.
  */
-export function layOutSchematic(d: ElectronicsDesign, sheetId: Id): SchematicLayoutResult {
-  const none = (why: string): SchematicLayoutResult => ({ design: d, done: false, why, bused: 0, labelled: 0, wired: 0 });
-  const sheet0 = d.sheets.find((s) => s.id === sheetId);
-  if (!sheet0) return none("There is no such sheet.");
-  if (sheet0.use || sheet0.boxes?.length) return none("A sheet with sheet boxes keeps the layout you gave it.");
+export function layOutSchematic(given: ElectronicsDesign, sheetId: Id): SchematicLayoutResult {
+  const none = (why: string): SchematicLayoutResult => ({ design: given, done: false, why, bused: 0, labelled: 0, wired: 0 });
+  const sheetGiven = given.sheets.find((s) => s.id === sheetId);
+  if (!sheetGiven) return none("There is no such sheet.");
+  if (sheetGiven.use || sheetGiven.boxes?.length) return none("A sheet with sheet boxes keeps the layout you gave it.");
+  // Mounting holes and other parts joined to nothing go in a row in one box of their own, not one by one.
+  const d = gatherFixings(given, sheetId);
+  const sheet0 = d.sheets.find((s) => s.id === sheetId)!;
   const before = netlist(d);
   const parts = new Map(d.parts.map((p) => [p.id, p]));
   const isPowerSym = (partId: Id) => !!d.defs[parts.get(partId)?.def ?? ""]?.symbol.power;
@@ -365,6 +368,9 @@ export function layOutSchematic(d: ElectronicsDesign, sheetId: Id): SchematicLay
   };
   const bottomR = stack("output", () => colRight);
   const bottomL = stack("input", (u) => colLeft - w(u));
+  // The mounting holes' box goes under the inputs, where there is usually room.
+  const fixed = units.find((u) => u.group && !sheetGiven.groups?.some((g) => g.id === u.group!.id));
+  if (fixed && fixed.role === "other") fixed.to = [snap(colLeft - w(fixed)), snap(Math.min(bottomL, -h(core) - GAP))];
   let y = Math.min(bottomR, bottomL, -h(core) - GAP);
   for (const u of units.filter((x) => x.role === "other" || (x.role === "follower" && !units.some((p) => p.id === x.partner && p.role !== "follower")))) {
     if (u.to) continue;
@@ -668,4 +674,52 @@ function pinsNow(d: ElectronicsDesign, sheetId: Id, symId: Id): { at: P2; out: P
   return unitOf(def.symbol, s.unit)
     .pins.filter((p) => !p.hidden)
     .map((p) => ({ at: placeOnSheet([p.x, p.y], s), out: OUT[(pinDirOnSheet(p, s) + 180) % 360]!, part: s.part, pin: p.number }));
+}
+
+/** A part with nothing to join: a mounting hole, a fiducial, a logo. */
+const FIXING = /mounting ?hole|fiducial|logo/i;
+
+/**
+ * Mounting holes and the like, loose on the sheet and joined to nothing, set in a row in a group of their own
+ * ("Mounting holes"), so the layout moves them as one small labelled box. The nets do not change.
+ */
+export function gatherFixings(d: ElectronicsDesign, sheetId: Id): ElectronicsDesign {
+  const sheet = d.sheets.find((s) => s.id === sheetId);
+  if (!sheet) return d;
+  const inGroup = new Set((sheet.groups ?? []).flatMap((g) => g.members));
+  const parts = new Map(d.parts.map((p) => [p.id, p]));
+  const touched = new Set<string>();
+  for (const w of sheet.wires) touched.add(key(...w.a)).add(key(...w.b));
+  for (const l of sheet.labels) touched.add(key(l.x, l.y));
+  const fixings = sheet.symbols.filter((s) => {
+    if (inGroup.has(s.id)) return false;
+    const def = d.defs[parts.get(s.part)?.def ?? ""];
+    if (!def || def.symbol.power) return false;
+    const pins = unitOf(def.symbol, s.unit).pins.filter((p) => !p.hidden);
+    const free = pins.every((p) => !touched.has(key(...placeOnSheet([p.x, p.y], s))));
+    return free && (!pins.length || FIXING.test(def.name) || FIXING.test(parts.get(s.part)?.value ?? ""));
+  });
+  if (fixings.length < 2) return d;
+  // A row along the first one's line, a few grid steps apart, in the order of their references.
+  const ref = (id: Id) => parts.get(sheet.symbols.find((s) => s.id === id)!.part)?.ref ?? "";
+  fixings.sort((a, b) => ref(a.id).localeCompare(ref(b.id), undefined, { numeric: true }));
+  const y0 = fixings[0]!.y;
+  let x = fixings[0]!.x;
+  let next = d;
+  for (const f of fixings) {
+    const def = d.defs[parts.get(f.part)!.def]!;
+    const b = placedBox(unitOf(def.symbol, f.unit), f);
+    const w = Math.max(b.x2 - b.x1, 2 * G);
+    next = moveOnSheet(next, sheetId, [f.id, ...sheet.noConnects.filter((n) => onPinOf(d, f, n)).map((n) => n.id)], snap(x - b.x1), q(y0 - f.y));
+    x += w + 4 * G;
+  }
+  const holes = fixings.every((f) => /mounting ?hole/i.test(d.defs[parts.get(f.part)!.def]!.name));
+  const group: SchGroup = { id: eid("gr"), name: holes ? "Mounting holes" : "Fixings", members: fixings.map((f) => f.id) };
+  return withSheet(next, sheetId, (s) => ({ ...s, groups: [...(s.groups ?? []), group] }));
+}
+
+/** A no-connect mark on one of a symbol's pins. */
+function onPinOf(d: ElectronicsDesign, sym: Sheet["symbols"][number], n: { x: number; y: number }): boolean {
+  const def = d.defs[d.parts.find((p) => p.id === sym.part)?.def ?? ""];
+  return !!def && unitOf(def.symbol, sym.unit).pins.some((p) => key(...placeOnSheet([p.x, p.y], sym)) === key(n.x, n.y));
 }

@@ -110,10 +110,8 @@ export function buildBlock(spec: BlockSpec, lookup: (id: string) => ComponentDef
   const notes: Record<Id, string> = {};
   let layout: Record<Id, { x: number; y: number; rot: number }> | undefined;
   const inner = emptyBox();
-  let x = 0;
-  let y = 0;
-  let rowH = 0;
-  const ROW = 90;
+  // Each part (each unit of a part drawn in several) with room round it for its pins' labels, packed into rows.
+  const items: { p: BlockSpec["parts"][number]; id: Id; def: ComponentDef; unit: number; own: Box; w: number; h: number }[] = [];
   for (const p of spec.parts) {
     const def = defs.get(p.ref)!;
     // The same key placing the part by hand gives, so a design keeps one copy of each part whichever way it came.
@@ -127,41 +125,38 @@ export function buildBlock(spec: BlockSpec, lookup: (id: string) => ComponentDef
     // A part drawn in several units (a chip with four gates) has each unit placed, side by side.
     const units = Math.max(1, def.symbol.units || 1);
     for (let unit = 1; unit <= units; unit += 1) {
-      const pinsHere = def.symbol.pins.filter((pin) => !(pin.unit !== undefined && units > 1 && pin.unit !== unit));
       const own = placedBox(unitOf(def.symbol, unit), { x: 0, y: 0, rot: 0 });
-      const w = own.x2 - own.x1 + 8 * GRID;
-      const h = own.y2 - own.y1 + 5 * GRID;
-      if (x > 0 && x + w > ROW) {
-        x = 0;
-        y -= rowH;
-        rowH = 0;
-      }
-      // Symbol origins on the grid, its box's top left at the row's corner.
-      const at = { x: q(Math.round((x - own.x1 + 4 * GRID) / GRID) * GRID), y: q(Math.round((y - own.y2 - 2 * GRID) / GRID) * GRID), rot: 0 as const };
-      clip.symbols.push({ id: eid("sy"), part: id, unit, ...at });
-      grow(grow(inner, [at.x + own.x1, at.y + own.y1], 1.5), [at.x + own.x2, at.y + own.y2], 1.5);
-      x += w;
-      rowH = Math.max(rowH, h);
-      for (const pin of pinsHere) {
-        if (pin.hidden) continue;
-        const net = netOf.get(`${p.ref}.${pin.number}`);
-        const end = placeOnSheet([pin.x, pin.y], at);
-        if (!net) {
-          if (spec.open?.some((r) => r.startsWith(`${p.ref}.`) && pinsOf(r, defs).includes(pin.number)))
-            clip.noConnects.push({ id: eid("nc"), x: end[0], y: end[1] });
-          continue;
-        }
-        // A stub out from the pin, and the label on its end: text reads away from the part.
-        const dir = DIR[pinDirOnSheet(pin, at)]!;
-        const out: P2 = [q(end[0] - dir[0] * GRID), q(end[1] - dir[1] * GRID)];
-        clip.wires.push({ id: eid("w"), a: end, b: out });
-        const label: NetLabel = { id: eid("lb"), x: out[0], y: out[1], name: nameOf(net), ...(dir[0] > 0 ? { rot: 180 as const } : {}) };
-        clip.labels.push(label);
-        grow(inner, out, 1);
-        grow(inner, [out[0] + (dir[0] > 0 ? -1 : 1) * (net.length + 2) * 0.95, out[1] + 1.8]);
-      }
+      items.push({ p, id, def, unit, own, w: own.x2 - own.x1 + 8 * GRID, h: own.y2 - own.y1 + 5 * GRID });
     }
   }
+  const spots = pack(items);
+  items.forEach(({ p, id, def, unit, own }, i) => {
+    const units = Math.max(1, def.symbol.units || 1);
+    const pinsHere = def.symbol.pins.filter((pin) => !(pin.unit !== undefined && units > 1 && pin.unit !== unit));
+    const [x, y] = spots[i]!;
+    // Symbol origins on the grid, its box's top left at its spot.
+    const at = { x: q(Math.round((x - own.x1 + 4 * GRID) / GRID) * GRID), y: q(Math.round((y - own.y2 - 2 * GRID) / GRID) * GRID), rot: 0 as const };
+    clip.symbols.push({ id: eid("sy"), part: id, unit, ...at });
+    grow(grow(inner, [at.x + own.x1, at.y + own.y1], 1.5), [at.x + own.x2, at.y + own.y2], 1.5);
+    for (const pin of pinsHere) {
+      if (pin.hidden) continue;
+      const net = netOf.get(`${p.ref}.${pin.number}`);
+      const end = placeOnSheet([pin.x, pin.y], at);
+      if (!net) {
+        if (spec.open?.some((r) => r.startsWith(`${p.ref}.`) && pinsOf(r, defs).includes(pin.number)))
+          clip.noConnects.push({ id: eid("nc"), x: end[0], y: end[1] });
+        continue;
+      }
+      // A stub out from the pin, and the label on its end: text reads away from the part.
+      const dir = DIR[pinDirOnSheet(pin, at)]!;
+      const out: P2 = [q(end[0] - dir[0] * GRID), q(end[1] - dir[1] * GRID)];
+      clip.wires.push({ id: eid("w"), a: end, b: out });
+      const label: NetLabel = { id: eid("lb"), x: out[0], y: out[1], name: nameOf(net), ...(dir[0] > 0 ? { rot: 180 as const } : {}) };
+      clip.labels.push(label);
+      grow(inner, out, 1);
+      grow(inner, [out[0] + (dir[0] > 0 ? -1 : 1) * (net.length + 2) * 0.95, out[1] + 1.8]);
+    }
+  });
   // Points round the outline, spaced two grid steps apart, in the order given.
   const box: Box = {
     x1: snapOut(inner.x1 - GROUP_PAD, -1),
@@ -200,6 +195,53 @@ export function buildBlock(spec: BlockSpec, lookup: (id: string) => ComponentDef
       });
     });
   return { spec, clip, points, notes, box, ...(layout ? { layout } : {}) };
+}
+
+/** How wide a block's rows are at least, mm. */
+const ROW = 90;
+
+/**
+ * Where each part of a block goes: the top left of its room, in order, each as high up and then as far left as it
+ * will go (a skyline), so small parts fill the space beside a tall chip instead of stacking under it. The rows are
+ * as wide as makes the block about half as wide again as it is tall, and never narrower than the widest part. A
+ * part much taller than the rest has its row to itself.
+ */
+function pack(items: readonly { w: number; h: number }[]): P2[] {
+  const area = items.reduce((s, i) => s + i.w * i.h, 0);
+  const width = Math.max(ROW, ...items.map((i) => i.w), Math.sqrt(area * 1.5) * 1.1);
+  // The skyline: runs across the row, each with how far down it is already filled.
+  let sky: { x: number; w: number; d: number }[] = [{ x: 0, w: width, d: 0 }];
+  // A part much taller than the rest (the chip itself) keeps its row to itself, so its pins' wires leave it clear.
+  const heights = items.map((i) => i.h).sort((a, b) => a - b);
+  const usual = heights[Math.floor(heights.length / 2)] ?? 0;
+  return items.map(({ w: own, h }) => {
+    const w = h > 2.5 * usual && items.length > 3 ? width : own;
+    let best: { x: number; d: number } | undefined;
+    for (const s of sky) {
+      if (s.x + w > width + 1e-6) break;
+      const d = Math.max(...sky.filter((o) => o.x < s.x + w - 1e-6 && o.x + o.w > s.x + 1e-6).map((o) => o.d));
+      if (!best || d < best.d - 1e-6) best = { x: s.x, d };
+    }
+    const { x, d } = best ?? { x: 0, d: Math.max(...sky.map((o) => o.d)) };
+    const next: typeof sky = [];
+    for (const o of sky) {
+      if (o.x + o.w <= x + 1e-6 || o.x >= x + w - 1e-6) next.push(o);
+      else {
+        if (o.x < x) next.push({ x: o.x, w: x - o.x, d: o.d });
+        if (o.x + o.w > x + w) next.push({ x: x + w, w: o.x + o.w - x - w, d: o.d });
+      }
+    }
+    next.push({ x, w: Math.min(w, width - x), d: d + h });
+    next.sort((a, b) => a.x - b.x);
+    // Neighbours as deep as each other become one run.
+    sky = next.reduce<typeof sky>((out, o) => {
+      const last = out[out.length - 1];
+      if (last && Math.abs(last.d - o.d) < 1e-6) last.w += o.w;
+      else out.push({ ...o });
+      return out;
+    }, []);
+    return [x, -d];
+  });
 }
 
 /** The next free tag for a block: MD1, MD2… across every sheet. */
