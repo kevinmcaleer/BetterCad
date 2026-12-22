@@ -5,7 +5,7 @@ import { plainBoard, setBoardBox, type BoardBox } from "@bettercad/electronics/p
 import { applyPreset } from "@bettercad/electronics/pcb/rules";
 import { Button, ESC, FeatureCheck, FeaturePanel, FeatureRow, PanelNote, cx, useEscape } from "@bettercad/ui";
 import { GUIDE_STEPS, eactions, type EEdit } from "./actions";
-import { BRAINS, EXTRAS, FIRST_ANSWERS, POWERS, buildCircuit, planOf, type Answers, type Extra } from "./recipe";
+import { BRAINS, EXTRAS, FIRST_ANSWERS, POWERS, buildCircuit, cautions, planOf, type Answers, type Extra } from "./recipe";
 import { loadStarter } from "./starter";
 import { eui, type EView, type Guide } from "./ui";
 import { useEui } from "./useEui";
@@ -226,7 +226,9 @@ export default function GuidePath({ design, edit, go }: { design: ElectronicsDes
                 />
               ))}
               {nothing && <PanelNote>Pick at least one thing for the board to do.</PanelNote>}
-              {answers.servos && answers.power === "usb" && <PanelNote>USB power runs one or two small servos. Pick the battery for more.</PanelNote>}
+              {cautions(answers).map((c) => (
+                <PanelNote key={c}>{c}</PanelNote>
+              ))}
               {g.built && <PanelNote>This builds the circuit again{design.board ? " and takes the board away" : ""}. Undo brings it back.</PanelNote>}
               {error && (
                 <p className="bc-note bc-ec-guide-error" role="alert">
@@ -334,4 +336,6 @@ const EXTRA_TIPS: Record<Extra, string> = {
   qwiic: "A socket for plug-in I2C sensors and displays",
   ultrasonic: "A header for an HC-SR04 ultrasonic sensor",
   button: "One push button and one LED",
+  line: "Two headers for line sensor modules, to follow a line",
+  buzzer: "A small buzzer for beeps and simple tunes",
 };

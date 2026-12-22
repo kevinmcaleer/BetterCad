@@ -8,8 +8,8 @@ import { newDoc, type ModelDoc } from "../state/document";
 import { joinRails, runElectronicsTool } from "../ai/electronicsTools";
 
 export type Brain = "pico" | "pico-w" | "pico-2" | "pico-2-w";
-export type Power = "usb" | "lipo";
-export type Extra = "qwiic" | "ultrasonic" | "button";
+export type Power = "usb" | "lipo" | "aa";
+export type Extra = "qwiic" | "ultrasonic" | "button" | "line" | "buzzer";
 
 export interface Answers {
   brain: Brain;
@@ -30,11 +30,14 @@ export const BRAINS: [Brain, string][] = [
 export const POWERS: [Power, string][] = [
   ["usb", "USB only"],
   ["lipo", "LiPo battery, charged over USB"],
+  ["aa", "Three AA batteries"],
 ];
 export const EXTRAS: [Extra, string][] = [
   ["qwiic", "Qwiic sensor port"],
   ["ultrasonic", "Distance sensor"],
   ["button", "Button and light"],
+  ["line", "Two line sensors"],
+  ["buzzer", "Buzzer"],
 ];
 
 /** A circuit in the plan: what it is called and what it is for. */
@@ -57,6 +60,11 @@ export function planOf(a: Answers): Planned[] {
       { id: "lipo-protect", name: "LiPo protection", note: "Cuts off a flat or shorted cell" },
       { id: "boost-5v", name: "5 V boost", note: "Makes 5 V from the cell, about 1 A" },
     );
+  if (a.power === "aa")
+    out.push(
+      { id: "battery-terminal", name: "Battery pack terminal", note: "Screw the holder's two wires in" },
+      { id: "reverse-protect", name: "Reverse battery protection", note: "Saves the board from a pack wired backwards" },
+    );
   if (a.motors)
     out.push(
       { id: "drv8833", name: "Two DC motors", note: "Up to 1.2 A each, forwards and backwards" },
@@ -66,6 +74,20 @@ export function planOf(a: Answers): Planned[] {
   if (a.extras.includes("qwiic")) out.push({ id: "qwiic", name: "Qwiic sensor port", note: "Plug-in I2C sensors, 3.3 V" });
   if (a.extras.includes("ultrasonic")) out.push({ id: "ultrasonic-header", name: "Distance sensor header", note: "For an HC-SR04 ultrasonic sensor" });
   if (a.extras.includes("button")) out.push({ id: "button-led", name: "Button and light", note: "One push button and one LED" });
+  if (a.extras.includes("line")) out.push({ id: "line-sensors", name: "Two line sensor headers", note: "For TCRT5000 line sensor modules" });
+  if (a.extras.includes("buzzer")) out.push({ id: "buzzer", name: "Buzzer", note: "Beeps and simple tunes" });
+  return out;
+}
+
+/** What to know about a mix of answers before building it, in a beginner's words. */
+export function cautions(a: Answers): string[] {
+  const out: string[] = [];
+  if (a.servos && a.power === "usb") out.push("USB power runs one or two small servos. Pick the LiPo battery for more.");
+  const weak = [a.servos ? "servos" : "", a.extras.includes("ultrasonic") ? "the distance sensor" : ""].filter(Boolean);
+  if (a.power === "aa" && weak.length) {
+    const who = weak.join(" and ");
+    out.push(`Three AA batteries give about 4.5 V. ${who[0]!.toUpperCase()}${who.slice(1)} want 5 V, so pick the LiPo battery for them.`);
+  }
   return out;
 }
 
@@ -130,6 +152,12 @@ export function buildCircuit(base: ElectronicsDesign, a: Answers, pack: LibraryP
     chain(`${boost}.5V`, `${mcu}.VSYS`);
     five = `${boost}.5V`;
     did.push("Joined USB-C to the charger, the charger and the battery socket to the protection, and the cell to a 5 V boost that runs the module.");
+  } else if (a.power === "aa" && tag["battery-terminal"] && tag["reverse-protect"]) {
+    // Three cells suit VSYS as they are (1.8 to 5.5 V); the pack runs everything that wanted 5 V, a little under it.
+    chain(`${tag["battery-terminal"]}.BAT+`, `${tag["reverse-protect"]}.BAT+`);
+    chain(`${tag["reverse-protect"]}.OUT`, `${mcu}.VSYS`);
+    five = `${tag["reverse-protect"]}.OUT`;
+    did.push("Joined the battery terminal through reverse protection to the module and everything the pack runs.");
   } else did.push("Power comes from the module's own USB socket.");
   const three = `${mcu}.3V3`;
 
@@ -143,9 +171,12 @@ export function buildCircuit(base: ElectronicsDesign, a: Answers, pack: LibraryP
   if (tag.qwiic) wire(`${tag.qwiic}.3V3`, three);
   if (tag["ultrasonic-header"]) chain(`${tag["ultrasonic-header"]}.5V`, five);
   if (tag["button-led"]) wire(`${tag["button-led"]}.3V3`, three);
+  if (tag["line-sensors"]) wire(`${tag["line-sensors"]}.3V3`, three);
+  if (tag.buzzer) wire(`${tag.buzzer}.3V3`, three);
 
   // Signals: each block's own points go to pins that can do the job.
-  for (const id of ["drv8833", "servo-headers", "qwiic", "ultrasonic-header", "button-led"]) if (tag[id]) run("join_block", { block: tag[id] });
+  for (const id of ["drv8833", "servo-headers", "qwiic", "ultrasonic-header", "button-led", "line-sensors", "buzzer"])
+    if (tag[id]) run("join_block", { block: tag[id] });
   run("mark_unused_pins", { part: mcu }, true);
   did.push("Every ground is joined to ground, and the pins left over are marked not connected.");
   run("check_circuit", {}, true);
