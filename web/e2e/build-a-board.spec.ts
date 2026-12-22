@@ -71,13 +71,16 @@ test.describe("Build a board, the guided path", () => {
   });
 
   test("the welcome card starts it", async ({ page }) => {
+    test.setTimeout(60_000);
     await page.addInitScript(() => localStorage.removeItem("bettercad.welcome.off"));
     await page.goto("/");
-    await page
-      .getByRole("dialog", { name: /Welcome/ })
-      .getByRole("button", { name: "Build a circuit board" })
-      .click();
-    await expect(page.getByRole("navigation", { name: "Build a board" })).toBeVisible();
+    // Each wait has its own limit, so a slow start says which step it stopped at, not only that the test ran out of
+    // time (it once did on main, with nothing to say where; here it takes about 3 s, and as long under load).
+    await page.getByRole("group", { name: "View cube" }).getByRole("button", { name: "Fit", exact: true }).waitFor({ timeout: 20_000 });
+    const start = page.getByRole("dialog", { name: /Welcome/ }).getByRole("button", { name: "Build a circuit board" });
+    await expect(start, "the welcome card offers Build a circuit board").toBeVisible({ timeout: 15_000 });
+    await start.click({ timeout: 10_000 });
+    await expect(page.getByRole("navigation", { name: "Build a board" }), "the path's step bar shows").toBeVisible({ timeout: 15_000 });
     await expect(page.getByRole("group", { name: "What are you making? options" })).toBeVisible();
     await expect(page.getByRole("tab", { name: "Schematic" })).toHaveAttribute("aria-selected", "true");
   });
