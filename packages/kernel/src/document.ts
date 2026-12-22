@@ -282,6 +282,7 @@ export interface BodyOp {
     | "smooth"
     | "weld"
     | "remesh"
+    | "scale"
     | "tessellate"
     | "piece"
     | "hole"
@@ -655,6 +656,7 @@ export interface FinishFeature extends FeatureBase {
     | "smooth"
     | "weld"
     | "remesh"
+    | "scale"
     | "tessellate"
     | "deleteFace"
     | "replaceFace";
@@ -1233,6 +1235,7 @@ export const FEATURE_LABEL: Record<FeatureType, string> = {
   smooth: "Smooth",
   weld: "Weld",
   remesh: "Remesh",
+  scale: "Scale",
   tessellate: "Tessellate",
   surface: "Offset surface",
   revolve: "Revolve",
@@ -1394,6 +1397,7 @@ const BUILT = new Set<string>([
   "smooth",
   "weld",
   "remesh",
+  "scale",
   "tessellate",
   "deleteFace",
   "replaceFace",
@@ -2356,6 +2360,19 @@ export function build(doc: ModelDoc, upTo = doc.features.length): Build {
         t.ops = [...(t.ops ?? []), { op: "tessellate", refs: [], size: f.size, feature: f.id }];
         break;
       }
+      case "scale": {
+        const t = parts[find(f.part)];
+        if (!t) {
+          failed.set(f.id, "The mesh it scales is gone");
+          break;
+        }
+        if (!(f.size >= 1 && f.size <= 10000)) {
+          failed.set(f.id, "Set the scale between 1% and 10,000%");
+          break;
+        }
+        t.ops = [...(t.ops ?? []), { op: "scale", refs: [], size: f.size, feature: f.id }];
+        break;
+      }
       case "remesh": {
         const t = parts[find(f.part)];
         if (!t) {
@@ -3090,6 +3107,7 @@ export function featureParts(f: Feature): string[] {
     case "smooth":
     case "weld":
     case "remesh":
+    case "scale":
     case "tessellate":
     case "deleteFace":
     case "hole":
@@ -3281,6 +3299,8 @@ export function featureSummary(doc: ModelDoc, f: Feature): string {
       return f.size > 0 ? `Holes of ${who([f.part])} up to ${f.size} mm across` : `Every hole of ${who([f.part])}`;
     case "tessellate":
       return `${who([f.part])} made a mesh, within ${f.size} mm of its shape`;
+    case "scale":
+      return `${who([f.part])} scaled to ${f.size}% of its size`;
     case "remesh":
       return `${who([f.part])} rebuilt in even triangles, edges about ${f.size} mm`;
     case "weld":
@@ -3449,6 +3469,7 @@ export function updateFinish(doc: ModelDoc, id: string, change: Partial<FinishPa
           f.type !== "smooth" &&
           f.type !== "weld" &&
           f.type !== "remesh" &&
+          f.type !== "scale" &&
           f.type !== "tessellate" &&
           f.type !== "deleteFace" &&
           f.type !== "replaceFace")

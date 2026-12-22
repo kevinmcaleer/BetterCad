@@ -269,6 +269,7 @@ export const RIBBON: Record<Exclude<RibbonTab, "sketch">, Group[]> = {
             { id: "tool.reduce", short: "Reduce" },
             { id: "tool.smooth", short: "Smooth" },
             { id: "tool.remesh", short: "Remesh" },
+            { id: "tool.meshScale", short: "Scale" },
             { id: "tool.weld", short: "Weld" },
             { id: "tool.separate", short: "Separate" },
           ],

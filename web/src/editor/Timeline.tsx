@@ -30,6 +30,7 @@ export const FEATURE_ICON: Record<Feature["type"], IconName> = {
   smooth: "smooth",
   weld: "weld",
   remesh: "remesh",
+  scale: "meshScale",
   tessellate: "tessellate",
   surface: "offsetSurface",
   decal: "image",

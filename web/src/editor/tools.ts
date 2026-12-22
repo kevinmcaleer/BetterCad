@@ -37,6 +37,7 @@ export type ToolId =
   | "smooth"
   | "weld"
   | "remesh"
+  | "meshScale"
   | "tessellate"
   | "hole"
   | "mount"
@@ -227,6 +228,13 @@ export const TOOLS: Tool[] = [
     help: "Click a body to make a mesh of.",
   },
   {
+    id: "meshScale",
+    label: "Scale",
+    icon: "meshScale",
+    title: "Make a mesh bigger or smaller",
+    help: "Click a mesh to scale.",
+  },
+  {
     id: "remesh",
     label: "Remesh",
     icon: "remesh",
@@ -338,6 +346,7 @@ export const TOOL_GROUPS: { id: string; label: string; tools: Tool[] }[] = [
       "smooth",
       "weld",
       "remesh",
+      "meshScale",
       "tessellate",
     ]),
   },
