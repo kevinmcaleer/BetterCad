@@ -44,6 +44,7 @@ const VERB: Record<Feature["type"], string> = {
   reduce: "Thin the mesh",
   smooth: "Smooth the mesh",
   weld: "Weld the mesh's seams",
+  remesh: "Rebuild the mesh in even triangles",
   tessellate: "Make it a mesh",
   surface: "Make a surface from faces",
   decal: "Put a picture on a face",
