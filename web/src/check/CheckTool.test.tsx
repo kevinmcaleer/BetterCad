@@ -99,6 +99,19 @@ describe("Check geometry card (#861)", () => {
     expect(step).toMatchObject({ type: "removeLoose", part: "b" });
     expect(screen.queryByRole("button", { name: "Close holes" })).not.toBeInTheDocument();
   });
+  it("offers Join pieces on a mesh that is several closed pieces in one body (#866)", async () => {
+    const skin = { ...box, imported: { mesh: true, skin: true } } as unknown as Part;
+    const x = open({ ...sound, shells: 3 }, "b", skin);
+    expect(await screen.findByText(/is 3 separate pieces in one body/)).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Join pieces" }));
+    const step = x.record.mock.calls[0]![0](addPart(newDoc(), "box", "b"), undefined).features.at(-1);
+    expect(step).toMatchObject({ type: "joinPieces", part: "b" });
+  });
+  it("does not offer it for one piece, or for a body that is no mesh held as triangles", async () => {
+    open({ ...sound, shells: 3 });
+    await screen.findByText(/Nothing wrong found/);
+    expect(screen.queryByRole("button", { name: "Join pieces" })).not.toBeInTheDocument();
+  });
   it("offers no repair for a sound body", async () => {
     open(sound);
     await screen.findByText(/Nothing wrong found/);

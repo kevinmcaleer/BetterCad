@@ -1,5 +1,6 @@
-import { describe, expect, it } from "vitest";
-import { closeMeshHoles, removeMeshLoose } from "./repair";
+import { beforeAll, describe, expect, it } from "vitest";
+import { loadMeshCombine, type MeshCombine } from "./combine";
+import { closeMeshHoles, removeMeshLoose, uniteMesh } from "./repair";
 import { skinOf } from "./skin";
 
 /** A box as loose triangles, wound outwards, with its corner at `at`. */
@@ -168,5 +169,48 @@ describe("Remove loose bits on triangles (#865, #854)", () => {
     expect(() => removeMeshLoose(two)).toThrow("No separate piece here is under");
     expect(removeMeshLoose(two, 10).removed).toBe(1);
     expect(() => removeMeshLoose(f(box([1, 1, 1])))).toThrow("one piece");
+  });
+});
+
+describe("join overlapping pieces on triangles (#866)", () => {
+  let combine: MeshCombine;
+  beforeAll(async () => {
+    combine = await loadMeshCombine();
+  });
+  const t = (...boxes: number[][]) => Float32Array.from(boxes.flat());
+
+  it("makes one closed skin of two boxes that run through each other", () => {
+    const two = t(box([10, 10, 10]), box([10, 10, 10], [5, 5, 5]));
+    expect(skinOf(two)).toMatchObject({ shells: 2 });
+    const r = uniteMesh(combine, two);
+    const s = skinOf(r.triangles);
+    expect(r.joined).toBe(2);
+    expect(s).toMatchObject({ shells: 1, closed: true });
+    expect(s.measure.volume).toBeCloseTo(2000 - 125, 3);
+  });
+  it("joins the ones that touch and keeps one that stands apart", () => {
+    const r = uniteMesh(combine, t(box([10, 10, 10]), box([10, 10, 10], [5, 5, 5]), box([2, 2, 2], [40, 0, 0])));
+    const s = skinOf(r.triangles);
+    expect(r.joined).toBe(2);
+    expect(s.shells).toBe(2);
+    expect(s.measure.volume).toBeCloseTo(1875 + 8, 3);
+  });
+  it("leaves a piece that is wholly inside another as it is, since it may be a hollow", () => {
+    const r = uniteMesh(combine, t(box([10, 10, 10]), box([4, 4, 4], [3, 3, 3]), box([10, 10, 10], [8, 0, 0])));
+    const s = skinOf(r.triangles);
+    expect(r.joined).toBe(2);
+    expect(s.shells).toBe(2);
+    expect(() => uniteMesh(combine, t(box([10, 10, 10]), box([4, 4, 4], [3, 3, 3])))).toThrow(
+      "No two pieces here run into each other. A piece inside another is left as it is.",
+    );
+  });
+  it("says so when there is nothing to join", () => {
+    expect(() => uniteMesh(combine, t(box([10, 10, 10])))).toThrow("This body is one piece already, so there is nothing to join.");
+    expect(() => uniteMesh(combine, t(box([10, 10, 10]), box([2, 2, 2], [40, 0, 0])))).toThrow(
+      "These pieces don't touch, so there is nothing to join. Separate makes each one a body.",
+    );
+  });
+  it("points to Check geometry when a piece has gaps", () => {
+    expect(() => uniteMesh(combine, t(box([10, 10, 10]), box([10, 10, 10], [5, 5, 5]).slice(18)))).toThrow(/has gaps/);
   });
 });

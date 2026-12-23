@@ -60,6 +60,10 @@ A repaired import can go on to Recognise features (`docs/mesh-to-cad.md`), which
 
 Takes away the separate skins the check counts as loose: under 2% of the body's size across, and not the biggest. An import with a speck beside it comes in as a surface, because it is more than one skin; with the speck gone it becomes a solid. It is the `removeLoose` finish step (`removeLoose` in `packages/kernel/src/occt/surfaces.ts`) and is reached only from the card. Not built: a size setting, keeping the bits as bodies of their own, and welding corners that nearly meet (#865).
 
+### Join pieces
+
+Some programs save a part as several closed pieces pushed through each other. Each piece is sound, so the check finds no hole, yet the body is not one solid and can't be combined. The card says how many pieces there are and offers Join pieces, which makes one skin of the pieces that run into each other, the way a slicer reads them. A piece wholly inside another is left as it is, since it may be a hollow; pieces that stand apart stay apart, and Separate makes each a body. It is the `joinPieces` finish step (`uniteMesh` in `packages/kernel/src/mesh/repair.ts`, on Manifold), is reached only from the card, and works on an imported mesh held as its triangles, before any step that is not a mesh tool or a repair. Importing such a file says it has no holes but is not one solid yet. Not built: finding where one skin crosses itself, and pieces that only touch along a face being told from ones that overlap (#866).
+
 Not built yet: triangles that cross each other (overlaps), normals stored in the file that disagree with the winding, the checks that only exact bodies need (#860), progress and cancel on a very large mesh, and most repairs (#863 onwards). The problems are drawn in the danger and warn colours for now; their own tokens and patterns are #862.
 
 ## Mesh tools

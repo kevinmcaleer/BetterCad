@@ -95,6 +95,9 @@ describe("importing with progress", () => {
     expect(await said({ open: true, loose: 1 })).toMatch(/^scan\.stl has 1 loose bit, so/);
     // Open for a reason that is not counted: the plain notice stays.
     expect(await said({ open: true })).toMatch(/^scan\.stl has gaps or loose bits/);
+    expect(await said({ open: true, holes: 0, loose: 0 })).toBe(
+      "scan.stl has no holes but is not one solid yet. It may be several pieces in one body: Check geometry says, and offers Join pieces.",
+    );
     // A sound file says nothing about problems.
     expect(await said({ open: false })).not.toMatch(/has \d|loose|gaps/);
   });

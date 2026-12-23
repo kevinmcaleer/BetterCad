@@ -121,6 +121,9 @@ export async function importFiles(files: File[], at: Vec3 | undefined, ctx: Impo
           .filter(Boolean)
           .join(" and ");
         if (found) notes.push(`${file.name} has ${found}, so it is not a solid yet. Check geometry shows where and offers the fix.`);
+        else if (info.bodies.some((b) => b.open && b.holes === 0))
+          // Counted, and no hole or loose bit found: most often parts pushed through each other in one mesh (#866).
+          notes.push(`${file.name} has no holes but is not one solid yet. It may be several pieces in one body: Check geometry says, and offers Join pieces.`);
         else if (info.bodies.some((b) => b.open))
           notes.push(`${file.name} has gaps or loose bits, so it can't be combined yet. Check geometry finds them and offers the fix.`);
         // STL carries no units (#160): a part drawn in inches arrives 25.4 times too small. 3MF says its unit.

@@ -7,6 +7,7 @@ import { loadMeshTools, type MeshTools } from "./mesh/reduce";
 import { cornerMesh, loadMeshCombine, type MeshCombine } from "./mesh/combine";
 import { skinOf } from "./mesh/skin";
 import { skinShape } from "./occt/skinshape";
+import { uniteMesh } from "./mesh/repair";
 import {
   boolean,
   boundingBox,
@@ -799,6 +800,16 @@ const cases: Record<string, (oc: OC) => TopoDS_Shape> = {
     const ball = cornerMesh(snap(triangles(oc, sphere(oc, { x: 20, y: 20, z: 20 }), 0.05)));
     const corner = cornerMesh(snap(triangles(oc, place(oc, box(oc, { x: 20, y: 20, z: 20 }), { position: { x: 10, y: 10, z: 10 } }), 0.05)));
     return skinShape(oc, skinOf(meshCombine("cut", ball, [corner]))).shape;
+  },
+  // Join pieces (#866): a 20 mm ball's mesh and a box's mesh through its side, saved as one mesh, made one skin.
+  "join-pieces-ball-box": (oc) => {
+    const snap = (t: Float32Array) => t.map((v) => Math.round(v * 1e4) / 1e4);
+    const ball = snap(triangles(oc, sphere(oc, { x: 20, y: 20, z: 20 }), 0.05));
+    const peg = snap(triangles(oc, place(oc, box(oc, { x: 30, y: 6, z: 6 }), { position: { x: 10, y: 0, z: 7 } }), 0.05));
+    const both = new Float32Array(ball.length + peg.length);
+    both.set(ball);
+    both.set(peg, ball.length);
+    return skinShape(oc, skinOf(uniteMesh(meshCombine, both).triangles)).shape;
   },
   // Tessellate (#896): a 20 mm can as a mesh within 0.1 mm of it, sewn into a solid of flat faces.
   "tessellate-can": (oc) =>

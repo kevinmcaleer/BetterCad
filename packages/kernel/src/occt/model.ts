@@ -75,7 +75,7 @@ import { KernelError, isKernelError } from "../errors";
 import { between, describe, subShape, type MeasureResult, type TopoRef } from "./measure";
 import { importMeshes, importTriangles, meshSolid, readImport, type ImportedBody, type Progress } from "./imports";
 import { skinOf, type Skin } from "../mesh/skin";
-import { closeMeshHoles, meshFaults, removeMeshLoose } from "../mesh/repair";
+import { closeMeshHoles, meshFaults, removeMeshLoose, uniteMesh } from "../mesh/repair";
 import { skinShape } from "./skinshape";
 import { findMates, type Mate } from "./mates";
 import { findClashes, moved, overlapsAt, type Clash } from "./clashes";
@@ -476,7 +476,7 @@ export class ModelBuilder {
     if (!p.imported?.mesh) throw new KernelError("failed", "Recognise features works on an imported STL or 3MF body.");
     const place = { position: p.position, rotation: p.rotation };
     // A repaired mesh (#864, #865) is read as it stands, from the body the repairs left; any other step changes too much.
-    if (p.copy || p.ops?.some((o) => o.op !== "closeHoles" && o.op !== "removeLoose" && !MESH_STEP[o.op]))
+    if (p.copy || p.ops?.some((o) => o.op !== "closeHoles" && o.op !== "removeLoose" && o.op !== "joinPieces" && !MESH_STEP[o.op]))
       throw new KernelError("failed", "Recognise features reads a body as it was imported or repaired. Use it before other steps change the body.");
     if (p.ops?.length) {
       const made = this.solid(p);
@@ -549,7 +549,7 @@ export class ModelBuilder {
   private onTriangles(p: Part, o: BodyOp): boolean {
     if (MESH_STEP[o.op]) return true;
     // Close holes and Remove loose bits (#864, #865) work on the triangles of a mesh held as triangles.
-    if (o.op === "closeHoles" || o.op === "removeLoose") return !!p.imported?.skin;
+    if (o.op === "closeHoles" || o.op === "removeLoose" || o.op === "joinPieces") return !!p.imported?.skin;
     if (!this.meshCombine || !p.imported?.skin || o.along || o.gap || o.mirror || o.by) return false;
     // Split body along a plane (#887): a closed mesh is cut and capped on its triangles; one with gaps is left to the
     // solid route, which can split it open.
@@ -600,6 +600,10 @@ export class ModelBuilder {
     }
     if (o.op === "closeHoles") return closeMeshHoles(t, o.size).triangles;
     if (o.op === "removeLoose") return removeMeshLoose(t, o.size).triangles;
+    if (o.op === "joinPieces") {
+      if (!this.meshCombine) throw new KernelError("failed", "The mesh tools are still loading. Try again in a moment.");
+      return uniteMesh(this.meshCombine, t).triangles;
+    }
     // The mesh tidied first, as it is drawn: corners shared, faces the right way out.
     const skin = skinOf(t);
     if (o.half) {
@@ -998,7 +1002,11 @@ export class ModelBuilder {
           else if (o.op === "untrim") s = untrim(oc, s, refs);
           else if (o.op === "deleteFace") s = deleteFaces(oc, s, refs);
           else if (o.op === "mergeFaces") s = mergeFaces(oc, s);
-          else if ((o.op === "closeHoles" || o.op === "removeLoose") && this.onTriangles(p, o) && ops.slice(0, i).every((x) => this.onTriangles(p, x))) {
+          else if (
+            (o.op === "closeHoles" || o.op === "removeLoose" || o.op === "joinPieces") &&
+            this.onTriangles(p, o) &&
+            ops.slice(0, i).every((x) => this.onTriangles(p, x))
+          ) {
             // A mesh held as triangles is repaired on them (#854), then made a body for the step after it.
             const made = this.meshAfter(p, ops.slice(0, i + 1), quality);
             s = made.shape;
@@ -1006,6 +1014,9 @@ export class ModelBuilder {
           } else if (o.op === "closeHoles") {
             s = closeHoles(oc, s, o.size).shape;
             open = isSurface(oc, s);
+          } else if (o.op === "joinPieces") {
+            // Only a mesh held as triangles, with nothing but mesh steps before this, can be joined: it is made on them.
+            throw new KernelError("failed", "Join pieces works on an imported mesh, before any step that is not a mesh tool or a repair.");
           } else if (o.op === "removeLoose") {
             s = removeLoose(oc, s, o.size).shape;
             open = isSurface(oc, s);
