@@ -129,6 +129,15 @@ export function readImport(oc: OC, format: ImportFormat, data: Uint8Array, base:
 }
 
 /** The triangles of one body of a mesh file, as the file has them (#437), or null for a STEP file. */
+/** Every mesh in an STL or 3MF file, as loose triangles where the file has them. */
+export function importMeshes(format: ImportFormat, data: Uint8Array, base: string): { name: string; triangles: Float32Array }[] {
+  if (format === "step") return [];
+  const buf = data.buffer.slice(data.byteOffset, data.byteOffset + data.byteLength) as ArrayBuffer;
+  return format === "stl"
+    ? [{ name: base, triangles: readStl(buf) }]
+    : read3mf(buf).map((m) => ({ name: meshName(format, m.name, base), triangles: m.triangles }));
+}
+
 export function importTriangles(format: ImportFormat, data: Uint8Array, index: number): Float32Array | null {
   if (format === "step") return null;
   const buf = data.buffer.slice(data.byteOffset, data.byteOffset + data.byteLength) as ArrayBuffer;

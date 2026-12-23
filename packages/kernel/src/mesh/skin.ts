@@ -26,6 +26,8 @@ export interface Skin {
   tris: Uint32Array;
   /** The face each kept triangle belongs to. */
   face: Uint32Array;
+  /** The skin each face is part of. A skin's faces are numbered together. */
+  faceShell: Uint32Array;
   /** The outward unit normal of each face. */
   normals: Float64Array;
   /**
@@ -90,7 +92,8 @@ function twins(tris: Uint32Array, corners: number): Int32Array {
   return twin;
 }
 
-export function skinOf(file: Float32Array): Skin {
+/** `progress` hears how far the reading has got, 0 to 1. */
+export function skinOf(file: Float32Array, progress?: (done: number) => void): Skin {
   // 1. Weld corners, and leave out triangles with no area and repeats.
   const at = new Map<string, number>();
   const xyz: number[] = [];
@@ -109,6 +112,7 @@ export function skinOf(file: Float32Array): Skin {
   let flat = 0;
   let repeated = 0;
   for (let i = 0; i + 8 < file.length; i += 9) {
+    if (progress && (i / 9) % 2000 === 0) progress((0.5 * i) / file.length);
     const a = corner(i);
     const b = corner(i + 3);
     const c = corner(i + 6);
@@ -180,6 +184,8 @@ export function skinOf(file: Float32Array): Skin {
     tris[t * 3 + 2] = b;
   };
   for (let t = 0; t < count; t++) if (turn[t]) swap(t);
+
+  progress?.(0.6);
 
   // 3. A closed skin faces outwards when its signed volume is positive. Windings now agree, so one sum tells.
   twin = twins(tris, nc);
@@ -257,12 +263,23 @@ export function skinOf(file: Float32Array): Skin {
     area += len / 2;
   }
 
+  progress?.(0.7);
+
   // 5. Faces: a flat run grows from its first triangle over shared edges, to triangles that face the same way and lie
   // in its plane. Measured against the first triangle, not the neighbour, so a gentle curve can't creep into a face.
   const face = new Uint32Array(count).fill(0xffffffff);
   const firstOf: number[] = [];
   const cosFlat = Math.cos(FLAT);
-  for (let seed = 0; seed < count; seed++) {
+  // Skin by skin, so each skin's faces sit together: the body built from this has a shell for each.
+  const bySkin = new Uint32Array(count);
+  {
+    const start = new Uint32Array(shells + 1);
+    for (let t = 0; t < count; t++) start[shell[t]! + 1]!++;
+    for (let s = 0; s < shells; s++) start[s + 1]! += start[s]!;
+    for (let t = 0; t < count; t++) bySkin[start[shell[t]!]!++] = t;
+  }
+  for (let n = 0; n < count; n++) {
+    const seed = bySkin[n]!;
     if (face[seed] !== 0xffffffff) continue;
     const f = firstOf.length;
     firstOf.push(seed);
@@ -323,6 +340,8 @@ export function skinOf(file: Float32Array): Skin {
     }
     faceVerts[f + 1] = positions.length / 3;
   }
+
+  progress?.(0.8);
 
   // 7. Edges and corners, by walking each face's rims. A rim half-edge has no triangle of the same face across it.
   // A run of rim half-edges in one straight line, with the same face across them, is one edge.
@@ -461,6 +480,8 @@ export function skinOf(file: Float32Array): Skin {
     faceEdgeStart[f + 1] = faceEdgeList.length;
   }
 
+  progress?.(0.95);
+
   // 8. Volume, centre and inertia from the tetrahedra each triangle makes with the origin. Only a closed skin has them.
   const bbox: SkinMeasure["bbox"] = { min: [Infinity, Infinity, Infinity], max: [-Infinity, -Infinity, -Infinity] };
   for (let t = 0; t < tris.length; t++) {
@@ -550,6 +571,7 @@ export function skinOf(file: Float32Array): Skin {
     corners,
     tris,
     face,
+    faceShell: Uint32Array.from(firstOf.map((t) => shell[t]!)),
     normals: Float64Array.from(firstOf.flatMap((t) => [normal[t * 3]!, normal[t * 3 + 1]!, normal[t * 3 + 2]!])),
     rims,
     edgeEnds: Uint32Array.from(edgeEnds),

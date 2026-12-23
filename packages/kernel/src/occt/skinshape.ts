@@ -56,9 +56,15 @@ export function skinShape(oc: OC, skin: Skin): { shape: TopoDS_Shape; open: bool
       return made as { Reversed(): TopoDS_Shape };
     };
     const builder = new oc.TopoDS_Builder();
-    const shell = new oc.TopoDS_Shell();
-    builder.MakeShell(shell);
+    // A shell per skin, in the skins' order.
+    const shells: InstanceType<OC["TopoDS_Shell"]>[] = [];
     for (let f = 0; f < faces; f++) {
+      let shell = shells[skin.faceShell[f]!];
+      if (!shell) {
+        shell = new oc.TopoDS_Shell();
+        builder.MakeShell(shell);
+        shells[skin.faceShell[f]!] = shell;
+      }
       const wires = skin.rims[f]!.map((loop) => {
         const mw = new oc.BRepBuilderAPI_MakeWire();
         for (const r of loop) {
@@ -82,10 +88,19 @@ export function skinShape(oc: OC, skin: Skin): { shape: TopoDS_Shape; open: bool
       builder.Add(shell, mf.Face());
       for (const x of [p, d, plane, mf]) x.delete();
     }
+    const skins = shells.filter(Boolean);
+    if (skins.length !== 1) {
+      // Several skins, closed or not: kept side by side, as sewing left them.
+      const all = new oc.TopoDS_Compound();
+      builder.MakeCompound(all);
+      for (const s of skins) builder.Add(all, s);
+      builder.delete();
+      return { shape: all, open: true };
+    }
     builder.delete();
-    if (!skin.closed || skin.shells !== 1) return { shape: shell, open: true };
+    if (!skin.closed) return { shape: skins[0]!, open: true };
     const fix = new oc.ShapeFix_Solid();
-    const solid = fix.SolidFromShell(shell);
+    const solid = fix.SolidFromShell(skins[0]!);
     fix.delete();
     return { shape: solid, open: false };
   });
