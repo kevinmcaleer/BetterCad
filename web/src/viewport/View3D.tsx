@@ -1,3 +1,4 @@
+import type { Material } from "three";
 import {
   Suspense,
   forwardRef,
@@ -89,6 +90,8 @@ export interface View3DProps {
   faded?: Set<string>;
   /** A print check's per-vertex tint by body (#101, #102). */
   check?: Map<string, Float32Array> | null;
+  /** A material every body is drawn with in place of its own, for an analysis (zebra stripes, #901). */
+  skin?: Material | null;
   /** Origin planes on show from the browser, and the one chosen there. */
   /** Origin planes on show and the one picked, and whether the origin point shows. */
   originPlanes?: { shown: WorldPlaneName[]; chosen: WorldPlaneName | null; point?: boolean };
@@ -299,6 +302,8 @@ export const View3D = forwardRef<View3DHandle, View3DProps>(function View3D(prop
   useEffect(() => engine.current?.setColourCycle(colourCycle), [colourCycle]);
   const check = props.check ?? null;
   useEffect(() => engine.current?.setCheck(check), [check, bodies]);
+  const skin = props.skin ?? null;
+  useEffect(() => engine.current?.setSkin(skin), [skin, bodies]);
   const preview = props.preview ?? null;
   useEffect(() => engine.current?.setPreview(preview), [preview, bodies]);
   const decals = props.decals;

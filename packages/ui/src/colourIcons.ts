@@ -218,6 +218,11 @@ const DRAW: Record<string, () => string> = {
     box(-6, -6, -6, 12, 12, 8) +
     `<path d="${path([P(6, -6, -6), P(6, 6, -6), P(6, 6, 2), P(6, -6, 2)], true)}" fill="${HI}" opacity="0.55"/>` +
     `<path d="${path([P(0, 0, 2), P(0, 0, 11)], false)}" fill="none" stroke="${HI}" stroke-width="1.8"/>`,
+  // A body with stripes running over its top and down its front.
+  zebra: () =>
+    box(-6, -6, -6, 12, 12, 9) +
+    [-3, 0, 3].map((x) => `<path d="${path([P(x, 6, 3), P(x, -6, 3), P(x, -6, -6)], false)}" fill="none" stroke="${HI}" stroke-width="1.8"/>`).join("") +
+    "",
   // A body with a surface set down in place of its top.
   replaceFace: () => box(-6, -6, -6, 12, 12, 7) + sheet([P(-8, -8, 3), P(8, -8, 5), P(8, 8, 3), P(-8, 8, 5)]),
   // A strip standing up from a body's edge.
