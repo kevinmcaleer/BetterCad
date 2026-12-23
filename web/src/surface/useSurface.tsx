@@ -101,6 +101,8 @@ export function useSurface(d: SurfaceDeps) {
   const [side, setSide] = useState<ThickenSide>("out");
   const [tangent, setTangent] = useState(false);
   const [tolerance, setTolerance] = useState(0.01);
+  /** Close holes: the biggest hole to close, mm across; 0 closes every one (#864). */
+  const [holeSize, setHoleSize] = useState(0);
   /**
    * Delete face: the faces beside grow to close the gap, a flat patch fills it (#891), or the body is left open.
    * Until you choose, a mesh is filled, since its faces can't grow, and any other body is healed.
@@ -122,8 +124,8 @@ export function useSurface(d: SurfaceDeps) {
   const [angle, setAngle] = useState(0);
   /** A step opened from the timeline: its sizes change, its picks stay. */
   const [editId, setEditId] = useState<string | null>(null);
-  const live = useRef({ part, refs, distance, thickness, side, editId, tangent, tolerance, others, drop, reach, how, rule, angle, gap, stretch });
-  live.current = { part, refs, distance, thickness, side, editId, tangent, tolerance, others, drop, reach, how, rule, angle, gap, stretch };
+  const live = useRef({ part, refs, distance, thickness, side, editId, tangent, tolerance, others, drop, reach, how, rule, angle, gap, stretch, holeSize });
+  live.current = { part, refs, distance, thickness, side, editId, tangent, tolerance, others, drop, reach, how, rule, angle, gap, stretch, holeSize };
   const kind = PICKS[d.tool];
   const engineOf = useCallback((): Engine | null => d.view.current?.engine() ?? null, [d.view]);
 
@@ -151,6 +153,8 @@ export function useSurface(d: SurfaceDeps) {
     if (!eng || editId) return;
     const tool = deps.current.tool;
     const isSurface = (id: string) => !!deps.current.meshes?.get(id)?.mesh.open;
+    // Close holes: a surface, or an imported mesh. A mesh with gaps is not drawn open, so the kernel says when it has none.
+    const holed = (id: string) => isSurface(id) || !!deps.current.parts.find((x) => x.id === id)?.imported?.mesh;
     const nameOf = (id: string) => deps.current.parts.find((x) => x.id === id)?.name ?? "that body";
     eng.setInput({
       move: (p, _m, pressed) => {
@@ -167,9 +171,11 @@ export function useSurface(d: SurfaceDeps) {
                 : hit?.body !== L.part
             : tool === "mergeFaces" || tool === "boundaryFill" || tool === "replaceFace"
               ? true
-              : kind === "body"
-                ? isSurface(hit?.body ?? "")
-                : (!L.part || hit?.body === L.part) && ((tool !== "extend" && tool !== "untrim") || isSurface(hit?.body ?? ""));
+              : tool === "closeHoles"
+                ? holed(hit?.body ?? "")
+                : kind === "body"
+                  ? isSurface(hit?.body ?? "")
+                  : (!L.part || hit?.body === L.part) && ((tool !== "extend" && tool !== "untrim") || isSurface(hit?.body ?? ""));
         eng.showHover(hit && fits ? hit : null);
       },
       down: (p) => {
@@ -204,7 +210,7 @@ export function useSurface(d: SurfaceDeps) {
           return true;
         }
         if (tool === "closeHoles") {
-          if (!isSurface(hit.body)) deps.current.say(`${nameOf(hit.body)} is a closed solid. It has no holes to close`, true);
+          if (!holed(hit.body)) deps.current.say(`${nameOf(hit.body)} is a closed solid. It has no holes to close`, true);
           else setPart(hit.body);
           return true;
         }
@@ -343,9 +349,10 @@ export function useSurface(d: SurfaceDeps) {
       D.say(`Merged the faces of ${name} that lie on the same surface`);
     } else if (D.tool === "closeHoles") {
       if (!L.part) return D.say("Click the body whose holes to close", true);
-      const params = { type: "closeHoles" as const, part: L.part, refs: [], size: 0 };
+      const upTo = L.holeSize > 0 ? L.holeSize : 0;
+      const params = { type: "closeHoles" as const, part: L.part, refs: [], size: upTo };
       D.record((doc, at) => addFinish(doc, params, newId("f"), at), "Close holes");
-      D.say(`Closed the holes of ${name}`);
+      D.say(upTo ? `Closed the holes of ${name} up to ${upTo} mm across` : `Closed the holes of ${name}`);
     } else if (D.tool === "extend") {
       if (!L.part || !L.refs.length) return D.say("Click an open edge of a surface to extend", true);
       const size = typed ?? L.reach;
@@ -462,7 +469,12 @@ export function useSurface(d: SurfaceDeps) {
       return { doc: addFinish(d.doc, { type: "untrim", part, refs, size: 0 }, PREVIEW_ID, d.at), upTo: d.at + 1, step: PREVIEW_ID, show: [part] };
     }
     if (d.tool === "closeHoles")
-      return { doc: addFinish(d.doc, { type: "closeHoles", part, refs: [], size: 0 }, PREVIEW_ID, d.at), upTo: d.at + 1, step: PREVIEW_ID, show: [part] };
+      return {
+        doc: addFinish(d.doc, { type: "closeHoles", part, refs: [], size: holeSize > 0 ? holeSize : 0 }, PREVIEW_ID, d.at),
+        upTo: d.at + 1,
+        step: PREVIEW_ID,
+        show: [part],
+      };
     if (d.tool === "mergeFaces")
       return { doc: addFinish(d.doc, { type: "mergeFaces", part, refs: [], size: 0 }, PREVIEW_ID, d.at), upTo: d.at + 1, step: PREVIEW_ID, show: [part] };
     if (d.tool === "extend") {
@@ -498,7 +510,7 @@ export function useSurface(d: SurfaceDeps) {
       step: PREVIEW_ID,
       show: [part],
     };
-  }, [d.tool, d.doc, d.at, part, refs, others, distance, thickness, side, tangent, tolerance, editId, drop, reach, how, rule, angle, gap, stretch]);
+  }, [d.tool, d.doc, d.at, part, refs, others, distance, thickness, side, tangent, tolerance, editId, drop, reach, how, rule, angle, gap, stretch, holeSize]);
 
   const partName = part ? (d.parts.find((p) => p.id === part)?.name ?? null) : null;
   const help = editId
@@ -587,6 +599,8 @@ export function useSurface(d: SurfaceDeps) {
     setStretch,
     tolerance,
     setTolerance,
+    holeSize,
+    setHoleSize,
     others,
     otherName: others[0] ? (d.parts.find((p) => p.id === others[0])?.name ?? null) : null,
     drop,

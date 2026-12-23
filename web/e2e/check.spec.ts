@@ -113,9 +113,9 @@ test("a 90,000 triangle STL with a hole is a body in seconds, and Close holes ma
   await expect(page.getByRole("button", { name: /^Close holes 1, Every hole of ball/ })).toBeVisible();
 });
 
-/** Boxes saved in one ASCII STL: each a cube of `size` mm with its low corner at `at` on every axis, facing inwards when `inwards`. */
-function boxesStl(boxes: { at: number; size: number; inwards?: boolean }[]): string {
-  const box = ({ at, size, inwards }: { at: number; size: number; inwards?: boolean }) => {
+/** Boxes saved in one ASCII STL: each a cube of `size` mm with its low corner at `at` on every axis, facing inwards when `inwards`, its floor left off when `open`. */
+function boxesStl(boxes: { at: number; size: number; inwards?: boolean; open?: boolean }[]): string {
+  const box = ({ at, size, inwards, open }: { at: number; size: number; inwards?: boolean; open?: boolean }) => {
     const c = (i: number) => [at + (i & 1 ? size : 0), at + (i & 2 ? size : 0), at + (i & 4 ? size : 0)];
     return [
       [0, 2, 3, 1],
@@ -125,6 +125,7 @@ function boxesStl(boxes: { at: number; size: number; inwards?: boolean }[]): str
       [0, 4, 6, 2],
       [1, 3, 7, 5],
     ]
+      .slice(open ? 1 : 0)
       .flatMap(([a, b, d, e]) => [
         [c(a!), c(b!), c(d!)],
         [c(a!), c(d!), c(e!)],
@@ -202,4 +203,44 @@ test("an STL of a box with a hollow in it is one solid, less the hollow", async 
   await expect(card.getByText(/^Yes, 936 mm³/)).toBeVisible({ timeout: 45_000 });
   await expect(card.getByText(/Nothing wrong found/)).toBeVisible();
   await expect(card.getByRole("button", { name: "Join pieces" })).toHaveCount(0);
+});
+
+// Close holes up to a size (#864): the panel counts the holes the size takes in, and only those are closed.
+test("Close holes takes a biggest size, and says how many holes that closes", async ({ page }) => {
+  test.setTimeout(120_000);
+  await page.setViewportSize({ width: 1400, height: 900 });
+  await page.addInitScript(() => localStorage.removeItem("bettercad.toolbar"));
+  await page.goto("/");
+  await expect(page.locator(".bc-view-engine")).toHaveCount(0, { timeout: 60_000 });
+  // A 20 mm box and a 2 mm one, each with its floor missing: a hole 28.28 mm across and one 2.83 mm across.
+  await dropStl(
+    page,
+    "gaps.stl",
+    boxesStl([
+      { at: 0, size: 20, open: true },
+      { at: 30, size: 2, open: true },
+    ]),
+  );
+  await expect(page.getByRole("treeitem", { name: /gaps/ })).toBeVisible({ timeout: 30_000 });
+
+  await page.getByRole("tab", { name: "Surface" }).click();
+  await page.getByRole("button", { name: /^Close holes/ }).click();
+  await expect(page.getByText("Click a body with holes: a surface, or an import with gaps.").first()).toBeVisible({ timeout: 20_000 });
+  // The file lands with its middle on the drop point, the middle of the view, which is inside the big box.
+  const view = (await page.getByTestId("view-canvas").boundingBox())!;
+  await page.mouse.move(view.x + view.width / 2, view.y + view.height / 2, { steps: 3 });
+  await page.mouse.down();
+  await page.mouse.up();
+  const panel = page.getByRole("group", { name: "Close holes options" });
+  await expect(panel.getByRole("status")).toHaveText("All 2 closed", { timeout: 45_000 });
+  const size = panel.getByRole("textbox", { name: /Up to/ });
+  await size.fill("5");
+  await size.press("Enter");
+  await expect(panel.getByRole("status")).toHaveText("1 of 2 closed");
+  await panel.getByRole("button", { name: "OK" }).click();
+  await expect(page.getByText("Closed the holes of gaps up to 5 mm across")).toBeVisible();
+  await expect(page.getByRole("button", { name: /^Close holes 1, Holes of gaps up to 5 mm across/ })).toBeVisible();
+  // The big hole is still there for the check to find.
+  await page.getByRole("button", { name: /^Check geometry/ }).click();
+  await expect(page.getByRole("group", { name: "Check geometry options" }).getByText("No, 1 hole")).toBeVisible({ timeout: 45_000 });
 });

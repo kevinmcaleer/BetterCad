@@ -1,10 +1,11 @@
 import { beforeAll, describe, expect, it } from "vitest";
-import { addFinish, addImport, newDoc, type ModelDoc } from "./document";
+import { addFinish, addImport, featureSummary, newDoc, type ModelDoc } from "./document";
 import { loadOCCT, type OC } from "./occt/oc";
 import { ModelBuilder } from "./occt/model";
 import { writeStl } from "./export/mesh";
 import { blobHash, toBase64 } from "./imports";
 import { loadMeshCombine } from "./mesh/combine";
+import { checkMesh } from "./check/mesh";
 
 let oc: OC;
 beforeAll(async () => {
@@ -52,6 +53,28 @@ const body = (m: ModelBuilder, doc: ModelDoc) => {
 };
 
 describe("repairs on a mesh held as triangles (#854, #864, #865)", () => {
+  it("closes only the holes up to a size, and the check's hole sizes say which those are", () => {
+    // What the Close holes panel does: it reads each hole's size from the check, and counts the ones the size takes in.
+    const two = [...box([10, 10, 10]).slice(18), ...box([2, 2, 2], [40, 0, 0]).slice(18)];
+    const m = new ModelBuilder(oc);
+    const across = (b: { min: number[]; max: number[] }) => Math.hypot(b.max[0]! - b.min[0]!, b.max[1]! - b.min[1]!, b.max[2]! - b.min[2]!);
+    const holes = (doc: ModelDoc) =>
+      (m.checkGeometry(doc, undefined, "c", checkMesh).problems.find((x) => x.kind === "hole")?.groups ?? []).map((g) => across(g.box));
+    const sizes = holes(imported(two)).sort((a, b) => a - b);
+    expect(sizes).toHaveLength(2);
+    expect(sizes[0]).toBeCloseTo(2.83, 2);
+    expect(sizes[1]).toBeCloseTo(14.14, 2);
+    const doc = addFinish(imported(two), { type: "closeHoles", part: "c", refs: [], size: 5 }, "h1");
+    expect(body(m, doc).failed).toEqual([]);
+    expect(holes(doc)).toHaveLength(1);
+    expect(
+      featureSummary(
+        doc,
+        doc.features.find((f) => f.id === "h1")!,
+      ),
+    ).toBe("Holes of part up to 5 mm across");
+  }, 120_000);
+
   it("closes a small mesh to the same solid as the solid route, and a later solid step still works", () => {
     const doc = addFinish(imported(box([10, 20, 30]).slice(18)), { type: "closeHoles", part: "c", refs: [], size: 0 }, "h1");
     const now = body(new ModelBuilder(oc), doc);
@@ -149,7 +172,6 @@ describe("an import with a hollow in it (#866)", () => {
     expect(b.measure.solids).toBe(1);
     expect(b.measure.volume).toBeCloseTo(936, 3);
     expect(b.mesh.open).toBeFalsy();
-    const { checkMesh } = await import("./check/mesh");
     expect(m.checkGeometry(doc, undefined, "c", checkMesh)).toMatchObject({ shells: 2, hollows: 1, closed: true, problems: [] });
     // A fillet needs the solid itself: built with the hollow in it.
     const cut = body(m, addFinish(doc, { type: "closeHoles", part: "c", refs: [], size: 0 }, "h"));
