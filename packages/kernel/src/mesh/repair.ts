@@ -229,14 +229,8 @@ export function closeMeshHoles(t: Float32Array, under?: number): MeshClosed {
   return { triangles: soup(skin, () => true, more), filled: take.length, left: found.loops.length - take.length + found.stray };
 }
 
-/**
- * Remove loose bits (#865) on triangles: the separate skins of a mesh that are much smaller than it, taken away. A
- * skin is loose when it is under `under` mm across (left out: 2% of the body's size) and is not the biggest. Throws
- * when there is nothing to remove.
- */
-export function removeMeshLoose(t: Float32Array, under?: number): { triangles: Float32Array; removed: number } {
-  if (under !== undefined && !(under > 0)) throw new KernelError("invalid-size", "The size needs to be above 0 mm.");
-  const skin = skinOf(t);
+/** Which of a mesh's separate skins are loose bits: under `under` mm across (left out: 2% of the body) and not the biggest. */
+function looseSkins(skin: Skin, under?: number): { gone: boolean[]; small: number; shellOf: (tri: number) => number } {
   const { corners: c, tris } = skin;
   const shellOf = (tri: number) => skin.faceShell[skin.face[tri]!]!;
   const lo = Array.from({ length: skin.shells }, () => [Infinity, Infinity, Infinity]);
@@ -256,6 +250,27 @@ export function removeMeshLoose(t: Float32Array, under?: number): { triangles: F
   const all = [0, 1, 2].map((k) => [Math.min(...lo.map((a) => a[k]!)), Math.max(...hi.map((a) => a[k]!))]);
   const small = under ?? across([all[0]![0]!, all[1]![0]!, all[2]![0]!], [all[0]![1]!, all[1]![1]!, all[2]![1]!]) * 0.02;
   const gone = sizes.map((s) => s < biggest && s < small);
+  return { gone, small, shellOf };
+}
+
+/**
+ * What import can say about a mesh at once (#869): how many holes it has (closed rims of open edges, and runs that
+ * don't close) and how many loose bits, counted as Close holes and Remove loose bits count them.
+ */
+export function meshFaults(skin: Skin): { holes: number; loose: number } {
+  const found = skin.closed ? { loops: [], stray: 0 } : rims(skin);
+  return { holes: found.loops.length + found.stray, loose: skin.shells > 1 ? looseSkins(skin).gone.filter(Boolean).length : 0 };
+}
+
+/**
+ * Remove loose bits (#865) on triangles: the separate skins of a mesh that are much smaller than it, taken away. A
+ * skin is loose when it is under `under` mm across (left out: 2% of the body's size) and is not the biggest. Throws
+ * when there is nothing to remove.
+ */
+export function removeMeshLoose(t: Float32Array, under?: number): { triangles: Float32Array; removed: number } {
+  if (under !== undefined && !(under > 0)) throw new KernelError("invalid-size", "The size needs to be above 0 mm.");
+  const skin = skinOf(t);
+  const { gone, small, shellOf } = looseSkins(skin, under);
   const removed = gone.filter(Boolean).length;
   if (!removed) {
     const why = skin.shells > 1 ? `No separate piece here is under ${mm(small)} across.` : "This body is one piece, so it has no loose bits.";

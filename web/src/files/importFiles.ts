@@ -111,7 +111,17 @@ export async function importFiles(files: File[], at: Vec3 | undefined, ctx: Impo
         ids ??= add(info.bodies.map((b) => ({ id: newId(), name: b.name || base })));
         made.push(...ids);
         if (format === "stl" || format === "3mf") meshFiles++;
-        if (info.bodies.some((b) => b.open))
+        // What is wrong at a glance (#869): counted, so the notice says how much there is to fix.
+        const holes = info.bodies.reduce((n, b) => n + (b.holes ?? 0), 0);
+        const loose = info.bodies.reduce((n, b) => n + (b.loose ?? 0), 0);
+        const found = [
+          holes && (holes === 1 ? "1 hole" : `${holes.toLocaleString("en-GB")} holes`),
+          loose && (loose === 1 ? "1 loose bit" : `${loose.toLocaleString("en-GB")} loose bits`),
+        ]
+          .filter(Boolean)
+          .join(" and ");
+        if (found) notes.push(`${file.name} has ${found}, so it is not a solid yet. Check geometry shows where and offers the fix.`);
+        else if (info.bodies.some((b) => b.open))
           notes.push(`${file.name} has gaps or loose bits, so it can't be combined yet. Check geometry finds them and offers the fix.`);
         // STL carries no units (#160): a part drawn in inches arrives 25.4 times too small. 3MF says its unit.
         const across = format === "stl" && meshes ? sizeAcross(meshes.map((m) => m.triangles)) : 0;

@@ -90,6 +90,18 @@ describe("repairs on a mesh held as triangles (#854, #864, #865)", () => {
     expect(after.measure.bbox.max[0] - after.measure.bbox.min[0]).toBeCloseTo(40, 1);
   }, 300_000);
 
+  it("counts a new import's holes and loose bits for the import notice (#869)", () => {
+    const info = (t: number[]) => {
+      const u = new Uint8Array(writeStl("part", [{ name: "part", triangles: Float32Array.from(t) }]));
+      return new ModelBuilder(oc).inspect({ name: "part.stl", format: "stl", blob: blobHash(u), data: toBase64(u) }).bodies[0]!;
+    };
+    expect(info(box([10, 10, 10]))).toEqual({ name: "part", open: false, triangles: 12 });
+    expect(info(box([10, 10, 10]).slice(18))).toMatchObject({ open: true, holes: 1 });
+    expect(info([...box([20, 20, 20]).slice(18), ...box([0.2, 0.2, 0.2], [30, 0, 0])])).toMatchObject({ open: true, holes: 1, loose: 1 });
+    // Two parts of a like size are not loose bits.
+    expect(info([...box([20, 20, 20]), ...box([15, 15, 15], [30, 0, 0])])).toEqual({ name: "part", open: true, triangles: 24 });
+  });
+
   it("says what a repair found nothing to do on, and leaves the mesh drawn", () => {
     const r = new ModelBuilder(oc).build(addFinish(imported(box([10, 10, 10])), { type: "closeHoles", part: "c", refs: [], size: 0 }, "h1"));
     expect(new Map(r.failed).get("h1")).toMatch(/already a closed solid/);

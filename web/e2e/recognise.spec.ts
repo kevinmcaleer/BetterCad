@@ -71,7 +71,7 @@ test("an STL with a gap is closed from Check geometry, then made editable", asyn
     },
     { text: plateStl(32, 3, true), x: box.x + box.width / 2, y: box.y + box.height / 2 },
   );
-  await expect(page.getByText(/plate\.stl has gaps or loose bits.*Check geometry finds them/)).toBeVisible({ timeout: 30_000 });
+  await expect(page.getByText(/plate\.stl has 1 hole, so it is not a solid yet\. Check geometry shows where/)).toBeVisible({ timeout: 30_000 });
 
   // The import is selected, so the check opens on it.
   await page.getByRole("tab", { name: "Surface" }).click();
@@ -358,7 +358,7 @@ test("exporting an STL with a gap warns, and offers Check geometry", async ({ pa
     },
     { text: plateStl(32, 3, true), x: box.x + box.width / 2, y: box.y + box.height / 2 },
   );
-  await expect(page.getByText(/plate\.stl has gaps or loose bits/)).toBeVisible({ timeout: 30_000 });
+  await expect(page.getByText(/plate\.stl has 1 hole, so it is not a solid yet/)).toBeVisible({ timeout: 30_000 });
 
   await page.getByRole("button", { name: "File", exact: true }).click();
   await page.getByRole("menuitem", { name: /^Export…/ }).click();

@@ -75,7 +75,7 @@ import { KernelError, isKernelError } from "../errors";
 import { between, describe, subShape, type MeasureResult, type TopoRef } from "./measure";
 import { importMeshes, importTriangles, meshSolid, readImport, type ImportedBody, type Progress } from "./imports";
 import { skinOf, type Skin } from "../mesh/skin";
-import { closeMeshHoles, removeMeshLoose } from "../mesh/repair";
+import { closeMeshHoles, meshFaults, removeMeshLoose } from "../mesh/repair";
 import { skinShape } from "./skinshape";
 import { findMates, type Mate } from "./mates";
 import { findClashes, moved, overlapsAt, type Clash } from "./clashes";
@@ -123,7 +123,8 @@ export interface Recognised extends Recognition {
 }
 
 export interface ImportInfo {
-  bodies: { name: string; open: boolean; triangles?: number }[];
+  /** `holes` and `loose`: what a mesh has wrong at a glance (#869), for the import notice. Left out when there are none. */
+  bodies: { name: string; open: boolean; triangles?: number; holes?: number; loose?: number }[];
   /** The whole file's box, mm: across, deep and tall. */
   size?: [number, number, number];
 }
@@ -437,7 +438,8 @@ export class ModelBuilder {
           before += b.triangles.length;
           const s = this.skinOfFile(p.blob, p.format, p.data, baseName(p.name), i, "whole", progress && ((f) => progress(from / total + f * share))).skin;
           progress?.(before / total);
-          return { name: b.name, open: s.measure.solids !== 1, triangles: b.triangles.length / 9 };
+          const { holes, loose } = meshFaults(s);
+          return { name: b.name, open: s.measure.solids !== 1, triangles: b.triangles.length / 9, ...(holes ? { holes } : {}), ...(loose ? { loose } : {}) };
         }),
         ...(size ? { size } : {}),
       };
