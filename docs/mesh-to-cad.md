@@ -35,6 +35,16 @@ features reads it as it stands: the triangles come from the repaired body, not t
 keeps the repair steps. Any other step on the body still turns it away. A mesh
 that is mostly sculpted (under a third of its surface flat or round) gets a note, since there is little to find.
 
+## Rebuild as a sketch and an extrude (#454)
+
+Many printed parts are a flat outline pushed to a thickness: plates, brackets, mounts. When the mesh is one of those, the Recognise features panel says so ("This part is a flat outline, 5 mm thick: 4 lines and 1 circle") and offers **Rebuild as a sketch and extrude**. That makes two steps: a sketch on the part's base with the outline as lines, arcs and circles, and an Extrude to the measured thickness. The mesh stays in the model with its eye off, as Convert leaves it.
+
+Use it when you want to change the outline itself: open the sketch and change a size. Use Convert when the shape is right and only the holes need to change.
+
+How it decides (`web/src/recognise/rebuild.ts`, loaded when the panel opens): along each of the world's three axes the mesh is cut at a fifth, a half and four fifths of the way up. It is flat-sided along an axis when the three cuts have the same area and length round (within 0.5%) and that outline times the thickness is the mesh's own volume (within 2%, so small chamfers and fillets on the rims pass and are left off, and the message says by how much the rebuilt part differs). When more than one axis fits, the thinnest wins. The outline is fitted as Section does it (docs/surfaces.md). The sketch gets the constraints that plainly hold, then a diameter for each circle, a radius for each arc, one fixed corner, each hole's place across and up from that corner, and line lengths, each kept only where it takes away a degree of freedom. A square plate with a hole comes out fully constrained.
+
+Not done yet: parts that lie at an angle to the world's axes, stepped parts (two or three thicknesses), chamfered or filleted rims as their own steps, and round holes as Hole steps instead of circles in the sketch.
+
 ## How it works
 
 Recognition is plain TypeScript in `packages/kernel/src/recognise`, with no OCCT, and loads in the kernel worker the
