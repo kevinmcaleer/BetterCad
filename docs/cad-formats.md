@@ -11,7 +11,8 @@ epic #8 (`.bcad`, STL/3MF/STEP export, STL/3MF/STEP import).
   exact surfaces and edges: what another CAD tool needs.
 - **STEP** is the one exchange format every CAD tool reads and writes. It carries exact solids, units, names,
   colours and assembly structure, but not the design history, sketches or joints.
-- **Fusion 360** (`.f3d`) is closed and cloud-first; nothing outside Autodesk reads it. **FreeCAD** (`.FCStd`) is
+- **Fusion 360** (`.f3d`) is closed and cloud-first, with no published spec. cadmpeg, an open (Apache 2.0) clean-room
+  reader, decodes its bodies, sketches, parameters and timeline, and BetterCad opens `.f3d` with it (#1051). **FreeCAD** (`.FCStd`) is
   an open zip whose shapes are stored in OpenCascade's own BREP format, the same kernel BetterCad uses, so we can
   read its geometry exactly.
 - Nobody exchanges parametric history between tools. Each tool's native file is a recipe only that tool can
@@ -133,8 +134,11 @@ the trimmed custom build (#43) to add it.
 
 What this means for BetterCad:
 
-- **We can't open `.f3d`.** There is no spec and no open reader. Ask Fusion users to export STEP (File, Export,
-  STEP), and say so when someone drops an `.f3d`.
+- **We open `.f3d` with cadmpeg (#1051).** There is no spec, but cadmpeg (https://github.com/cadmpeg/cadmpeg) reads
+  it, built to WASM in `packages/f3d` and loaded only when someone opens one. Release 1 brings exact bodies (as STEP
+  from the same reader), each sketch with its constraints and sizes, and user parameters with their expressions.
+  Release 2 rebuilds Fusion's steps (Extrude, Revolve, Fillet, Chamfer) as BetterCad steps driven by those sketches.
+  When a file won't open, we still say to export STEP AP242 (File, Export), which keeps the most after `.f3d`.
 - **We can read FreeCAD geometry exactly.** Unzip, find the shape files of the visible objects in `Document.xml`,
   read each with OpenCascade's `BRepTools::Read` (in our WASM build today), take colours from `GuiDocument.xml`.
   Sketches and history would need a translator per FreeCAD object type; not worth it.
@@ -185,7 +189,7 @@ Importance is for BetterCad's users: people making things to 3D print. Status is
 | Materials and density            | 3MF, STEP (AP242), FCStd           | Low        | None                                    | Later, with mass and print-time estimates (v2) |
 | Textures                         | 3MF, OBJ, glTF                     | Low        | None                                    | Skip           |
 | Parametric history between tools | None in practice                   | Low (impossible) | `.bcad` only                      | Skip. STEP is the hand-off; say so in the docs |
-| Constrained sketches from other tools | FCStd, f3d                    | Low        | None                                    | Skip; each tool's constraints differ    |
+| Constrained sketches from other tools | FCStd, f3d                    | Low        | f3d (#1051)                             | f3d through cadmpeg; skip FCStd         |
 | Joints and motion                | f3d, FCStd, STEP kinematics (rarely) | Low      | None                                    | Skip; prints don't move in the file     |
 | PMI, tolerances, GD&T            | STEP AP242                         | Low        | None                                    | Skip            |
 | Embedded exact geometry in `.bcad` | n/a                              | Low        | Steps only                              | Skip for now; export STEP when someone needs geometry |
@@ -211,7 +215,7 @@ The curated list, in recommended order. "Kind" says what it becomes in BetterCad
 | glTF / GLB          | `.gltf`, `.glb`     | Mesh bodies                | Web 3D models                                      | Small (three.js has a loader) | Later |
 | PNG, JPG            | `.png`, `.jpg`      | Reference image or height map | Trace a picture; lithophanes                    | Medium       | Later |
 | OpenSCAD            | `.scad`             | Solids                     | Thingiverse customisers                            | Large (OpenSCAD WASM) | Skip for now |
-| Fusion 360          | `.f3d`, `.f3z`      | n/a                        | Closed                                             | n/a          | Skip; show how to export STEP |
+| Fusion 360          | `.f3d`, `.f3z`      | Solids, sketches, parameters | Fusion designs                                   | Large (cadmpeg WASM, 10 MB) | Done (#1051); steps next |
 | SolidWorks, Inventor, CATIA, Creo, Solid Edge, NX | `.sldprt`, `.sldasm`, `.ipt`, `.iam`, `.CATPart`, `.prt`, `.par` | n/a | Closed | n/a | Skip; show how to export STEP |
 | Parasolid, ACIS     | `.x_t`, `.x_b`, `.sat`, `.sab` | n/a             | Closed kernels                                     | n/a          | Skip; ask for STEP |
 | DWG                 | `.dwg`              | n/a                        | Closed                                             | n/a          | Skip; ask for DXF |

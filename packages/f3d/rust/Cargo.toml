@@ -1,0 +1,31 @@
+# The .f3d decoder BetterCad loads in a worker (#1051): a thin wrapper over cadmpeg's Fusion reader and STEP writer,
+# built to WebAssembly by `npm run build:wasm -w @bettercad/f3d`. cadmpeg is Apache-2.0; the revision is pinned so a
+# rebuild gives the same decoder.
+[package]
+name = "bettercad-f3d"
+version = "0.1.0"
+edition = "2021"
+license = "MIT"
+publish = false
+
+[lib]
+crate-type = ["cdylib"]
+
+[dependencies]
+cadmpeg-codec-f3d = { git = "https://github.com/cadmpeg/cadmpeg", rev = "f6a55b5824b1df3a395d38433f471dc6c8374b94" }
+cadmpeg-codec-step = { git = "https://github.com/cadmpeg/cadmpeg", rev = "f6a55b5824b1df3a395d38433f471dc6c8374b94" }
+cadmpeg-ir = { git = "https://github.com/cadmpeg/cadmpeg", rev = "f6a55b5824b1df3a395d38433f471dc6c8374b94" }
+serde = "1"
+serde_json = "1"
+
+[profile.release]
+opt-level = "s"
+# Thin or fat LTO runs a 16 GB machine out of memory on this much code.
+lto = false
+codegen-units = 16
+# cadmpeg reads untrusted files: a trapped overflow beats a wrapped offset.
+overflow-checks = true
+panic = "abort"
+strip = true
+
+[workspace]

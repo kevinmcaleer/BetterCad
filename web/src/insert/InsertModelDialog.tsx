@@ -4,12 +4,12 @@ import { BCAD_EXT, BcadError, loadBcad, nameFromFile } from "@bettercad/kernel/b
 import type { Api, ModelSummary } from "../cloud/api";
 import { fillBlobs } from "../cloud/cloudDoc";
 import { insertModel } from "@bettercad/kernel/insert-model";
-import { importFormat } from "@bettercad/kernel";
+import { canImport } from "@bettercad/kernel";
 import { build, insertedId, type ModelDoc, type ModelSource } from "../state/document";
 import type { Placeable } from "../catalogue/usePlacePart";
 
 /** The files that go into the open model as they are, rather than as a model to place. */
-export const FILE_EXTS = ".stl,.step,.stp,.3mf";
+export const FILE_EXTS = ".stl,.step,.stp,.3mf,.f3d,.f3z";
 
 /** A model picked to insert: where it came from, and the model itself with its files. */
 export interface PickedModel {
@@ -101,7 +101,7 @@ export function InsertModelDialog({ api, signedIn, current, onPick, onFiles, onC
 
   const pickFile = async (f: File) => {
     setProblem(null);
-    if (importFormat(f.name)) return onFiles?.([f]);
+    if (canImport(f.name)) return onFiles?.([f]);
     const doc = read(await f.text());
     const name = nameFromFile(f.name);
     if (doc) onPick(modelItem({ source: { kind: "file", name }, doc: { ...doc, name } }));
@@ -138,7 +138,7 @@ export function InsertModelDialog({ api, signedIn, current, onPick, onFiles, onC
           const list = [...(e.target.files ?? [])];
           e.target.value = "";
           // Several meshes or STEP files go in together; a .bcad goes in on its own, to place.
-          const files = list.filter((f) => importFormat(f.name));
+          const files = list.filter((f) => canImport(f.name));
           if (files.length > 1 && onFiles) onFiles(files);
           else if (list[0]) void pickFile(list[0]);
         }}

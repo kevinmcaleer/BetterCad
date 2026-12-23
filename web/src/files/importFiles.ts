@@ -1,4 +1,4 @@
-import { baseName, blobHash, importFormat, meshName, toBase64, type BodyMesh, type Call, type Methods } from "@bettercad/kernel";
+import { baseName, blobHash, importFormat, isF3d, meshName, toBase64, type BodyMesh, type Call, type Methods } from "@bettercad/kernel";
 import { read3mf, readStl, type MeshBody } from "@bettercad/kernel/mesh-files";
 import { addImport, makeComponent, newId, setLook, type ModelDoc, type Vec3 } from "../state/document";
 import { quickKey, quickMeshes } from "../viewport/quickMeshes";
@@ -52,9 +52,19 @@ export async function importFiles(files: File[], at: Vec3 | undefined, ctx: Impo
   let meshFiles = 0;
   try {
     for (const [i, file] of files.entries()) {
+      const show = (stage: string, fraction?: number) => ctx.progress?.({ file: file.name, n: i + 1, of: files.length, stage, fraction });
+      // A Fusion design (#1051) brings sketches and parameters as well as bodies: its own path, loaded when needed.
+      if (isF3d(file.name)) {
+        const { importF3d } = await import("./importF3d");
+        const r = await importF3d(file, show, at, ctx);
+        if (r) {
+          made.push(...r.ids);
+          notes.push(r.note);
+        }
+        continue;
+      }
       const format = importFormat(file.name);
       if (!format) continue;
-      const show = (stage: string, fraction?: number) => ctx.progress?.({ file: file.name, n: i + 1, of: files.length, stage, fraction });
       show("Reading the file", 0);
       const bytes = new Uint8Array(await file.arrayBuffer());
       show("Reading the file", READ);
@@ -143,7 +153,7 @@ export async function importFiles(files: File[], at: Vec3 | undefined, ctx: Impo
   } finally {
     ctx.progress?.(null);
   }
-  if (!made.length) return;
+  if (!made.length) return notes.length ? ctx.say(notes.join(" ")) : undefined;
   ctx.select(made);
   if (notes.length) return ctx.say(notes.join(" "));
   if (ctx.component) {

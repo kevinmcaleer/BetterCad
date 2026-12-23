@@ -7,6 +7,7 @@ COPY packages/ui/package.json packages/ui/
 COPY packages/kernel/package.json packages/kernel/
 COPY packages/sketch/package.json packages/sketch/
 COPY packages/electronics/package.json packages/electronics/
+COPY packages/f3d/package.json packages/f3d/
 RUN npm ci
 COPY . .
 ARG VERSION=""

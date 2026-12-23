@@ -6,3 +6,4 @@
 data
 web/test-results
 web/playwright-report
+packages/f3d/rust/target

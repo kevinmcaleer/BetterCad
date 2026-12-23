@@ -192,8 +192,8 @@ export interface Frame {
 }
 
 /**
- * Where a sketch sits: an origin plane, a flat face (its frame as it was picked), or a construction plane step (its
- * frame as last built: the model's build keeps it up to date).
+ * Where a sketch sits: an origin plane, a flat face (its frame as it was picked), a construction plane step (its
+ * frame as last built: the model's build keeps it up to date), or a frame fixed in space.
  */
 export type PlaneRef =
   | {
@@ -204,7 +204,9 @@ export type PlaneRef =
       frame?: Frame;
     }
   | { kind: "face"; face: TopoRef; offset: number; frame: Frame }
-  | { kind: "construct"; step: string; offset: number; frame: Frame };
+  | { kind: "construct"; step: string; offset: number; frame: Frame }
+  /** A plane fixed in space by its frame alone: a sketch brought in from another tool (#1051) on a face or plane we don't have. */
+  | { kind: "fixed"; offset: number; frame: Frame };
 
 /** How a text is set: its words, font and sizes. */
 export interface TextStyle {

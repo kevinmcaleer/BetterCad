@@ -994,7 +994,7 @@ export function Library({ bin = false, folder, project }: { bin?: boolean; folde
               <input
                 ref={picker}
                 type="file"
-                accept=".bcad,.stl,.3mf,.step,.stp"
+                accept=".bcad,.stl,.3mf,.step,.stp,.f3d,.f3z"
                 multiple
                 hidden
                 aria-label="Files to upload"

@@ -429,6 +429,8 @@ kr-app-switcher:not(:defined) {
 .bc-toast-stage {
   color: var(--bc-color-muted);
   font-size: 12px;
+  /* A long stage (the Fusion reader's download, #1051) wraps rather than running out of the card. */
+  white-space: normal;
 }
 @keyframes bc-toast {
   0% {

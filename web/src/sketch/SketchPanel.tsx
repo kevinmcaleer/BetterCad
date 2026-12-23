@@ -21,7 +21,14 @@ export function SketchPanel({ s }: { s: SketchSession }) {
   const pickedText = sk.texts?.find((t) => s.sel.length === 1 && s.sel[0] === t.id);
   const conflicting = new Set(s.result?.conflicting ?? []);
   const redundant = new Set(s.result?.redundant ?? []);
-  const plane = sk.plane.kind === "world" ? `${sk.plane.plane} plane` : sk.plane.kind === "construct" ? "A construction plane" : "A face";
+  const plane =
+    sk.plane.kind === "world"
+      ? `${sk.plane.plane} plane`
+      : sk.plane.kind === "construct"
+        ? "A construction plane"
+        : sk.plane.kind === "fixed"
+          ? "A plane fixed in place"
+          : "A face";
   // Linetype shows the picked curves' type when there are any, otherwise what you draw next.
   const pickedCurves = [...sk.entities.filter((e) => e.kind !== "point"), ...(sk.texts ?? [])].filter((e) => s.sel.includes(e.id));
   const picked = pickedCurves.length > 0;

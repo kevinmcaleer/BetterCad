@@ -86,6 +86,10 @@ class CachedStatic(StaticFiles):
             response.headers["Cache-Control"] = "no-cache"
         if path.endswith(".wasm"):
             response.headers["Content-Type"] = "application/wasm"
+        elif path.endswith(".gz") and not encoding:
+            # A file shipped gzipped under its own name (the Fusion reader, #1051): the app inflates it itself, so it
+            # goes as bytes, which no proxy on the way compresses again and whose length the download card can count.
+            response.headers["Content-Type"] = "application/octet-stream"
         # The sandbox scripts run in (#764): no network, no frames, its own code and eval only.
         if path.startswith("assets/script.worker-"):
             response.headers["Content-Security-Policy"] = SCRIPT_SANDBOX_CSP

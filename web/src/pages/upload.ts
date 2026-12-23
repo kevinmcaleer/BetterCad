@@ -1,7 +1,7 @@
-import { baseName, blobHash, importFormat, isBcad, meshName, toBase64, type Methods } from "@bettercad/kernel";
+import { baseName, blobHash, importFormat, isBcad, isF3d, meshName, toBase64, type Methods } from "@bettercad/kernel";
 import { read3mf, readStl, type MeshBody } from "@bettercad/kernel/mesh-files";
 import { loadBcad, saveBcad } from "@bettercad/kernel/bcad";
-import { addImport, newDoc, newId, type ModelDoc } from "../state/document";
+import { addDesign, addImport, newDoc, newId, type ModelDoc } from "../state/document";
 import { stripBlobs } from "../cloud/cloudDoc";
 import { ApiError, type Api, type ModelSummary, type Place } from "../cloud/api";
 
@@ -16,9 +16,9 @@ import { ApiError, type Api, type ModelSummary, type Place } from "../cloud/api"
  */
 
 /** The file kinds the library takes. */
-export const UPLOAD_ACCEPT = ".bcad,.stl,.3mf,.step,.stp";
+export const UPLOAD_ACCEPT = ".bcad,.stl,.3mf,.step,.stp,.f3d,.f3z";
 
-export const canUpload = (name: string) => isBcad(name) || importFormat(name) !== null;
+export const canUpload = (name: string) => isBcad(name) || importFormat(name) !== null || isF3d(name);
 
 /** How far the engine has got: still starting (downloading and compiling), or working on the call, 0 to 1. */
 export type EngineProgress = (phase: "starting" | "working", fraction: number) => void;
@@ -100,6 +100,49 @@ export async function stepModel(file: string, bytes: Uint8Array, engine: Engine,
   return { name: base, doc, picture: { doc } };
 }
 
+/**
+ * A new model from a Fusion design (#1051): its bodies (read as STEP by the engine) and its sketches and parameters,
+ * as opening it in the editor makes. The reader downloads the first time, in its own worker.
+ */
+export async function f3dModel(
+  file: string,
+  bytes: Uint8Array,
+  engine: Engine,
+  progress?: EngineProgress,
+  reader?: (stage: string, fraction: number) => void,
+): Promise<Prepared> {
+  const base = baseName(file);
+  const { convert, readF3d, readerStage } = await import("@bettercad/f3d");
+  let read;
+  try {
+    read = await readF3d(bytes, (f, got, total) => (reader ? reader(readerStage(got, total), f) : progress?.("starting", f)));
+  } catch (e) {
+    throw readError(file, e);
+  }
+  const design = convert(read.decoded);
+  let imp: Parameters<typeof addDesign>[1]["import"];
+  if (read.step.length) {
+    const blob = blobHash(read.step);
+    const data = toBase64(read.step);
+    let info;
+    try {
+      info = await engine("inspect", { name: `${base}.step`, format: "step", blob, data }, progress);
+    } catch (e) {
+      throw readError(file, e);
+    }
+    const named = read.decoded.bodies.filter((b) => b.name).map((b) => b.name!);
+    const bodies = info.bodies.map((b, i) => ({ id: newId(), name: (info.bodies.length === named.length ? named[i] : undefined) ?? (b.name || base) }));
+    if (bodies.length) imp = { file, format: "step", blob, data, bodies, position: { x: 0, y: 0, z: 0 }, inPlace: true, ...(design.yUp ? { yUp: true } : {}) };
+  }
+  if (!imp && !design.sketches.length) throw new Error(`${file} has no bodies or sketches that BetterCad can read yet.`);
+  const doc = addDesign(
+    newDoc(base),
+    { import: imp, params: design.params, sketches: design.sketches },
+    { import: newId("f"), sketches: design.sketches.map(() => newId("f")) },
+  );
+  return { name: base, doc, picture: { doc } };
+}
+
 /** A .bcad as it is, named as it was saved; a picture is built only when it has none. */
 export function bcadModel(file: string, text: string): Prepared {
   const loaded = loadBcad(text);
@@ -134,6 +177,18 @@ async function prepare(file: File, engine: Engine, stage: (text: string, fractio
   stage("Reading the file", 0);
   const bytes = new Uint8Array(await file.arrayBuffer());
   if (isBcad(file.name)) return bcadModel(file.name, new TextDecoder().decode(bytes));
+  if (isF3d(file.name)) {
+    return f3dModel(
+      file.name,
+      bytes,
+      engine,
+      (phase, f) =>
+        phase === "starting"
+          ? stage("Starting the geometry engine", BAR.engineStart + (BAR.engineWork - BAR.engineStart) * f)
+          : stage("Finding the solids", BAR.engineWork + (BAR.upload - BAR.engineWork) * f),
+      (text, f) => stage(text, BAR.engineStart + (BAR.engineWork - BAR.engineStart) * Math.max(0, f)),
+    );
+  }
   if (importFormat(file.name) === "step") {
     return stepModel(file.name, bytes, engine, (phase, f) =>
       phase === "starting"
@@ -167,7 +222,7 @@ export async function uploadModels(
   const rows: UploadRow[] = files.map((f) =>
     canUpload(f.name)
       ? { file: f.name, state: "waiting", stage: "Waiting" }
-      : { file: f.name, state: "failed", stage: "BetterCad takes .bcad, STL, 3MF and STEP files." },
+      : { file: f.name, state: "failed", stage: "BetterCad takes .bcad, STL, 3MF, STEP and Fusion (.f3d) files." },
   );
   const set = (i: number, row: Partial<UploadRow>) => {
     rows[i] = { ...rows[i]!, ...row };

@@ -1,0 +1,22 @@
+{
+  "name": "@bettercad/f3d",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Fusion .f3d files (#1051): cadmpeg's decoder as WebAssembly in a worker, and the converter to BetterCad's parameters and sketches.",
+  "main": "src/index.ts",
+  "exports": {
+    ".": "./src/index.ts",
+    "./convert": "./src/convert.ts",
+    "./decoder": "./src/decoder.ts"
+  },
+  "scripts": {
+    "build": "tsc -b",
+    "build:wasm": "node scripts/build-wasm.mjs"
+  },
+  "types": "dist/index.d.ts",
+  "dependencies": {
+    "@bettercad/sketch": "*",
+    "@bettercad/ui": "*"
+  }
+}
