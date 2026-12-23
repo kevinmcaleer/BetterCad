@@ -26,6 +26,8 @@ export interface ImportContext {
   progress?: (p: ImportProgress | null) => void;
   /** Resolves once the kernel's mesh for every one of `ids` is on show, or the step failed or was taken away. */
   ready?: (feature: string, ids: string[]) => Promise<void>;
+  /** The model as it stands, so a Fusion file opened into an empty one can bring its steps (#1051). */
+  doc?: () => ModelDoc;
 }
 
 export interface ImportProgress {

@@ -1,0 +1,136 @@
+// @vitest-environment node
+import { readFileSync } from "node:fs";
+import { dirname, join } from "node:path";
+import { fileURLToPath } from "node:url";
+import { beforeAll, describe, expect, it } from "vitest";
+import { blobHash, toBase64 } from "@bettercad/kernel";
+import { addDesign, newDoc, newId, type ModelDoc } from "@bettercad/kernel/document";
+import { loadOCCT, ModelBuilder, type OC } from "@bettercad/kernel/occt";
+import { Decoder, gunzip } from "./decoder";
+import { convert } from "./convert";
+import { planSteps } from "./timeline";
+import { sameBodies, tryRebuild } from "./rebuild";
+
+// Release 2 of Fusion files (#1051): Fusion's steps rebuilt as BetterCad's, checked against the bodies Fusion made,
+// on real files from cadmpeg's CC0 sample set (fixtures/f3d).
+
+const HERE = dirname(fileURLToPath(import.meta.url));
+const FIXTURES = join(HERE, "../../../fixtures/f3d");
+
+let decoder: Decoder;
+let oc: OC;
+
+beforeAll(async () => {
+  oc = await loadOCCT();
+  decoder = await Decoder.load(await gunzip(readFileSync(join(HERE, "../wasm/bettercad_f3d.wasm.gz"))));
+}, 120_000);
+
+async function open(name: string) {
+  const raw = await decoder.decode(new Uint8Array(readFileSync(join(FIXTURES, `${name}.f3d`))));
+  const c = convert(raw.decoded);
+  const builder = new ModelBuilder(oc);
+  const blob = blobHash(raw.step);
+  const data = toBase64(raw.step);
+  const info = builder.inspect({ name: `${name}.step`, format: "step", blob, data });
+  const exact = addDesign(
+    newDoc(name),
+    {
+      import: {
+        file: `${name}.f3d`,
+        format: "step",
+        blob,
+        data,
+        bodies: info.bodies.map((b) => ({ id: newId(), name: b.name })),
+        position: { x: 0, y: 0, z: 0 },
+        inPlace: true,
+        ...(c.yUp ? { yUp: true } : {}),
+      },
+      params: c.params,
+      sketches: c.sketches,
+    },
+    { import: newId("f"), sketches: c.sketches.map(() => newId("f")) },
+  );
+  const build = async (d: ModelDoc) => builder.build(d);
+  return { raw, c, exact, build };
+}
+
+const types = (d: ModelDoc) => d.features.map((f) => f.type);
+
+describe("rebuilding Fusion's steps", () => {
+  it("rebuilds an extrude driven by a parameter, and keeps the parameter in it", async () => {
+    const { raw, c, exact, build } = await open("extrude_sign_user_parameter");
+    const planned = planSteps(raw.decoded, c);
+    expect("plan" in planned).toBe(true);
+    const out = await tryRebuild(c, (planned as { plan: never }).plan, exact, build);
+    if (!("doc" in out)) throw new Error(out.reason);
+    expect(types(out.doc)).not.toContain("import");
+    expect(types(out.doc)).toContain("extrude");
+    // Extrude2 cuts by the user parameter `neg` (-6 mm), so its distance stays tied to it.
+    const cut = out.doc.features.find((f) => f.name === "Extrude2");
+    expect(cut?.exprs?.distance).toMatch(/\bneg\b/);
+  }, 120_000);
+
+  it.each(["fillet_three_edges_at_corner", "combine_join_then_fillet", "region_D", "extrude_cut_taper_one_sided", "sketch_origins"])(
+    "rebuilds %s with Fusion's bodies",
+    async (name) => {
+      const { raw, c, exact, build } = await open(name);
+      const planned = planSteps(raw.decoded, c);
+      if (!("plan" in planned)) throw new Error(planned.reason);
+      const out = await tryRebuild(c, planned.plan, exact, build);
+      if (!("doc" in out)) throw new Error(out.reason);
+      const want = await build(exact);
+      const got = await build(out.doc);
+      expect(got.failed).toEqual([]);
+      expect(got.bodies.length).toBe(want.bodies.length);
+    },
+    120_000,
+  );
+
+  it("rebuilds a fillet on the edges Fusion picked", async () => {
+    const { raw, c, exact, build } = await open("fillet_three_edges_at_corner");
+    const out = await tryRebuild(c, (planSteps(raw.decoded, c) as { plan: never }).plan, exact, build);
+    if (!("doc" in out)) throw new Error(out.reason);
+    const fillet = out.doc.features.find((f) => f.type === "fillet");
+    expect(fillet && "refs" in fillet ? fillet.refs.length : 0).toBe(3);
+  }, 120_000);
+
+  it("keeps the exact bodies when the rebuild makes different ones", async () => {
+    // Fusion splits a cut body into two; a BetterCad body keeps both pieces, so this one stays as Fusion made it.
+    const { raw, c, exact, build } = await open("combine_cut_split");
+    const planned = planSteps(raw.decoded, c);
+    if (!("plan" in planned)) throw new Error(planned.reason);
+    const out = await tryRebuild(c, planned.plan, exact, build);
+    expect(out).toEqual({ reason: "the rebuilt bodies didn't match Fusion's" });
+  }, 120_000);
+
+  it("says why when a step has no match", async () => {
+    const { raw, c } = await open("as_built_rigid_joint");
+    expect(planSteps(raw.decoded, c)).toEqual({ reason: expect.stringMatching(/can't rebuild Fusion's/) });
+  }, 120_000);
+
+  it("matches bodies by count and volume", () => {
+    const a = [
+      { name: "A", volume: 100 },
+      { name: "B", volume: 50 },
+    ];
+    expect(
+      sameBodies(
+        [
+          { name: "B", volume: 50.01 },
+          { name: "A", volume: 100 },
+        ],
+        a,
+      ),
+    ).toBe(true);
+    expect(sameBodies([{ name: "A", volume: 150 }], a)).toBe(false);
+    expect(
+      sameBodies(
+        [
+          { name: "A", volume: 100 },
+          { name: "B", volume: 52 },
+        ],
+        a,
+      ),
+    ).toBe(false);
+  });
+});

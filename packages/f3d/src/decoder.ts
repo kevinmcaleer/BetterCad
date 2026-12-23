@@ -10,12 +10,18 @@ export interface DecodeResult {
   decoded: Decoded;
   /** The bodies as a STEP file, for BetterCad's own reader; empty when the design has none. */
   step: Uint8Array;
+  /** Set when the decoder stopped while writing the bodies, so they were left out: what it said. */
+  bodiesLost?: string;
 }
 
 interface Exports {
   memory: WebAssembly.Memory;
   f3d_alloc(len: number): number;
   f3d_decode(ptr: number, len: number): number;
+  /** Flags: 1 leaves the bodies out. Missing in older builds. */
+  f3d_decode_with?(ptr: number, len: number, flags: number): number;
+  f3d_panic_ptr?(): number;
+  f3d_panic_len?(): number;
   f3d_json_ptr(): number;
   f3d_json_len(): number;
   f3d_step_ptr(): number;
@@ -49,6 +55,15 @@ export async function gunzip(bytes: ArrayBuffer | Uint8Array): Promise<ArrayBuff
   return new Response(stream).arrayBuffer();
 }
 
+/** The decoder trapped, with what it said. */
+class DecoderStopped extends Error {
+  readonly why: string;
+  constructor(why: string, cause: unknown) {
+    super(why, { cause });
+    this.why = why;
+  }
+}
+
 export class Decoder {
   private constructor(private module: WebAssembly.Module) {}
 
@@ -57,15 +72,39 @@ export class Decoder {
     return new Decoder(await WebAssembly.compile(wasm));
   }
 
+  /**
+   * Reads a file. If the decoder stops (a panic in Rust is a trap here), it tries once more without the bodies, so the
+   * sketches and parameters still come in, and `bodiesLost` says why the bodies didn't.
+   */
   async decode(file: Uint8Array): Promise<DecodeResult> {
+    try {
+      return await this.run(file, 0);
+    } catch (e) {
+      if (!(e instanceof DecoderStopped)) throw e;
+      let partial: DecodeResult;
+      try {
+        partial = await this.run(file, 1);
+      } catch {
+        throw new Error(`The file couldn't be read: the decoder stopped (${e.why}).`, { cause: e });
+      }
+      return { ...partial, bodiesLost: e.why };
+    }
+  }
+
+  private async run(file: Uint8Array, flags: number): Promise<DecodeResult> {
     const instance = await WebAssembly.instantiate(this.module, IMPORTS);
     const x = instance.exports as unknown as Exports;
+    if (flags && !x.f3d_decode_with) throw new Error("This reader can't leave the bodies out.");
     const at = x.f3d_alloc(file.length);
     new Uint8Array(x.memory.buffer, at, file.length).set(file);
     try {
-      x.f3d_decode(at, file.length);
+      if (x.f3d_decode_with) x.f3d_decode_with(at, file.length, flags);
+      else x.f3d_decode(at, file.length);
     } catch (e) {
-      throw new Error(`The file couldn't be read: the decoder stopped (${(e as Error).message}).`, { cause: e });
+      // The trap leaves memory readable: the panic hook kept what Rust said.
+      const len = x.f3d_panic_len?.() ?? 0;
+      const said = len ? new TextDecoder().decode(new Uint8Array(x.memory.buffer, x.f3d_panic_ptr!(), len)) : "";
+      throw new DecoderStopped(said || (e as Error).message, e);
     }
     // Read after decoding: memory may have grown, which replaces its buffer.
     const json = new TextDecoder().decode(new Uint8Array(x.memory.buffer, x.f3d_json_ptr(), x.f3d_json_len()));

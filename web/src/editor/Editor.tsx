@@ -2230,7 +2230,15 @@ export function Editor({ active = true, model, share: shareToken, sample, frame 
     view: vp.ref,
     say,
     onImport: (list, at) =>
-      importFiles(list, at, { call: kernel.call, record, say, select: setSelection, progress: imports.setProgress, ready: imports.ready }),
+      importFiles(list, at, {
+        call: kernel.call,
+        record,
+        say,
+        select: setSelection,
+        progress: imports.setProgress,
+        ready: imports.ready,
+        doc: () => store.get(),
+      }),
     renderBodies: () => thumbBodies.current(),
     onSaved: (saved) => stripSaved.current(saved),
     onSwitched: () => {

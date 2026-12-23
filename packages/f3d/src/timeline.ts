@@ -1,0 +1,407 @@
+import type { Id, Sketch, Vec2 } from "@bettercad/sketch";
+import { regions, type Profile } from "@bettercad/sketch";
+import type { CadDimension, CadParameter, Decoded, Feature } from "./cadir";
+import type { Converted } from "./convert";
+
+/**
+ * Release 2 of Fusion files (#1051): Fusion's own steps as BetterCad steps, driven by the sketches that came across, so
+ * changing a sketch or a parameter changes the bodies. Pure: this only plans the steps. The importer builds them and
+ * keeps them only when every body comes out as Fusion made it (same count, same volumes); otherwise the exact bodies
+ * stay as they were in release 1, so nothing comes in wrong.
+ */
+
+export type PlannedStep = PlannedExtrude | PlannedFinish | PlannedCombine;
+
+export interface PlannedCombine {
+  kind: "combine";
+  name: string;
+  /** Fusion's body ids. */
+  target: string;
+  tools: string[];
+  op: "join" | "cut" | "intersect";
+  keepTools: boolean;
+}
+
+/** An edge as Fusion saw it, to find the same edge on the rebuilt body: a point on it and its two ends (mm, Z up). */
+export interface Witness {
+  point: [number, number, number];
+  ends: [number, number, number][];
+}
+
+export interface PlannedFinish {
+  kind: "fillet" | "chamfer";
+  name: string;
+  /** Radius or distance, mm. */
+  size: number;
+  edges: Witness[];
+  exprs?: Record<string, string>;
+}
+
+export interface PlannedExtrude {
+  kind: "extrude";
+  /** Fusion's name for the step ("Extrude3"). */
+  name: string;
+  /** Which of Converted.sketches it extrudes. */
+  sketch: number;
+  seeds: Vec2[];
+  direction: "one" | "two" | "symmetric";
+  distance: number;
+  distance2?: number;
+  /** Through all. */
+  all?: boolean;
+  startOffset?: number;
+  /** Degrees each side leans in. */
+  taper?: number;
+  operation: "new" | "join" | "cut";
+  /** Fusion's body for a new body, or the bodies it joins or cuts, by Fusion's body id. */
+  body?: string;
+  targets: string[];
+  /** Expressions for fields a parameter drives, as BetterCad keeps them. */
+  exprs?: Record<string, string>;
+}
+
+export interface Plan {
+  steps: PlannedStep[];
+  /** Fusion's id for every body that is left at the end, with its name. */
+  bodies: { id: string; name: string }[];
+}
+
+/** Why the steps can't be rebuilt, in plain words, or the plan. */
+export type Planned = { plan: Plan } | { reason: string };
+
+const DEG = 180 / Math.PI;
+
+export function planSteps(d: Decoded, c: Converted): Planned {
+  const params = new Map((d.design.parameters ?? []).map((p) => [p.id, p]));
+  const sketchIndex = new Map(c.links.map((l, i) => [l.fusion, i]));
+  const sketchOwner = new Map((d.design.sketches ?? []).map((s) => [s.owner, s.id]));
+  const order = new Map<string, number>();
+  for (const t of d.design.containers ?? [])
+    if (t.value?.kind === "timeline") (t.value.members ?? []).forEach((m, i) => m.kind === "feature" && order.set(m.value ?? "", i));
+  const features = [...(d.design.features ?? [])].sort((a, b) => (order.get(a.id) ?? Infinity) - (order.get(b.id) ?? Infinity));
+
+  const steps: PlannedStep[] = [];
+  let made = 0;
+  for (const f of features) {
+    if (isSuppressed(f)) continue;
+    const kind = f.definition?.operation?.kind ?? "step";
+    if (kind === "sketch" || kind === "datum") {
+      if (kind === "sketch" && !sketchIndex.has(sketchOwner.get(f.id) ?? "")) return { reason: `${f.name ?? "a sketch"} didn't come across` };
+      continue;
+    }
+    if (kind === "fillet" || kind === "chamfer") {
+      const e = finishesOf(f, kind, c, params);
+      if (typeof e === "string") return { reason: `${f.name ?? kind}: ${e}` };
+      steps.push(...e);
+      continue;
+    }
+    if (kind === "combine") {
+      const e = combineOf(f);
+      if (typeof e === "string") return { reason: `${f.name ?? "a combine"}: ${e}` };
+      steps.push(e);
+      continue;
+    }
+    if (kind !== "extrude") return { reason: `BetterCad can't rebuild Fusion's ${kind.replace(/_/g, " ")} steps yet` };
+    const e = extrudeOf(f, c, sketchIndex, params, () => `f3d:brep:entity#${++made}`);
+    if (typeof e === "string") return { reason: `${f.name ?? "an extrude"}: ${e}` };
+    steps.push(...e);
+  }
+  if (!steps.length) return { reason: "it has no steps to rebuild" };
+  const bodies = d.bodies.filter((b) => (b.kind as string | undefined) === "solid" || b.kind === undefined).map((b) => ({ id: b.id, name: b.name ?? "" }));
+  return { plan: { steps, bodies } };
+}
+
+function isSuppressed(f: Feature): boolean {
+  const s = (f as { suppressed?: { kind?: string; value?: unknown } }).suppressed;
+  return s?.kind === "literal" && s.value === true;
+}
+
+interface Picked {
+  target: { kind: string; value?: { sketch?: string; region?: { outer: { entity: string }[]; holes: { entity: string }[][] } } };
+  resolved?: { kind: string; value: string }[];
+}
+
+function extrudeOf(
+  f: Feature,
+  c: Converted,
+  sketchIndex: Map<string, number>,
+  params: Map<string, CadParameter>,
+  newBody: () => string,
+): PlannedExtrude[] | string {
+  const v = (f.definition?.operation?.value ?? {}) as Record<string, any>; // eslint-disable-line @typescript-eslint/no-explicit-any
+  if (v.output?.body?.kind !== "solid") return "only solid extrudes are rebuilt yet";
+  if (v.direction?.kind !== "profile_normal") return "it runs along something other than the sketch's normal";
+
+  // The shapes: each pick is a region of one sketch, by the curves round it.
+  const picks = ((v.profile?.picks?.value ?? []) as Picked[]).map((p) => p.target);
+  if (!picks.length || picks.some((p) => p.kind !== "sketch_region" && p.kind !== "sketch")) return "it extrudes something other than sketch shapes";
+  // A whole sketch picked means every shape in it.
+  const sketches = new Set(picks.map((p) => (p.kind === "sketch" ? (p.value as unknown as string) : p.value?.sketch)));
+  if (sketches.size !== 1) return "it extrudes shapes from more than one sketch";
+  const si = sketchIndex.get([...sketches][0] ?? "");
+  if (si === undefined) return "its sketch didn't come across";
+  const link = c.links[si]!;
+  const sketch = c.sketches[si]!.sketch;
+  const all = regions(sketch, { split: true });
+  const seeds: Vec2[] = [];
+  /** Each shape's outline corners, to tell shapes that touch along an edge from ones apart. */
+  const rings: Set<string>[] = [];
+  const shapes = picks.some((p) => p.kind === "sketch") ? all.map((pr) => ({ pr })) : picks.map((p) => ({ p }));
+  for (const s of shapes) {
+    if ("pr" in s) {
+      seeds.push(seedIn(s.pr, sketch));
+      rings.push(new Set(s.pr.points.map(([x, y]) => `${x.toFixed(4)},${y.toFixed(4)}`)));
+      continue;
+    }
+    const r = s.p.value!.region!;
+    const outer = r.outer.map((x) => link.ids.get(x.entity));
+    const holes = r.holes.map((h) => h.map((x) => link.ids.get(x.entity)));
+    if (outer.some((x) => !x) || holes.some((h) => h.some((x) => !x))) return "a curve round one of its shapes didn't come across";
+    const pr = matchRegion(all, outer as Id[], holes as Id[][]);
+    if (!pr) return "one of its shapes couldn't be found in the sketch";
+    seeds.push(seedIn(pr, sketch));
+    rings.push(new Set(pr.points.map(([x, y]) => `${x.toFixed(4)},${y.toFixed(4)}`)));
+  }
+
+  // How far: Fusion gives the two ends along the normal (reversed or not), and where it starts from.
+  const n = (v.direction.reversed?.value === true ? -1 : 1) * link.sense;
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  const amount = (x: any): { value: number; expr?: string } | "all" | null => {
+    if (!x || x.kind === "at_origin") return { value: 0 };
+    if (x.kind === "through_all") return "all";
+    if (x.kind !== "amount") return null;
+    return dimension(x.value as CadDimension, params, c);
+  };
+  let lo: number;
+  let hi: number;
+  let exprs: Record<string, string> | undefined;
+  let direction: PlannedExtrude["direction"] = "one";
+  let distance: number;
+  let distance2: number | undefined;
+  let through = false;
+  let startOffset = 0;
+  if (v.origin?.kind === "offset") {
+    const o = dimension(v.origin.value as CadDimension, params, c);
+    if (!o) return "it starts at an offset BetterCad can't read";
+    startOffset = o.value * link.sense;
+  } else if (v.origin?.kind !== "profile_plane") return "it starts from a face or a point, which BetterCad can't rebuild yet";
+
+  const span = v.span ?? {};
+  if (span.kind === "symmetric") {
+    const a = dimension(span.amount as CadDimension, params, c);
+    if (!a) return "its distance can't be read";
+    const total = span.measure?.kind === "total" || span.measure === "total";
+    direction = "symmetric";
+    distance = Math.abs(total ? a.value : a.value * 2);
+    if (a.expr && total) exprs = { distance: a.expr };
+  } else if (span.kind === "between") {
+    const end = amount(span.end);
+    const start = amount(span.start);
+    if (end === null || start === null) return "it runs up to a face or a point, which BetterCad can't rebuild yet";
+    if (end === "all" || start === "all") {
+      through = true;
+      direction = end === "all" && start === "all" ? "symmetric" : "one";
+      distance = n * (end === "all" ? 1 : -1);
+    } else {
+      [lo, hi] = [n * start.value, n * end.value].sort((a, b) => a - b) as [number, number];
+      if (Math.abs(lo) < 1e-9) {
+        distance = hi;
+        if (end.expr && start.value === 0) exprs = { distance: n < 0 ? `-(${end.expr})` : end.expr };
+      } else if (Math.abs(hi) < 1e-9) {
+        distance = lo;
+        if (end.expr && start.value === 0) exprs = { distance: n < 0 ? `-(${end.expr})` : end.expr };
+      } else if (lo < 0 && hi > 0) {
+        direction = Math.abs(lo + hi) < 1e-9 ? "symmetric" : "two";
+        distance = direction === "symmetric" ? hi - lo : hi;
+        if (direction === "two") distance2 = -lo;
+      } else {
+        // Both ends on one side: it starts off the plane.
+        startOffset += lo;
+        distance = hi - lo;
+      }
+    }
+  } else return "its extent isn't one BetterCad can rebuild yet";
+
+  const draft = v.draft as { end?: CadDimension; start?: CadDimension } | null | undefined;
+  let taper: number | undefined;
+  if (draft?.start) return "it tapers each side on its own, which BetterCad can't rebuild yet";
+  if (draft?.end) {
+    const t = dimension(draft.end, params, c);
+    if (!t) return "its taper can't be read";
+    taper = t.value * DEG;
+  }
+
+  const b = v.output?.boolean ?? {};
+  let operation: PlannedExtrude["operation"];
+  let targets: string[] = [];
+  // Fusion makes a body of each separate piece a new-body extrude makes: shapes that share no curve are apart.
+  let groups: number[][] = [seeds.map((_, i) => i)];
+  if (b.kind === "new_body") {
+    operation = "new";
+    groups = apart(rings);
+  } else if (b.kind === "apply" && (b.op?.kind === "join" || b.op?.kind === "cut")) {
+    operation = b.op.kind;
+    targets = ((b.targets?.picks?.value ?? []) as Picked[]).flatMap((p) => (p.resolved ?? []).filter((r) => r.kind === "body").map((r) => r.value));
+    if (!targets.length) return "it doesn't say which body it changes";
+  } else return "it makes or changes bodies in a way BetterCad can't rebuild yet";
+
+  return groups.map((g) => ({
+    kind: "extrude" as const,
+    name: f.name ?? "Extrude",
+    sketch: si,
+    seeds: g.map((i) => seeds[i]!),
+    direction,
+    distance: distance!,
+    ...(distance2 !== undefined ? { distance2 } : {}),
+    ...(through ? { all: true } : {}),
+    ...(Math.abs(startOffset) > 1e-9 ? { startOffset } : {}),
+    ...(taper ? { taper } : {}),
+    operation,
+    ...(operation === "new" ? { body: newBody() } : {}),
+    targets,
+    ...(exprs ? { exprs } : {}),
+  }));
+}
+
+/** The picked shapes in groups that touch along an edge (two corners in common), each group in pick order. */
+function apart(rings: Set<string>[]): number[][] {
+  const group = rings.map((_, i) => i);
+  const find = (i: number): number => (group[i] === i ? i : (group[i] = find(group[i]!)));
+  for (let i = 0; i < rings.length; i++)
+    for (let j = i + 1; j < rings.length; j++) if ([...rings[i]!].filter((k) => rings[j]!.has(k)).length >= 2) group[find(j)] = find(i);
+  const out = new Map<number, number[]>();
+  rings.forEach((_, i) => out.set(find(i), [...(out.get(find(i)) ?? []), i]));
+  return [...out.values()];
+}
+
+/** A size's value (mm, or radians for angles) and, when a user parameter drives it, its expression. */
+function dimension(x: CadDimension | undefined, params: Map<string, CadParameter>, c: Converted): { value: number; expr?: string } | null {
+  if (!x) return null;
+  if (x.kind === "literal") return { value: Number(x.value) };
+  const p = params.get(x.value as string);
+  if (!p) return null;
+  const raw = p.value?.kind === "number" ? Number(p.value.value ?? 0) : NaN;
+  if (!Number.isFinite(raw)) return null;
+  const sign = x.kind === "negated" ? -1 : 1;
+  // A user parameter used as it is is named; a model one (d4) gives its expression when that names others.
+  const expr = c.params.some((q) => q.name === p.name) ? p.name : c.expressions.linked(p);
+  return { value: sign * raw, ...(expr ? { expr: sign < 0 ? `-(${expr})` : expr } : {}) };
+}
+
+/** The region whose outline is exactly these curves, and whose holes are these. */
+function matchRegion(all: Profile[], outer: Id[], holes: Id[][]): Profile | null {
+  const key = (ids: Iterable<Id>) => [...new Set(ids)].sort().join(",");
+  const want = key(outer);
+  const wantHoles = holes.map(key).sort().join("|");
+  const found = all.filter((pr) => key(pr.edges.map((e) => e.id)) === want);
+  return (
+    found.find(
+      (pr) =>
+        pr.holes
+          .map((h) => key(h.edges.map((e) => e.id)))
+          .sort()
+          .join("|") === wantHoles,
+    ) ??
+    found[0] ??
+    null
+  );
+}
+
+/** A point inside the region and out of its holes. */
+function seedIn(pr: Profile, _s: Sketch): Vec2 {
+  const xs = pr.points.map((p) => p[0]);
+  const ys = pr.points.map((p) => p[1]);
+  const [x0, x1, y0, y1] = [Math.min(...xs), Math.max(...xs), Math.min(...ys), Math.max(...ys)];
+  for (let n = 1; n <= 32; n *= 2)
+    for (let i = 0; i < n; i++)
+      for (let j = 0; j < n; j++) {
+        const p: Vec2 = [x0 + ((i + 0.5) / n) * (x1 - x0), y0 + ((j + 0.5) / n) * (y1 - y0)];
+        if (inside(p, pr.points) && !pr.holes.some((h) => inside(p, h.points))) return p;
+      }
+  return pr.points[0]!;
+}
+
+function inside(p: Vec2, poly: Vec2[]): boolean {
+  let at = false;
+  for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) {
+    const [xi, yi] = poly[i]!;
+    const [xj, yj] = poly[j]!;
+    if (yi > p[1] !== yj > p[1] && p[0] < ((xj - xi) * (p[1] - yi)) / (yj - yi) + xi) at = !at;
+  }
+  return at;
+}
+
+interface Seed {
+  witness?: { point?: P3; endpoints?: P3[] };
+}
+type P3 = { x: number; y: number; z: number };
+
+/**
+ * Fusion's fillet or chamfer as one BetterCad step for each set of edges (each set has its own size). Only constant
+ * round fillets and equal-distance chamfers come across; edges are found again on the rebuilt body by where they are.
+ */
+function finishesOf(f: Feature, kind: "fillet" | "chamfer", c: Converted, params: Map<string, CadParameter>): PlannedFinish[] | string {
+  const v = (f.definition?.operation?.value ?? {}) as Record<string, unknown>;
+  const sets = (v.sets ?? []) as Record<string, unknown>[];
+  if (!sets.length) return "it has no edges";
+  const corner = (v.controls as { corners?: unknown[]; limits?: unknown[] } | undefined) ?? {};
+  if (corner.corners?.length || corner.limits?.length) return "it has setback corners or limits";
+  const up = (p: P3): [number, number, number] => (c.yUp ? [p.x, -p.z, p.y] : [p.x, p.y, p.z]);
+  const out: PlannedFinish[] = [];
+  for (const s of sets) {
+    if (s.kind !== undefined && s.kind !== "edges") return "it rounds faces, not edges";
+    let size: CadDimension | undefined;
+    if (kind === "fillet") {
+      const sec = s.section as { profile?: { kind?: string }; size?: { kind?: string; value?: CadDimension } } | undefined;
+      if ((sec?.profile?.kind ?? "circular") !== "circular" || sec?.size?.kind !== "radius") return "it isn't a round fillet of one radius";
+      size = sec.size.value;
+    } else {
+      const sz = s.size as { kind?: string; value?: CadDimension | { first?: CadDimension; second?: CadDimension } } | undefined;
+      if (sz?.kind === "distance") size = sz.value as CadDimension;
+      else if (sz?.kind === "distances") {
+        const two = sz.value as { first?: CadDimension; second?: CadDimension };
+        const a = dimension(two.first, params, c);
+        const b = dimension(two.second, params, c);
+        if (!a || !b || Math.abs(a.value - b.value) > 1e-6) return "its two distances differ, and BetterCad chamfers are even";
+        size = two.first;
+      } else return "it isn't a chamfer of one distance";
+    }
+    const d = dimension(size, params, c);
+    if (!d || !(d.value > 0)) return "its size didn't come across";
+    const picks = ((s.edges as { picks?: { kind?: string; value?: unknown } } | undefined)?.picks ?? {}) as { kind?: string; value?: unknown };
+    let seeds: Seed[];
+    if (picks.kind === "named") seeds = (picks.value ?? []) as Seed[];
+    else if (picks.kind === "rule") {
+      const rule = (picks.value ?? {}) as { excluded?: unknown[]; terms?: Record<string, unknown>[] };
+      if (rule.excluded?.length) return "its edges are picked a way BetterCad can't follow";
+      if ((rule.terms ?? []).some((term) => (term.rule as { kind?: string } | undefined)?.kind !== "explicit"))
+        return "its edges are picked by a rule BetterCad can't follow";
+      seeds = (rule.terms ?? []).flatMap((term) => (term.seeds ?? []) as Seed[]);
+    } else return "its edges are picked a way BetterCad can't follow";
+    const edges: Witness[] = [];
+    for (const seed of seeds) {
+      const w = seed.witness;
+      if (!w?.point) return "an edge's place didn't come across";
+      edges.push({ point: up(w.point), ends: (w.endpoints ?? []).map(up) });
+    }
+    if (!edges.length) return "it has no edges";
+    out.push({ kind, name: f.name ?? (kind === "fillet" ? "Fillet" : "Chamfer"), size: d.value, edges, ...(d.expr ? { exprs: { size: d.expr } } : {}) });
+  }
+  return out;
+}
+
+function bodiesIn(x: unknown): string[] {
+  const picks = ((x as { picks?: { value?: Picked[] } } | undefined)?.picks?.value ?? []) as Picked[];
+  return picks.flatMap((p) => (p.resolved ?? []).filter((r) => r.kind === "body").map((r) => r.value));
+}
+
+function combineOf(f: Feature): PlannedCombine | string {
+  const v = (f.definition?.operation?.value ?? {}) as Record<string, unknown>;
+  const op = (v.op as { kind?: string } | undefined)?.kind;
+  if (op !== "join" && op !== "cut" && op !== "intersect") return "it combines a way BetterCad can't";
+  const [target, ...more] = bodiesIn(v.target);
+  const tools = bodiesIn(v.tools);
+  if (!target || more.length || !tools.length) return "its bodies didn't come across";
+  if (v.tools_after !== "consumed" && v.tools_after !== "kept") return "it isn't clear whether it keeps its tools";
+  return { kind: "combine", name: f.name ?? "Combine", target, tools, op, keepTools: v.tools_after === "kept" };
+}

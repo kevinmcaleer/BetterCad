@@ -94,8 +94,12 @@ They're added to the open model as an Import step on the timeline; a dropped fil
 - A mesh with gaps stays open and can't be combined; BetterCad says so when you import it.
 - Fusion files (.f3d) bring their bodies, sketches and user parameters (#1051). The bodies are exact solids where
   Fusion had them, turned so Z is up. Each sketch becomes a Sketch step with its constraints and sizes, named as in
-  Fusion, and sizes driven by a parameter keep their expression. Fusion's own steps (Extrude, Fillet and so on) come
-  in as the finished bodies for now, so editing a sketch doesn't change them yet. The first Fusion file you open
+  Fusion, and sizes driven by a parameter keep their expression. Opened into an empty model, Fusion's own steps come
+  in as BetterCad steps too (Extrude, Fillet, Chamfer and Combine, named as in Fusion), so editing a sketch or a
+  parameter changes the bodies; they are kept only when they make the same bodies Fusion did (same count, volumes
+  within 0.1%). A design with a step that has no match yet (Pattern, Revolve, Shell, thin extrudes, more than one
+  component) comes in as the finished bodies, and the note says which step stopped it. Mesh bodies (an STL brought
+  into Fusion) have no exact solid, so they come in as meshes, through a 3MF of their triangles. The first Fusion file you open
   downloads its reader, about 11 MB, once, with a progress card; the installed app downloads it with each update instead, so it is ready offline. A note says what didn't come across.
 - The file's bytes are kept in the `.bcad` (by content hash, once per file), so the model rebuilds without the
   original.

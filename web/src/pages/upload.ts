@@ -112,7 +112,7 @@ export async function f3dModel(
   reader?: (stage: string, fraction: number) => void,
 ): Promise<Prepared> {
   const base = baseName(file);
-  const { convert, readF3d, readerStage } = await import("@bettercad/f3d");
+  const { convert, meshesOf, readF3d, readerStage } = await import("@bettercad/f3d");
   let read;
   try {
     read = await readF3d(bytes, (f, got, total) => (reader ? reader(readerStage(got, total), f) : progress?.("starting", f)));
@@ -121,25 +121,56 @@ export async function f3dModel(
   }
   const design = convert(read.decoded);
   let imp: Parameters<typeof addDesign>[1]["import"];
-  if (read.step.length) {
-    const blob = blobHash(read.step);
-    const data = toBase64(read.step);
+  // Solids as STEP; a design of mesh bodies as a 3MF of its triangles (see importF3d).
+  const meshes = read.step.length ? [] : meshesOf(read.decoded);
+  const solid = read.step.length
+    ? { bytes: read.step, format: "step" as const }
+    : meshes.length
+      ? { bytes: new Uint8Array((await import("@bettercad/kernel/mesh-files")).write3mf(base, meshes)), format: "3mf" as const }
+      : null;
+  if (solid) {
+    const blob = blobHash(solid.bytes);
+    const data = toBase64(solid.bytes);
     let info;
     try {
-      info = await engine("inspect", { name: `${base}.step`, format: "step", blob, data }, progress);
+      info = await engine("inspect", { name: `${base}.${solid.format}`, format: solid.format, blob, data }, progress);
     } catch (e) {
       throw readError(file, e);
     }
-    const named = read.decoded.bodies.filter((b) => b.name).map((b) => b.name!);
+    const named = solid.format === "step" ? read.decoded.bodies.filter((b) => b.name).map((b) => b.name!) : meshes.map((m) => m.name);
     const bodies = info.bodies.map((b, i) => ({ id: newId(), name: (info.bodies.length === named.length ? named[i] : undefined) ?? (b.name || base) }));
-    if (bodies.length) imp = { file, format: "step", blob, data, bodies, position: { x: 0, y: 0, z: 0 }, inPlace: true, ...(design.yUp ? { yUp: true } : {}) };
+    if (bodies.length)
+      imp = {
+        file,
+        format: solid.format,
+        blob,
+        data,
+        bodies,
+        position: { x: 0, y: 0, z: 0 },
+        inPlace: true,
+        ...(design.yUp && solid.format === "step" ? { yUp: true } : {}),
+      };
   }
   if (!imp && !design.sketches.length) throw new Error(`${file} has no bodies or sketches that BetterCad can read yet.`);
-  const doc = addDesign(
+  let doc = addDesign(
     newDoc(base),
     { import: imp, params: design.params, sketches: design.sketches },
     { import: newId("f"), sketches: design.sketches.map(() => newId("f")) },
   );
+  // Release 2: Fusion's steps as BetterCad's when they make the same bodies (see importF3d).
+  if (imp) {
+    const { planSteps } = await import("@bettercad/f3d/timeline");
+    const planned = planSteps(read.decoded, design);
+    if ("plan" in planned) {
+      const { tryRebuild } = await import("@bettercad/f3d/rebuild");
+      try {
+        const rebuilt = await tryRebuild(design, planned.plan, doc, (d) => engine("build", { doc: d }));
+        if ("doc" in rebuilt) doc = { ...rebuilt.doc, name: base };
+      } catch {
+        // The exact bodies stay.
+      }
+    }
+  }
   return { name: base, doc, picture: { doc } };
 }
 

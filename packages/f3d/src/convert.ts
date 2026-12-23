@@ -38,9 +38,23 @@ export interface F3dSketch {
   sketch: Sketch;
 }
 
+/** How a sketch we made ties back to Fusion's, for the steps that use it (release 2). */
+export interface SketchLink {
+  /** Fusion's sketch id. */
+  fusion: string;
+  /** Our entity id for each of Fusion's. */
+  ids: Map<string, Id>;
+  /** 1 when our plane's normal points the way Fusion's did, -1 when it points the other way. */
+  sense: 1 | -1;
+}
+
 export interface Converted {
   params: F3dParameter[];
   sketches: F3dSketch[];
+  /** One per sketch, in the same order. */
+  links: SketchLink[];
+  /** Turns a Fusion parameter into an expression with the names that came across. */
+  expressions: Expressions;
   /** Turned a quarter turn about X, because Fusion had Y up. */
   yUp: boolean;
   /** The timeline as Fusion has it: each step's name and what kind it is, for the summary. */
@@ -81,6 +95,7 @@ export function convert(d: Decoded): Converted {
   const entities = group(d.design.sketch_entities ?? [], (e) => e.sketch);
   const constraints = group(d.design.sketch_constraints ?? [], (c) => c.sketch);
   const sketches: F3dSketch[] = [];
+  const links: SketchLink[] = [];
   const rank = (s: CadSketch) => order.get(s.owner ?? "") ?? Infinity;
   for (const s of [...(d.design.sketches ?? [])].sort((a, b) => rank(a) - rank(b))) {
     const f = s.plane.resolved;
@@ -89,13 +104,15 @@ export function convert(d: Decoded): Converted {
       continue;
     }
     const name = owners.get(s.owner)?.name ?? s.name ?? `Sketch ${sketches.length + 1}`;
-    sketches.push({ name, sketch: sketchOf(s, name, entities.get(s.id) ?? [], constraints.get(s.id) ?? [], byId, expr, yUp, dropped) });
+    const made = sketchOf(s, name, entities.get(s.id) ?? [], constraints.get(s.id) ?? [], byId, expr, yUp, dropped);
+    sketches.push({ name, sketch: made.sketch });
+    links.push(made.link);
   }
 
   const steps = [...(d.design.features ?? [])]
     .sort((a, b) => (order.get(a.id) ?? Infinity) - (order.get(b.id) ?? Infinity))
     .map((f) => ({ name: f.name ?? "", kind: f.definition?.operation?.kind ?? "step" }));
-  return { params: out, sketches, yUp, steps, dropped: dropped.lines() };
+  return { params: out, sketches, links, yUp, steps, dropped: dropped.lines(), expressions: expr };
 }
 
 /** Counts what was left out, by kind, for one line each in the summary. */
@@ -128,7 +145,7 @@ function unitOf(p: CadParameter): ParamUnit {
  * names and the units mm, cm, m, in and deg; anything else (a function, a unit it doesn't know, a name it won't have)
  * falls back to the value Fusion worked out, so the size is right even when the link is lost.
  */
-class Expressions {
+export class Expressions {
   literal = 0;
   constructor(
     private byId: Map<string, CadParameter>,
@@ -140,6 +157,17 @@ class Expressions {
     if (text !== null && this.readable(text)) return text;
     this.literal++;
     return valueText(p, unit);
+  }
+
+  /** The expression when it uses other parameters BetterCad has (a step's distance set by `height`), else undefined. */
+  linked(p: CadParameter): string | undefined {
+    const text = this.text(p);
+    return text !== null && /\$\d/.test(this.raw(p)) && this.readable(text) ? text : undefined;
+  }
+
+  private raw(p: CadParameter): string {
+    const v = p.definition.value as { kind?: string; value?: { text?: string } } | undefined;
+    return v?.kind === "neutral" ? (v.value?.text ?? "") : "";
   }
 
   /** The expression with its parameters named, or null when it names one BetterCad won't have. */
@@ -194,7 +222,10 @@ const sub3 = (a: Vec3, b: Vec3): Vec3 => [a[0] - b[0], a[1] - b[1], a[2] - b[2]]
  * XY plane" and its grid lines up; otherwise on a plane fixed in place with Fusion's own frame. `to2d` takes Fusion's
  * sketch coordinates into the chosen plane's; `flip` says whether that mirrors them, which turns arcs round.
  */
-export function placeSketch(resolved: NonNullable<CadSketch["plane"]["resolved"]>, yUp: boolean): { plane: PlaneRef; to2d: (p: UV) => Vec2; flip: boolean } {
+export function placeSketch(
+  resolved: NonNullable<CadSketch["plane"]["resolved"]>,
+  yUp: boolean,
+): { plane: PlaneRef; to2d: (p: UV) => Vec2; flip: boolean; sense: 1 | -1 } {
   const o = up(v3(resolved.origin), yUp);
   const x = up(v3(resolved.x_axis), yUp);
   const y = up(v3(resolved.y_axis), yUp);
@@ -222,7 +253,7 @@ export function placeSketch(resolved: NonNullable<CadSketch["plane"]["resolved"]
   const b = to2d({ u: 0, v: 1 });
   const z = to2d({ u: 0, v: 0 });
   const flip = (a[0] - z[0]) * (b[1] - z[1]) - (a[1] - z[1]) * (b[0] - z[0]) < 0;
-  return { plane, to2d, flip };
+  return { plane, to2d, flip, sense: dot(n, frame.normal) < 0 ? -1 : 1 };
 }
 
 /** Rounds away the float dust a turn leaves (1.8e-31 is 0), to a nanometre. */
@@ -240,8 +271,8 @@ function sketchOf(
   expr: Expressions,
   yUp: boolean,
   dropped: Counter,
-): Sketch {
-  const { plane, to2d, flip } = placeSketch(s.plane.resolved!, yUp);
+): { sketch: Sketch; link: SketchLink } {
+  const { plane, to2d, flip, sense } = placeSketch(s.plane.resolved!, yUp);
   const draft = new Draft({ id: "", name, plane, entities: [], constraints: [], dimensions: [] });
   /** Our id for each CADIR entity id. Curves map to the curve; their defining points are found through `points`. */
   const ids = new Map<string, Id>();
@@ -516,7 +547,7 @@ function sketchOf(
     draft.dimension(kind, refs, n, { expression, ...(p ? { name: p.name } : {}) });
   }
 
-  return draft.done().sketch;
+  return { sketch: draft.done().sketch, link: { fusion: s.id, ids, sense } };
 }
 
 /** Each feature's place on Fusion's timeline. */

@@ -29,6 +29,8 @@ export interface Decoded {
   losses: { severity: string; message: string }[];
   lossCount: number;
   stepError?: string | null;
+  /** Mesh bodies (an STL brought into Fusion): x, y, z per vertex, three vertex numbers per triangle. */
+  meshes?: { id: string; of?: { kind?: string; definition?: string }; positions: number[]; triangles: number[] }[];
   /** The file couldn't be read at all. */
   error?: string;
 }

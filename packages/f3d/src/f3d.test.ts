@@ -88,3 +88,24 @@ describe("small Fusion saves", () => {
     expect(raw.decoded.bodies.length).toBeGreaterThanOrEqual(2);
   }, 60_000);
 });
+
+describe("Fusion mesh bodies", () => {
+  it("come across as triangles, Z up, from the design itself only", async () => {
+    const { meshesOf } = await import("./index");
+    const tri = { positions: [0, 0, 0, 10, 0, 0, 0, 5, 0], triangles: [0, 1, 2] };
+    const out = meshesOf({
+      upAxis: "y",
+      design: { features: [], sketches: [], parameters: [] } as never,
+      bodies: [],
+      losses: [],
+      lossCount: 0,
+      meshes: [
+        { id: "a", of: { kind: "definition", definition: "f3d:model:product-definition#root" }, ...tri },
+        { id: "b", of: { kind: "definition", definition: "f3d:model:component#x" }, ...tri },
+      ],
+    });
+    expect(out.map((m) => m.name)).toEqual(["Mesh 1"]);
+    // Y up in Fusion: its y is BetterCad's z.
+    expect([...out[0]!.triangles].map((v) => v + 0)).toEqual([0, 0, 0, 10, 0, 0, 0, 0, 5]);
+  });
+});

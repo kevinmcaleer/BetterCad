@@ -79,19 +79,24 @@ export interface FileStore {
 
 export const OPEN_ACCEPT = [BCAD_EXT, ".json", ".stl", ".step", ".stp", ".3mf", ".f3d", ".f3z"];
 const TYPES: PickerType[] = [{ description: "BetterCad model", accept: { [BCAD_MIME]: [BCAD_EXT], "application/json": [".json"] } }];
-/** Open also takes files to import (#82). */
+/**
+ * Open also takes files to import (#82). Fusion files (#1051) have no MIME type of their own, and listed under
+ * application/octet-stream the macOS picker greyed them out, so they have a vendor type, also as their own entry.
+ */
+const FUSION = "application/vnd.autodesk.fusion360";
 const OPEN_TYPES: PickerType[] = [
   {
-    description: "BetterCad models, STL, STEP and 3MF",
+    description: "BetterCad models, STL, STEP, 3MF and Fusion",
     accept: {
       [BCAD_MIME]: [BCAD_EXT],
       "application/json": [".json"],
       "model/stl": [".stl"],
       "model/step": [".step", ".stp"],
       "model/3mf": [".3mf"],
-      "application/octet-stream": [".f3d", ".f3z"],
+      [FUSION]: [".f3d", ".f3z"],
     },
   },
+  { description: "Fusion designs", accept: { [FUSION]: [".f3d", ".f3z"] } },
 ];
 const MAX_RECENT = 10;
 

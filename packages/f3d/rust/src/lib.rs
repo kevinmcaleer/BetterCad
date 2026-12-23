@@ -9,16 +9,41 @@ use std::io::Cursor;
 
 use cadmpeg_codec_f3d::F3dCodec;
 use cadmpeg_codec_step::StepCodec;
+use cadmpeg_core::decode::{DecodeArena, DecodeContext};
 use cadmpeg_ir::codec::write::{EncodeInput, Encoder};
+use cadmpeg_ir::codec::ContentDigest;
 use cadmpeg_ir::{Codec, DecodeOptions};
 use serde_json::{json, Value};
 
 struct Results {
     json: Vec<u8>,
     step: Vec<u8>,
+    /// What a panic said, and where, kept by the panic hook: the instance traps right after, but its memory can
+    /// still be read, so the page can say why instead of "unreachable".
+    panic: Vec<u8>,
 }
 
-static mut RESULTS: Results = Results { json: Vec::new(), step: Vec::new() };
+static mut RESULTS: Results = Results {
+    json: Vec::new(),
+    step: Vec::new(),
+    panic: Vec::new(),
+};
+
+fn keep_panics() {
+    std::panic::set_hook(Box::new(|info| {
+        let message = info
+            .payload()
+            .downcast_ref::<&str>()
+            .map(|s| s.to_string())
+            .or_else(|| info.payload().downcast_ref::<String>().cloned())
+            .unwrap_or_default();
+        let place = info
+            .location()
+            .map(|l| format!(" ({}:{})", l.file(), l.line()))
+            .unwrap_or_default();
+        results().panic = format!("{message}{place}").into_bytes();
+    }));
+}
 
 #[allow(static_mut_refs)]
 fn results() -> &'static mut Results {
@@ -42,10 +67,21 @@ pub extern "C" fn f3d_alloc(len: usize) -> *mut u8 {
 /// `ptr` must come from `f3d_alloc(len)` and hold `len` bytes.
 #[no_mangle]
 pub unsafe extern "C" fn f3d_decode(ptr: *mut u8, len: usize) -> u32 {
+    f3d_decode_with(ptr, len, 0)
+}
+
+/// As `f3d_decode`, with `flags`: 1 leaves the bodies out (no STEP), for a second try when writing them panicked.
+///
+/// # Safety
+/// As `f3d_decode`.
+#[no_mangle]
+pub unsafe extern "C" fn f3d_decode_with(ptr: *mut u8, len: usize, flags: u32) -> u32 {
+    keep_panics();
     let bytes = Vec::from_raw_parts(ptr, len, len);
     let out = results();
     out.step.clear();
-    match decode(bytes) {
+    out.panic.clear();
+    match decode(bytes, flags & 1 == 0) {
         Ok((json, step)) => {
             out.json = json;
             out.step = step;
@@ -58,14 +94,26 @@ pub unsafe extern "C" fn f3d_decode(ptr: *mut u8, len: usize) -> u32 {
     }
 }
 
-fn decode(bytes: Vec<u8>) -> Result<(Vec<u8>, Vec<u8>), String> {
-    let decoded = F3dCodec.decode(&mut Cursor::new(bytes), &DecodeOptions::default()).map_err(|e| e.to_string())?;
+fn decode(bytes: Vec<u8>, with_bodies: bool) -> Result<(Vec<u8>, Vec<u8>), String> {
+    // As `Codec::decode`, but without the content digest, which BetterCad never reads: on a big design cadmpeg hashes
+    // it on a thread of its own, and WebAssembly here has no threads (Moon Buggy Wheel stopped with "failed to spawn
+    // thread").
+    let options = DecodeOptions::default();
+    let arena = DecodeArena::new();
+    let mut reader = Cursor::new(bytes);
+    let (ctx, root) =
+        DecodeContext::read_root(&mut reader, &arena, &options.policy, options.demand)
+            .map_err(|e| e.to_string())?;
+    let decoded =
+        F3dCodec.decode_with_context(&ctx, root, &options.strictness, ContentDigest::Omit);
+    ctx.finish_session().map_err(|e| e.to_string())?;
+    let decoded = decoded.map_err(|e| e.to_string())?;
     let (ir, report, _fidelity) = decoded.into_parts();
 
     // The bodies as STEP: exact geometry for BetterCad's own reader. A file with only sketches has none.
     let mut step = Vec::new();
     let mut step_error = Value::Null;
-    if !ir.geometry.bodies.is_empty() {
+    if with_bodies && !ir.geometry.bodies.is_empty() {
         match StepCodec::default().plan(EncodeInput::new(&ir, None)) {
             Ok(plan) => {
                 if let Err(e) = plan.write_to(&mut step) {
@@ -95,7 +143,18 @@ fn decode(bytes: Vec<u8>) -> Result<(Vec<u8>, Vec<u8>), String> {
         .map(|l| json!({ "severity": format!("{:?}", l.severity), "message": l.message }))
         .collect();
 
+    // Mesh bodies (an STL brought into Fusion, say) have no B-rep, so no STEP: their triangles go across as they are,
+    // flat, for BetterCad to bring in as meshes.
+    let meshes: Vec<Value> = ir
+        .model
+        .tessellations
+        .iter()
+        .filter_map(|t| serde_json::to_value(t).ok())
+        .filter_map(|t| mesh_of(&t))
+        .collect();
+
     let out = json!({
+        "meshes": meshes,
         "upAxis": ir.up_axis,
         "design": design,
         "bodies": bodies,
@@ -126,4 +185,39 @@ pub extern "C" fn f3d_step_ptr() -> *const u8 {
 #[no_mangle]
 pub extern "C" fn f3d_step_len() -> usize {
     results().step.len()
+}
+
+#[no_mangle]
+pub extern "C" fn f3d_panic_ptr() -> *const u8 {
+    results().panic.as_ptr()
+}
+
+#[no_mangle]
+pub extern "C" fn f3d_panic_len() -> usize {
+    results().panic.len()
+}
+
+/// A tessellation as `{ id, of, positions, triangles }`: x, y, z per vertex and three vertex numbers per triangle.
+fn mesh_of(t: &Value) -> Option<Value> {
+    let mesh = t.get("mesh")?;
+    let vertices = mesh.get("vertices")?.as_array()?;
+    let mut positions = Vec::with_capacity(vertices.len() * 3);
+    for v in vertices {
+        for k in ["x", "y", "z"] {
+            positions.push(v.get(k)?.as_f64()?);
+        }
+    }
+    let mut corners = Vec::new();
+    for tri in mesh.get("triangles")?.as_array()? {
+        let c = tri.get("corners")?.as_array()?;
+        if c.len() != 3 {
+            return None;
+        }
+        for i in c {
+            corners.push(i.as_u64()?);
+        }
+    }
+    Some(
+        json!({ "id": t.get("id"), "of": t.get("of"), "positions": positions, "triangles": corners }),
+    )
 }

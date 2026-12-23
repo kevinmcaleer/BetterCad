@@ -137,7 +137,11 @@ What this means for BetterCad:
 - **We open `.f3d` with cadmpeg (#1051).** There is no spec, but cadmpeg (https://github.com/cadmpeg/cadmpeg) reads
   it, built to WASM in `packages/f3d` and loaded only when someone opens one. Release 1 brings exact bodies (as STEP
   from the same reader), each sketch with its constraints and sizes, and user parameters with their expressions.
-  Release 2 rebuilds Fusion's steps (Extrude, Revolve, Fillet, Chamfer) as BetterCad steps driven by those sketches.
+  Release 2 rebuilds Fusion's steps as BetterCad steps driven by those sketches (`packages/f3d/src/timeline.ts` plans,
+  `rebuild.ts` builds and compares): Extrude (regions, whole sketches, offsets, tapers, through all, new, join, cut),
+  round Fillet and even Chamfer (edges found again by Fusion's witness points), and Combine. It is all or nothing,
+  and kept only when the bodies match Fusion's; on cadmpeg's 168 samples 31 rebuild, the rest keep exact bodies.
+  Next by how often they block: Pattern (38 samples), thin extrudes (29), components (22).
   When a file won't open, we still say to export STEP AP242 (File, Export), which keeps the most after `.f3d`.
 - **We can read FreeCAD geometry exactly.** Unzip, find the shape files of the visible objects in `Document.xml`,
   read each with OpenCascade's `BRepTools::Read` (in our WASM build today), take colours from `GuiDocument.xml`.
@@ -215,7 +219,7 @@ The curated list, in recommended order. "Kind" says what it becomes in BetterCad
 | glTF / GLB          | `.gltf`, `.glb`     | Mesh bodies                | Web 3D models                                      | Small (three.js has a loader) | Later |
 | PNG, JPG            | `.png`, `.jpg`      | Reference image or height map | Trace a picture; lithophanes                    | Medium       | Later |
 | OpenSCAD            | `.scad`             | Solids                     | Thingiverse customisers                            | Large (OpenSCAD WASM) | Skip for now |
-| Fusion 360          | `.f3d`, `.f3z`      | Solids, sketches, parameters | Fusion designs                                   | Large (cadmpeg WASM, 10 MB) | Done (#1051); steps next |
+| Fusion 360          | `.f3d`, `.f3z`      | Solids, sketches, parameters | Fusion designs                                   | Large (cadmpeg WASM, 10 MB) | Done (#1051); steps in part |
 | SolidWorks, Inventor, CATIA, Creo, Solid Edge, NX | `.sldprt`, `.sldasm`, `.ipt`, `.iam`, `.CATPart`, `.prt`, `.par` | n/a | Closed | n/a | Skip; show how to export STEP |
 | Parasolid, ACIS     | `.x_t`, `.x_b`, `.sat`, `.sab` | n/a             | Closed kernels                                     | n/a          | Skip; ask for STEP |
 | DWG                 | `.dwg`              | n/a                        | Closed                                             | n/a          | Skip; ask for DXF |
