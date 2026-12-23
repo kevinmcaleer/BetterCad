@@ -91,6 +91,31 @@ describe("Close holes on triangles (#864, #854)", () => {
     expect(s.measure.volume).toBeGreaterThan(0);
   });
 
+  it("fills two holes that touch at a corner one by one", () => {
+    // A 20 mm box whose top is four squares, two of them (corner to corner) left off.
+    const t = box([20, 20, 10]).slice(0, 18);
+    const sq = (x: number, y: number) => [x, y, 10, x + 10, y, 10, x + 10, y + 10, 10, x, y, 10, x + 10, y + 10, 10, x, y + 10, 10];
+    // Each wall in three triangles, so its top edge has the point half-way along that the squares need.
+    const side = (a: [number, number], b: [number, number]) => {
+      const m = [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2];
+      return [a[0], a[1], 0, b[0], b[1], 0, m[0]!, m[1]!, 10, a[0], a[1], 0, m[0]!, m[1]!, 10, a[0], a[1], 10, b[0], b[1], 0, b[0], b[1], 10, m[0]!, m[1]!, 10];
+    };
+    const ring: [number, number][] = [
+      [0, 0],
+      [20, 0],
+      [20, 20],
+      [0, 20],
+    ];
+    const mesh = [...t, ...ring.flatMap((a, i) => side(a, ring[(i + 1) % 4]!)), ...sq(0, 0), ...sq(10, 10)];
+    const made = closeMeshHoles(f(mesh));
+    expect(made).toMatchObject({ filled: 2, left: 0 });
+    const s = skinOf(made.triangles);
+    expect(s.closed).toBe(true);
+    expect(s.measure.solids).toBe(1);
+    expect(s.measure.volume).toBeCloseTo(4000, 4);
+    expect(s.measure.area).toBeCloseTo(1600, 4);
+  });
+
   it("closes only the holes under a size, and says how many are left", () => {
     const two = [...box([10, 10, 10]).slice(18), ...box([2, 2, 2], [40, 0, 0]).slice(18)];
     const made = closeMeshHoles(f(two), 5);

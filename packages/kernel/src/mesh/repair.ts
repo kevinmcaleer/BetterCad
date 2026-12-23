@@ -61,16 +61,33 @@ function rims(skin: Skin): { loops: number[][]; stray: number } {
   for (const start of starts) {
     const first = from.get(start)!;
     if (!first.length) continue;
+    // Where the walk comes back to a corner it has passed, that stretch is a rim of its own: two holes that touch at
+    // a corner are filled one by one, not as a figure of eight.
     const loop = [start];
+    const where = new Map([[start, 0]]);
     let tip = first.pop()!;
-    while (tip !== start) {
+    let ended = false;
+    for (;;) {
+      const back = where.get(tip);
+      if (back !== undefined) {
+        const cut = loop.splice(back);
+        for (const c of cut) where.delete(c);
+        loops.push(cut);
+        if (!loop.length) {
+          ended = true;
+          break;
+        }
+        loop.push(tip);
+        where.set(tip, loop.length - 1);
+      } else {
+        where.set(tip, loop.length);
+        loop.push(tip);
+      }
       const next = from.get(tip);
       if (!next?.length) break;
-      loop.push(tip);
       tip = next.pop()!;
     }
-    if (tip === start) loops.push(loop);
-    else stray++;
+    if (!ended) stray++;
   }
   return { loops, stray };
 }
