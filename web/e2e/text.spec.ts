@@ -32,6 +32,8 @@ async function clickUntil(page: Page, x: number, y: number, shown: Locator) {
 }
 
 test("text in a sketch extrudes whole, letters with their holes, and can be changed later", async ({ page }) => {
+  // Its own waits add up to more than the 30 s a test gets: the font loads twice, with up to 20 s allowed each time.
+  test.setTimeout(90_000);
   await page.goto("/");
   await page.evaluate(() => (window as unknown as View).__bcView.preset("top"));
   await page.waitForTimeout(1200);

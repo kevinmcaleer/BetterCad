@@ -1,5 +1,5 @@
 import { beforeAll, describe, expect, it } from "vitest";
-import { addCombine, addFinish, addImport, addPart, addSurface, changeParts, newDoc, PRIMITIVES, type ModelDoc } from "../document";
+import { addCombine, addHole, addFinish, addImport, addPart, addSurface, changeParts, newDoc, PRIMITIVES, type ModelDoc } from "../document";
 import { loadOCCT, type OC } from "../occt/oc";
 import { ModelBuilder } from "../occt/model";
 import { writeStl } from "../export/mesh";
@@ -116,5 +116,23 @@ describe("Check geometry on the app's bodies (#859)", () => {
     let doc = addPart(imported(cube().slice(18)), "box", "b");
     doc = addCombine(doc, { mode: "combine", target: "c", tools: [{ id: "b", op: "join" }] }, "j");
     expect(new Map(m.build(doc).failed).get("j")).toBe("This mesh has gaps, so it can't be combined. Check geometry finds them and offers the fix.");
+  });
+  it("tells you the same when a hole is asked of a mesh with gaps (#869)", () => {
+    const doc = addHole(
+      imported(cube().slice(18)),
+      {
+        part: "c",
+        frame: { origin: [0, 0, 10], x: [1, 0, 0], normal: [0, 0, 1] },
+        points: [[5, 5]],
+        size: "M3",
+        fit: "printed",
+        head: "none",
+        depth: null,
+      },
+      "h",
+    );
+    expect(new Map(m.build(doc).failed).get("h")).toBe(
+      "A hole needs a solid to cut, and this mesh has gaps. Close them first: Check geometry finds them and offers Close holes.",
+    );
   });
 });

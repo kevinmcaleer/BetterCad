@@ -930,6 +930,15 @@ const cases: Record<string, (oc: OC) => TopoDS_Shape> = {
       .map((e) => e.i);
     return fillet(oc, open, upright, 3);
   },
+  "chamfer-open-box": (oc) => {
+    const b = box(oc, { x: 30, y: 30, z: 10 });
+    const open = withoutFaces(oc, b, [faceToward(oc, b, [0, 0, 1])]);
+    const upright = elements(oc, open, "edge")
+      .map((e, i) => ({ i, b: boundingBox(oc, e) }))
+      .filter((e) => e.b.max[2] - e.b.min[2] > 9)
+      .map((e) => e.i);
+    return chamfer(oc, open, upright, 3);
+  },
   "extend-tube": (oc) => {
     const c = cylinder(oc, { x: 20, y: 20, z: 30 });
     const wall = withoutFaces(oc, c, [faceToward(oc, c, [0, 0, 1]), faceToward(oc, c, [0, 0, -1])]);
