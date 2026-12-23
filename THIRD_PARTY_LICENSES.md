@@ -14,8 +14,9 @@ BetterCad's own code is MIT. These libraries keep their own licences. The WASM b
 | FastAPI, Starlette, Pydantic, Uvicorn | The server | MIT / BSD-3-Clause | https://github.com/fastapi/fastapi |
 | ngspice (via eecircuit-engine 1.9.0, an ngspice build for the browser) | Circuit simulation in the electronics workspace (#761) | ngspice: modified BSD; eecircuit-engine: MIT | https://ngspice.sourceforge.io/, https://github.com/eelab-dev/EEcircuit-engine |
 | KiCad libraries 9.0.0 (symbols and footprints, converted to BetterCad's format) | The electronics starter parts (epic #606) | CC-BY-SA 4.0 with the KiCad libraries exception | https://www.kicad.org/libraries/license/, https://gitlab.com/kicad/libraries |
+| cadmpeg 0.7.14 (cadmpeg-codec-f3d, cadmpeg-codec-step, cadmpeg-ir, built to WASM by `packages/f3d`) | Reading Fusion `.f3d` files (#1051) | Apache 2.0 | https://github.com/cadmpeg/cadmpeg |
 
-The OCCT WASM ships as `assets/replicad_single-*.wasm`; see `packages/kernel/VERSIONS.md` to swap it. planegcs ships as `assets/planegcs-*.wasm`. ngspice ships as `assets/sim/eecircuit-engine-*.js`, the package's own file, copied unchanged.
+The OCCT WASM ships as `assets/replicad_single-*.wasm`; see `packages/kernel/VERSIONS.md` to swap it. planegcs ships as `assets/planegcs-*.wasm`. ngspice ships as `assets/sim/eecircuit-engine-*.js`, the package's own file, copied unchanged. The Fusion reader ships as `assets/bettercad_f3d-*.wasm.gz`; `packages/f3d/README.md` says how to rebuild it.
 
 ## Every runtime dependency
 

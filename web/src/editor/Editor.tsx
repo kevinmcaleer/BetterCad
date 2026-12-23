@@ -182,7 +182,7 @@ import { useTips } from "../tips/useTips";
 import { STAGE, useStageNotice } from "../stage/useStageNotice";
 import { useWelcome, welcomeOff } from "../welcome/useWelcome";
 import { saveBcad } from "@bettercad/kernel/bcad";
-import { importFormat, type BodyMass, type Clash, type ExportFormat, type Mate } from "@bettercad/kernel";
+import { canImport, type BodyMass, type Clash, type ExportFormat, type Mate } from "@bettercad/kernel";
 import { Matrix4, type Material } from "three";
 import type { RenderSession, RenderStyle, SaveSize } from "../render/session";
 import type { RenderBody } from "../render/pathRender";
@@ -1903,8 +1903,8 @@ export function Editor({ active = true, model, share: shareToken, sample, frame 
   // Insert a file: STL, STEP or 3MF files from your computer, each a component of the open model, inside the active one.
   const insertFiles = useCallback(
     (list: File[]) => {
-      const ok = list.filter((f) => importFormat(f.name));
-      if (ok.length < list.length) say("Insert takes .stl, .step and .3mf files. To insert a .bcad model, use Insert model.", true);
+      const ok = list.filter((f) => canImport(f.name));
+      if (ok.length < list.length) say("Insert takes .stl, .step, .3mf and Fusion .f3d files. To insert a .bcad model, use Insert model.", true);
       if (!ok.length) return;
       void importFiles(ok, undefined, {
         call: kernel.call,
@@ -4908,7 +4908,7 @@ export function Editor({ active = true, model, share: shareToken, sample, frame 
         type="file"
         hidden
         multiple
-        accept=".stl,.step,.stp,.3mf"
+        accept=".stl,.step,.stp,.3mf,.f3d,.f3z"
         aria-label="Insert a file"
         onChange={(e) => {
           const list = [...(e.target.files ?? [])];

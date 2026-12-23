@@ -51,7 +51,7 @@ describe("uploading STL files to My models", () => {
     // Each file's line goes from waiting, through its stages, to saved; the file it can't take fails at once.
     expect(said[0]).toEqual([
       { file: "Arm.stl", state: "waiting", stage: "Waiting" },
-      { file: "readme.md", state: "failed", stage: "BetterCad takes .bcad, STL, 3MF and STEP files." },
+      { file: "readme.md", state: "failed", stage: "BetterCad takes .bcad, STL, 3MF, STEP and Fusion (.f3d) files." },
     ]);
     expect([...new Set(said.map((rows) => rows[0]!.stage))]).toEqual(["Waiting", "Reading the file", "Uploading the file", "Saving the model", "Arm"]);
     expect(said.at(-1)![0]).toMatchObject({ state: "done", fraction: 1 });

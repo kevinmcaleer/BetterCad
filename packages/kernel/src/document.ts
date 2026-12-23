@@ -253,6 +253,9 @@ export interface ImportSpec {
   mesh: boolean;
   /** The file's bodies keep their places in it (see `ImportFeature.keepLayout`). */
   keepLayout?: boolean;
+  /** Exactly where the file has them, and a Y-up file turned to Z up (see `ImportFeature.inPlace`). */
+  inPlace?: boolean;
+  yUp?: boolean;
   /** A mesh held as triangles (see `ImportFeature.skin`). */
   skin?: boolean;
 }
@@ -909,6 +912,13 @@ export interface ImportFeature extends FeatureBase {
    * steps picked keep their numbers.
    */
   skin?: boolean;
+  /**
+   * A Fusion design (#1051): the bodies stay exactly where the file has them, not stood on the origin, so the sketches
+   * that came with them line up. `yUp`: the design was drawn with Y up, so it is turned a quarter turn about X to stand
+   * on BetterCad's Z, sketches and all.
+   */
+  inPlace?: boolean;
+  yUp?: boolean;
 }
 /**
  * Convert (#448): an imported mesh body made editable. It makes a new body from the mesh as it stood, with the holes
@@ -1624,6 +1634,8 @@ export function build(doc: ModelDoc, upTo = doc.features.length): Build {
               index,
               mesh: f.format !== "step",
               ...(f.keepLayout ? { keepLayout: true } : {}),
+              ...(f.inPlace ? { inPlace: true } : {}),
+              ...(f.yUp ? { yUp: true } : {}),
               ...(f.skin && f.format !== "step" ? { skin: true } : {}),
             },
           });
@@ -3445,7 +3457,14 @@ export function featureSummary(doc: ModelDoc, f: Feature): string {
 
 /** "On the XY plane, 4 lines and 2 circles". */
 export function sketchSummary(s: Sketch): string {
-  const on = s.plane.kind === "world" ? `On the ${s.plane.plane} plane` : s.plane.kind === "construct" ? "On a construction plane" : "On a face";
+  const on =
+    s.plane.kind === "world"
+      ? `On the ${s.plane.plane} plane`
+      : s.plane.kind === "construct"
+        ? "On a construction plane"
+        : s.plane.kind === "fixed"
+          ? "On a plane fixed in place"
+          : "On a face";
   const offset = s.plane.offset ? `, ${mm(s.plane.offset)} up` : "";
   const counts = (["line", "arc", "circle"] as const)
     .map((k) => [k, s.entities.filter((e) => e.kind === k && !e.construction).length] as const)
@@ -3905,6 +3924,9 @@ export interface ImportParams {
   data: string;
   bodies: { id: string; name: string }[];
   position: Vec3;
+  /** A Fusion design's bodies, kept where the file has them (see `ImportFeature.inPlace`). */
+  inPlace?: boolean;
+  yUp?: boolean;
 }
 
 /** Adds an Import step (#82) and keeps the file's bytes in the document. */
@@ -3919,7 +3941,56 @@ export function addImport(doc: ModelDoc, p: ImportParams, id = newId("f"), at?: 
     ...rest,
     keepLayout: true,
     ...(p.format !== "step" ? { skin: true } : {}),
+    ...(p.inPlace ? { inPlace: true } : {}),
+    ...(p.yUp ? { yUp: true } : {}),
   });
+}
+
+/** A design from another tool (#1051): its bodies as an import, and its parameters and sketches as BetterCad's own. */
+export interface DesignParams {
+  import?: ImportParams;
+  params: Omit<Parameter, "id">[];
+  sketches: { name: string; sketch: Sketch }[];
+}
+
+/**
+ * Adds a Fusion design (#1051) in one go: the Import step with its bodies, then each sketch as a Sketch step named as
+ * Fusion named it, and its user parameters. Names already in the model (a parameter, or a size such as d1) are given a
+ * number (`width_2`), and every expression that came with the design is changed to match, so nothing links to the
+ * wrong value. `ids` gives the Import step's id and each sketch step's.
+ */
+export function addDesign(doc: ModelDoc, p: DesignParams, ids: { import: string; sketches: string[] }, at?: number): ModelDoc {
+  const taken = new Set([...(doc.params ?? []).map((x) => x.name), ...namedDimensions(doc).keys()]);
+  const incoming = [...p.params.map((x) => x.name), ...p.sketches.flatMap((s) => s.sketch.dimensions.flatMap((d) => (d.name ? [d.name] : [])))];
+  const renames = new Map<string, string>();
+  for (const name of incoming) {
+    if (!taken.has(name) || renames.has(name)) {
+      taken.add(name);
+      continue;
+    }
+    let n = 2;
+    while (taken.has(`${name}_${n}`) || incoming.includes(`${name}_${n}`)) n++;
+    renames.set(name, `${name}_${n}`);
+    taken.add(`${name}_${n}`);
+  }
+  const fix = (e: string) => [...renames].reduce((x, [from, to]) => renameIn(x, from, to), e);
+  const params = p.params.map((x) => ({ ...x, id: newId("p"), name: renames.get(x.name) ?? x.name, expression: fix(x.expression) }));
+
+  let out = doc;
+  let i = clampAt(doc, at);
+  if (p.import) {
+    out = addImport(out, p.import, ids.import, i);
+    i++;
+  }
+  p.sketches.forEach((s, k) => {
+    const id = ids.sketches[k] ?? newId("f");
+    const dimensions = s.sketch.dimensions.map((d) => ({ ...d, ...(d.name ? { name: renames.get(d.name) ?? d.name } : {}), expression: fix(d.expression) }));
+    const names = new Set(out.features.map((f) => f.name));
+    let name = s.name || nextFeatureName(out, "sketch");
+    for (let n = 2; names.has(name); n++) name = `${s.name} (${n})`;
+    out = insert(out, i++, { id, type: "sketch", name, sketch: { ...s.sketch, id, name, dimensions } });
+  });
+  return params.length ? { ...out, params: [...(out.params ?? []), ...params] } : out;
 }
 
 export type DecalParams = Omit<DecalFeature, "id" | "name" | "type" | "suppressed" | "exprs" | "component">;

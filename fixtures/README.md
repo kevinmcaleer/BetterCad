@@ -31,3 +31,10 @@ design that turns everything every way, an Eagle project as it came in, and a bo
 and board checks say. `packages/electronics/src/fixtures.test.ts` reads them in `npm run test:golden`; nightly it also
 writes each board's order files for every board house and reads them back, and sends each design out to KiCad and
 home again. `UPDATE_GOLDEN=1 npm run test:golden` writes them again after a deliberate change.
+
+## Fusion files
+
+`f3d/` holds four Fusion `.f3d` files from cadmpeg's sample set (https://github.com/cadmpeg/cadmpeg, `corpus/f3d`),
+all released under CC0 1.0: `1WireRGBWController.f3d` (Alastair D'Silva, a 59-step enclosure with 15 sketches and
+206 parameters) and three small Fusion API saves by ZorbaTHut (`as_built_rigid_joint`, `extrude_sign_user_parameter`,
+`sketch_origins`). `packages/f3d/src/f3d.test.ts` opens them with the real reader (#1051).

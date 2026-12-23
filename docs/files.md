@@ -84,7 +84,7 @@ the exact solids in the geometry engine, never from what the view draws.
 
 ## Import
 
-Open (Ctrl+O) also takes STL, STEP (.step, .stp) and 3MF files, and so does dropping them on the view or pasting them.
+Open (Ctrl+O) also takes STL, STEP (.step, .stp), 3MF and Fusion (.f3d, .f3z) files, and so does dropping them on the view or pasting them.
 They're added to the open model as an Import step on the timeline; a dropped file stands where you drop it on the grid.
 
 - STEP files come in as exact solids, one body per solid. They work with every tool, fillets included.
@@ -92,6 +92,11 @@ They're added to the open model as an Import step on the timeline; a dropped fil
   into single faces. You can move, turn, measure and combine them, but not fillet, chamfer, shell or push/pull them.
   Use a STEP file for that.
 - A mesh with gaps stays open and can't be combined; BetterCad says so when you import it.
+- Fusion files (.f3d) bring their bodies, sketches and user parameters (#1051). The bodies are exact solids where
+  Fusion had them, turned so Z is up. Each sketch becomes a Sketch step with its constraints and sizes, named as in
+  Fusion, and sizes driven by a parameter keep their expression. Fusion's own steps (Extrude, Fillet and so on) come
+  in as the finished bodies for now, so editing a sketch doesn't change them yet. The first Fusion file you open
+  downloads its reader, about 10 MB, once. A note says what didn't come across.
 - The file's bytes are kept in the `.bcad` (by content hash, once per file), so the model rebuilds without the
   original.
 - Drop a `.bcad` to open it; BetterCad asks first if you have unsaved changes.

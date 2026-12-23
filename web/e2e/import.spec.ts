@@ -1,3 +1,6 @@
+import { readFileSync } from "node:fs";
+import { dirname, join } from "node:path";
+import { fileURLToPath } from "node:url";
 import { expect, test, type Page } from "@playwright/test";
 
 /** An ASCII STL of a 10 mm cube with its corner at the origin. */
@@ -42,10 +45,34 @@ test("dropping an STL on the view adds it as a body you can measure", async ({ p
   await expect(page.getByText("1,000 mm³")).toBeVisible({ timeout: 30_000 });
 });
 
+test("dropping a Fusion file brings its bodies and sketches", async ({ page }) => {
+  test.setTimeout(120_000);
+  // A CC0 Fusion save from cadmpeg's sample set: a 40 × 30 × 10 mm box, a cylinder and sketches on nine planes.
+  const bytes = readFileSync(join(dirname(fileURLToPath(import.meta.url)), "..", "..", "fixtures", "f3d", "sketch_origins.f3d")).toString("base64");
+  await page.goto("/");
+  await expect(page.locator(".bc-view-engine")).toHaveCount(0, { timeout: 60_000 });
+  const box = (await page.getByTestId("view-canvas").boundingBox())!;
+  await page.evaluate(
+    ({ bytes, x, y }) => {
+      const dt = new DataTransfer();
+      dt.items.add(new File([Uint8Array.from(atob(bytes), (c) => c.charCodeAt(0))], "sketch_origins.f3d"));
+      const target = document.querySelector("[data-testid='view-canvas']")!;
+      for (const type of ["dragenter", "dragover", "drop"]) {
+        target.dispatchEvent(new DragEvent(type, { dataTransfer: dt, bubbles: true, cancelable: true, clientX: x, clientY: y }));
+      }
+    },
+    { bytes, x: box.x + box.width / 2, y: box.y + box.height / 2 },
+  );
+  await expect(page.getByText(/Opened 2 bodies and 9 sketches from sketch_origins.f3d/)).toBeVisible({ timeout: 90_000 });
+  await expect(page.getByRole("treeitem", { name: /^Box Hide/ })).toBeVisible();
+  await expect(page.getByRole("treeitem", { name: /^Cyl Hide/ })).toBeVisible();
+  await expect(page.getByRole("treeitem", { name: /BoxSketch/ })).toBeVisible();
+});
+
 test("refuses files it can't open, and more than one model at once", async ({ page }) => {
   await page.goto("/");
   await drop(page, [{ name: "notes.txt", text: "hello" }]);
-  await expect(page.getByText("BetterCad opens .bcad, .stl, .step and .3mf files")).toBeVisible();
+  await expect(page.getByText("BetterCad opens .bcad, .stl, .step, .3mf and Fusion .f3d files")).toBeVisible();
   await drop(page, [
     { name: "a.bcad", text: "{}" },
     { name: "b.bcad", text: "{}" },

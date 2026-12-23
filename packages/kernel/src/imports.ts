@@ -11,6 +11,12 @@ export function importFormat(name: string): ImportFormat | null {
 
 export const isBcad = (name: string) => /\.(bcad|json)$/i.test(name);
 
+/** A Fusion design (#1051): read by the .f3d decoder in its own worker, not by the kernel. */
+export const isF3d = (name: string) => /\.f3[dz]$/i.test(name);
+
+/** Whether a file can be brought into a model: a mesh, a STEP file or a Fusion design. */
+export const canImport = (name: string) => importFormat(name) !== null || isF3d(name);
+
 /** The name a file's body takes: the file name without its extension. */
 export const baseName = (name: string) => name.replace(/\.[^.]+$/, "") || "Imported";
 

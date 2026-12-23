@@ -1,4 +1,11 @@
 {
   "files": [],
-  "references": [{ "path": "packages/ui" }, { "path": "packages/sketch" }, { "path": "packages/electronics" }, { "path": "packages/kernel" }, { "path": "web" }]
+  "references": [
+    { "path": "packages/ui" },
+    { "path": "packages/sketch" },
+    { "path": "packages/electronics" },
+    { "path": "packages/kernel" },
+    { "path": "packages/f3d" },
+    { "path": "web" }
+  ]
 }

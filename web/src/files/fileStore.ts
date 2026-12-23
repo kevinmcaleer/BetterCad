@@ -77,13 +77,20 @@ export interface FileStore {
   remember(handle: FileHandle, info: { name: string; thumbnail?: string }): Promise<void>;
 }
 
-export const OPEN_ACCEPT = [BCAD_EXT, ".json", ".stl", ".step", ".stp", ".3mf"];
+export const OPEN_ACCEPT = [BCAD_EXT, ".json", ".stl", ".step", ".stp", ".3mf", ".f3d", ".f3z"];
 const TYPES: PickerType[] = [{ description: "BetterCad model", accept: { [BCAD_MIME]: [BCAD_EXT], "application/json": [".json"] } }];
 /** Open also takes files to import (#82). */
 const OPEN_TYPES: PickerType[] = [
   {
     description: "BetterCad models, STL, STEP and 3MF",
-    accept: { [BCAD_MIME]: [BCAD_EXT], "application/json": [".json"], "model/stl": [".stl"], "model/step": [".step", ".stp"], "model/3mf": [".3mf"] },
+    accept: {
+      [BCAD_MIME]: [BCAD_EXT],
+      "application/json": [".json"],
+      "model/stl": [".stl"],
+      "model/step": [".step", ".stp"],
+      "model/3mf": [".3mf"],
+      "application/octet-stream": [".f3d", ".f3z"],
+    },
   },
 ];
 const MAX_RECENT = 10;

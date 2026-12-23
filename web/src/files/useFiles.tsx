@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, type RefObject } fro
 import { Banner, Button, Dialog, type MenuEntry } from "@bettercad/ui";
 import { BcadError, fileName, loadBcad, nameFromFile, saveBcad } from "@bettercad/kernel/bcad";
 import { newDoc, newId, type ModelDoc, type Vec3 } from "../state/document";
-import { importFormat, isBcad } from "@bettercad/kernel";
+import { canImport, isBcad } from "@bettercad/kernel";
 import type { View3DHandle } from "../viewport/View3D";
 import { createAutosave, recoverable, type Autosave, type AutosaveRecord } from "./autosave";
 import { RecoverNotice } from "./RecoverNotice";
@@ -411,7 +411,7 @@ export function useFiles(d: FilesDeps) {
   /** A chosen file: a model opens (after asking about unsaved changes); a mesh or STEP file is imported. */
   const show = useCallback(
     async (opened: Opened) => {
-      if (importFormat(opened.name)) return deps.current.onImport([opened.file]);
+      if (canImport(opened.name)) return deps.current.onImport([opened.file]);
       confirmThen(() => load(opened));
     },
     [confirmThen, load],
@@ -421,8 +421,8 @@ export function useFiles(d: FilesDeps) {
   const openFiles = useCallback(
     async (list: File[], at?: Vec3) => {
       const models = list.filter((f) => isBcad(f.name));
-      const imports = list.filter((f) => importFormat(f.name));
-      if (models.length + imports.length < list.length) return deps.current.say("BetterCad opens .bcad, .stl, .step and .3mf files", true);
+      const imports = list.filter((f) => canImport(f.name));
+      if (models.length + imports.length < list.length) return deps.current.say("BetterCad opens .bcad, .stl, .step, .3mf and Fusion .f3d files", true);
       if (models.length > 1 || (models.length && imports.length)) return deps.current.say("Drop one BetterCad file at a time", true);
       if (models[0]) return confirmThen(() => load({ name: models[0]!.name, file: models[0]! }));
       await deps.current.onImport(imports, at);

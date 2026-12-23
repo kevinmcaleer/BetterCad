@@ -74,6 +74,9 @@ import { meshBounds, moveMesh, type BodyMesh, type Bounds } from "../mesh";
 import { KernelError, isKernelError } from "../errors";
 import { between, describe, subShape, type MeasureResult, type TopoRef } from "./measure";
 import { importMeshes, importTriangles, meshSolid, readImport, type ImportedBody, type Progress } from "./imports";
+
+/** Where a file's bodies stand once read (see `readFile`). */
+type ImportPlacing = "each" | "whole" | "file";
 import { skinOf, type Skin } from "../mesh/skin";
 import { closeMeshHoles, eraseMeshFaces, meshFaults, removeMeshLoose, uniteMesh } from "../mesh/repair";
 import { skinShape } from "./skinshape";
@@ -399,20 +402,37 @@ export class ModelBuilder {
 
   /** The document's imported files (base64 by hash), and the bodies read from them, as the file has them. */
   private blobs: Record<string, string> = {};
-  private files = new Map<string, { raw: ImportedBody[]; placed: Partial<Record<"each" | "whole", ImportedBody[]>>; size?: [number, number, number] }>();
+  private files = new Map<string, { raw: ImportedBody[]; placed: Partial<Record<string, ImportedBody[]>>; size?: [number, number, number] }>();
 
   /**
    * A file's bodies, read once. `whole`: they keep their places in the file, the file's bottom centre on the origin.
-   * `each`: every body stands with its own bottom centre on the origin (imports made before `keepLayout`).
+   * `each`: every body stands with its own bottom centre on the origin (imports made before `keepLayout`). `file`: they
+   * stay exactly where the file has them (a Fusion design, so its sketches line up with them). `yUp` turns a file drawn
+   * with Y up a quarter turn about X first, so its Y runs up BetterCad's Z.
    */
-  private readFile(blob: string, format: ImportFormat, data: string, name: string, how: "each" | "whole" = "whole", progress?: Progress): ImportedBody[] {
+  private readFile(
+    blob: string,
+    format: ImportFormat,
+    data: string,
+    name: string,
+    how: ImportPlacing = "whole",
+    progress?: Progress,
+    yUp = false,
+  ): ImportedBody[] {
     let file = this.files.get(blob);
     if (!file) {
       file = { raw: readImport(this.oc, format, fromBase64(data), name, progress), placed: {} };
       this.files.set(blob, file);
     }
-    const done = file.placed[how];
+    const key = yUp ? `${how} y` : how;
+    const done = file.placed[key];
     if (done) return done;
+    if (how === "file") {
+      const turn = { position: { x: 0, y: 0, z: 0 }, rotation: { x: 90, y: 0, z: 0 } };
+      const bodies = file.raw.map((b) => ({ ...b, ...(yUp ? { shape: place(this.oc, b.shape, turn) } : {}), at: { x: 0, y: 0, z: 0 } }));
+      file.placed[key] = bodies;
+      return bodies;
+    }
     // Only the box: a full measure of a mesh's thousands of faces takes seconds, and the build measures it anyway.
     const boxes = file.raw.map((b) => boundingBox(this.oc, b.shape));
     const all = {
@@ -425,7 +445,7 @@ export class ModelBuilder {
       const at = { x: -(box.min[0]! + box.max[0]!) / 2, y: -(box.min[1]! + box.max[1]!) / 2, z: -box.min[2]! };
       return { ...b, shape: place(this.oc, b.shape, { position: at }), at };
     });
-    file.placed[how] = bodies;
+    file.placed[key] = bodies;
     return bodies;
   }
 
@@ -787,7 +807,9 @@ export class ModelBuilder {
       s.built ??= skinShape(this.oc, s.skin);
       return { name: p.name, ...s.built, at: s.at, triangles: s.skin.tris.length / 3 };
     }
-    const b = this.readFile(im.blob, im.format, data ?? "", baseName(p.name), im.keepLayout ? "whole" : "each")[im.index];
+    const b = this.readFile(im.blob, im.format, data ?? "", baseName(p.name), im.inPlace ? "file" : im.keepLayout ? "whole" : "each", undefined, im.yUp)[
+      im.index
+    ];
     if (!b) throw new KernelError("failed", "That body is no longer in the imported file.");
     return b;
   }
