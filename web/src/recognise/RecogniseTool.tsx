@@ -6,6 +6,10 @@ import type { ModelDoc } from "../state/document";
 import type { Engine } from "../viewport/engine";
 import { HoleMarks } from "./holeMarks";
 import { groupText, leftText, summaryText, SCULPTED } from "./holeText";
+import type { FlatSided } from "./rebuild";
+
+/** A size for a message: up to two decimal places, without trailing noughts. */
+const mm = (v: number) => `${Math.round(v * 100) / 100}`;
 
 type Found = Recognition & { open: boolean };
 
@@ -48,6 +52,56 @@ export function RecogniseTool({ part, doc, upTo, parent, call, record, say, view
   const from = useRef({ doc, upTo });
 
   useEscape(true, onClose, ESC.tool + 1);
+
+  // Rebuild (#454): a flat-sided part can be made again as a sketch and an extrude. Read from the drawn triangles,
+  // so it is offered at once, before the holes are found.
+  const [flat, setFlat] = useState<FlatSided | null>(null);
+  const [rebuilding, setRebuilding] = useState(false);
+  useEffect(() => {
+    const placed = view.current?.engine()?.bodyMesh(part.id);
+    if (!placed) return;
+    let live = true;
+    void import("./rebuild").then((m) => {
+      if (live) setFlat(m.flatSided({ positions: placed.mesh.positions, indices: placed.mesh.indices, matrix: placed.matrix }));
+    });
+    return () => {
+      live = false;
+    };
+  }, [view, part.id]);
+  const rebuild = () => {
+    if (!flat || rebuilding) return;
+    setRebuilding(true);
+    void Promise.all([import("./rebuild"), import("../sketch/solver").then((m) => m.loadSolver())]).then(
+      ([m, solver]) => {
+        let made: { body: string; dof: number } | null = null;
+        let why = "";
+        record((d, at) => {
+          const r = m.addRebuilt(d, at, flat, (x) => solver.solve(x), part);
+          if (typeof r === "string") {
+            why = r;
+            return d;
+          }
+          made = r;
+          return r.doc;
+        }, `Rebuild ${part.name}`);
+        const done = made as { body: string; dof: number } | null;
+        if (!done) {
+          setRebuilding(false);
+          return say(why || "The part could not be rebuilt.", true);
+        }
+        select([done.body]);
+        const off = (flat.volume - flat.meshVolume) / flat.meshVolume;
+        const rims =
+          Math.abs(off) > 0.005 ? ` It is ${mm(Math.abs(off) * 100)}% ${off > 0 ? "bigger" : "smaller"} than the mesh, which has rounded or cut rims.` : "";
+        say(`${part.name} is now a sketch and an extrude, ${mm(flat.thickness)} mm thick. Open the sketch to change its outline. The mesh is hidden.${rims}`);
+        onClose();
+      },
+      () => {
+        setRebuilding(false);
+        say("The sketch solver did not load, so the part could not be rebuilt. Try again in a moment.", true);
+      },
+    );
+  };
 
   useEffect(() => {
     setFound(null);
@@ -179,6 +233,21 @@ export function RecogniseTool({ part, doc, upTo, parent, call, record, say, view
           ))}
         </span>
       </FeatureRow>
+      {flat && (
+        <>
+          <PanelNote>
+            This part is a flat outline, {mm(flat.thickness)} mm thick: {flat.what}. Rebuild it to change the outline itself, not only its holes.
+          </PanelNote>
+          <FeatureRow label="Outline">
+            <Button
+              label="Rebuild as a sketch and extrude"
+              title="Make the part again as a sketch with sizes and an Extrude step. The mesh stays, hidden"
+              disabled={rebuilding}
+              onClick={rebuild}
+            />
+          </FeatureRow>
+        </>
+      )}
       {error && <PanelNote tone="error">{error}</PanelNote>}
       {!found && !error && <PanelNote live>Looking for holes in {part.name}. A big mesh takes a few seconds.</PanelNote>}
       {found && gaps && (
