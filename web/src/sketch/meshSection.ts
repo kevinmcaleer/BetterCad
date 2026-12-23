@@ -233,11 +233,8 @@ export function fitOutline(o: Outline, tol: number): Fitted[] {
 /** The most curves one body's cut may bring in: more than this is a scan's outline, which wants reducing or tracing by hand. */
 export const SECTION_LIMIT = 400;
 
-/**
- * The curves where the frame's plane cuts a body, ready for `projectCurves`: each line as its two ends, each arc and
- * circle as points on it, so they are named by their shape as model edges are. Null when the plane misses the body.
- */
-export function sectionCurves(mesh: SectionMesh, frame: Frame, body: string, tol?: number): { curves: ModelCurve[]; outlines: number; said: string } | null {
+/** The fitted pieces of the cut of a body by the frame's plane, in the sketch's X and Y, and how to say what they are. */
+export function sectionFit(mesh: SectionMesh, frame: Frame, tol?: number): { pieces: Fitted[]; outlines: number; what: string } | null {
   const outlines = sectionOutlines(mesh, frame);
   if (!outlines.length) return null;
   // Lines are held to a five-thousandth of the cut's size by default (0.01 mm on a 50 mm part): a mesh's flat faces
@@ -245,30 +242,38 @@ export function sectionCurves(mesh: SectionMesh, frame: Frame, body: string, tol
   let [x0, y0, x1, y1] = [Infinity, Infinity, -Infinity, -Infinity];
   for (const o of outlines) for (const [x, y] of o.pts) [x0, y0, x1, y1] = [Math.min(x0, x), Math.min(y0, y), Math.max(x1, x), Math.max(y1, y)];
   const fit = tol ?? Math.max(1e-3, Math.hypot(x1 - x0, y1 - y0) * 2e-4);
-  const from = { body };
-  const curves: ModelCurve[] = [];
+  const pieces = outlines.flatMap((o) => fitOutline(o, fit));
   const count = { line: 0, arc: 0, circle: 0 };
-  const on = (c: Vec2, r: number, a: number): Vec3 => toWorld(frame, [c[0] + r * Math.cos(a), c[1] + r * Math.sin(a)]);
-  for (const o of outlines)
-    for (const f of fitOutline(o, fit)) {
-      count[f.kind]++;
-      if (f.kind === "line") curves.push({ points: [toWorld(frame, f.a), toWorld(frame, f.b)], from });
-      else if (f.kind === "circle") curves.push({ points: Array.from({ length: 13 }, (_v, k) => on(f.c, f.r, (k / 12) * 2 * Math.PI)), from });
-      else {
-        // From a to b the way that passes mid.
-        const ang = (q: Vec2) => Math.atan2(q[1] - f.c[1], q[0] - f.c[0]);
-        const a0 = ang(f.a);
-        const wrap = (v: number) => ((v % (2 * Math.PI)) + 2 * Math.PI) % (2 * Math.PI);
-        const ccw = wrap(ang(f.mid) - a0) <= wrap(ang(f.b) - a0);
-        const sweep = ccw ? wrap(ang(f.b) - a0) : -wrap(a0 - ang(f.b));
-        const points = Array.from({ length: 9 }, (_v, k) =>
-          k === 0 ? toWorld(frame, f.a) : k === 8 ? toWorld(frame, f.b) : on(f.c, f.r, a0 + (sweep * k) / 8),
-        );
-        curves.push({ points, from });
-      }
-    }
+  for (const f of pieces) count[f.kind]++;
   const some = (n: number, one: string) => (n ? [`${n.toLocaleString("en-GB")} ${one}${n === 1 ? "" : "s"}`] : []);
   const parts = [...some(count.line, "line"), ...some(count.arc, "arc"), ...some(count.circle, "circle")];
-  const said = `Brought in ${parts.length > 1 ? `${parts.slice(0, -1).join(", ")} and ${parts[parts.length - 1]}` : parts[0]}`;
-  return { curves, outlines: outlines.length, said };
+  const what = parts.length > 1 ? `${parts.slice(0, -1).join(", ")} and ${parts[parts.length - 1]}` : parts[0]!;
+  return { pieces, outlines: outlines.length, what };
+}
+
+/**
+ * The curves where the frame's plane cuts a body, ready for `projectCurves`: each line as its two ends, each arc and
+ * circle as points on it, so they are named by their shape as model edges are. Null when the plane misses the body.
+ */
+export function sectionCurves(mesh: SectionMesh, frame: Frame, body: string, tol?: number): { curves: ModelCurve[]; outlines: number; said: string } | null {
+  const cut = sectionFit(mesh, frame, tol);
+  if (!cut) return null;
+  const from = { body };
+  const curves: ModelCurve[] = [];
+  const on = (c: Vec2, r: number, a: number): Vec3 => toWorld(frame, [c[0] + r * Math.cos(a), c[1] + r * Math.sin(a)]);
+  for (const f of cut.pieces) {
+    if (f.kind === "line") curves.push({ points: [toWorld(frame, f.a), toWorld(frame, f.b)], from });
+    else if (f.kind === "circle") curves.push({ points: Array.from({ length: 13 }, (_v, k) => on(f.c, f.r, (k / 12) * 2 * Math.PI)), from });
+    else {
+      // From a to b the way that passes mid.
+      const ang = (q: Vec2) => Math.atan2(q[1] - f.c[1], q[0] - f.c[0]);
+      const a0 = ang(f.a);
+      const wrap = (v: number) => ((v % (2 * Math.PI)) + 2 * Math.PI) % (2 * Math.PI);
+      const ccw = wrap(ang(f.mid) - a0) <= wrap(ang(f.b) - a0);
+      const sweep = ccw ? wrap(ang(f.b) - a0) : -wrap(a0 - ang(f.b));
+      const points = Array.from({ length: 9 }, (_v, k) => (k === 0 ? toWorld(frame, f.a) : k === 8 ? toWorld(frame, f.b) : on(f.c, f.r, a0 + (sweep * k) / 8)));
+      curves.push({ points, from });
+    }
+  }
+  return { curves, outlines: cut.outlines, said: `Brought in ${cut.what}` };
 }

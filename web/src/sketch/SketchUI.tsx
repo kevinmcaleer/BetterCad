@@ -308,12 +308,22 @@ export function SketchBars({ s, ribbon }: { s: SketchSession; ribbon?: boolean }
                   onClick={() => s.setProjectSection(true)}
                 />
               </span>
-              <Button
-                label="As construction"
-                title="Projected edges guide the sketch without making shapes"
-                on={s.projectGuide}
-                onClick={() => s.setProjectGuide(!s.projectGuide)}
-              />
+              {s.projectSection && (
+                <Button
+                  label="Trace"
+                  title="Bring the outline in as lines and arcs of your own to dimension and change, not held to the body"
+                  on={s.projectTrace}
+                  onClick={() => s.setProjectTrace(!s.projectTrace)}
+                />
+              )}
+              {!(s.projectSection && s.projectTrace) && (
+                <Button
+                  label="As construction"
+                  title="Projected edges guide the sketch without making shapes"
+                  on={s.projectGuide}
+                  onClick={() => s.setProjectGuide(!s.projectGuide)}
+                />
+              )}
             </>
           )}
           {!s.ctool && (tool.modes ?? []).length > 1 && (

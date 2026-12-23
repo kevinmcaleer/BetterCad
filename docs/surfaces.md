@@ -119,6 +119,10 @@ The cut is made on the body's drawn triangles (`web/src/sketch/meshSection.ts`, 
 
 Tried on a real machined test part (3,476 triangles, holes, pockets and steps): nine cuts gave 4 to 41 curves each from up to 835 points, with holes as circles and pocket ends as arcs of the right radius. A wavy freeform edge on that part came in as a mix of short arcs and lines.
 
+### Trace: the outline as a sketch of your own
+
+With Section on, **Trace** brings the outline in as ordinary sketch geometry instead of a projection: lines, arcs and circles that are not held to the body, whose ends share points so the outline is a closed profile you can extrude. The constraints that plainly hold are added with it (level, upright, tangent, equal, the same ones AutoConstrain finds, kept only where they take away a degree of freedom), and the whole trace is one undo step. Nothing is dimensioned: add the sizes you care about and change them. This is the first step towards rebuilding a flat-sided mesh as a sketch and an extrude (#454). `traceCurves` is in `packages/sketch/src/auto.ts`, loaded with AutoConstrain.
+
 Limits today: the tolerance is not yours to set; curves that are neither straight nor round come in as short lines and arcs, not splines; a cut of more than 400 curves is refused with a note to reduce the mesh first; and the outline does not follow the body when it changes later (project it again). On a modelled solid the outline is cut from the drawn mesh too, so a round hole reads a touch small, by the display's own tolerance.
 
 ## Analysis
