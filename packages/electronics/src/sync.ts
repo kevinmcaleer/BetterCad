@@ -154,6 +154,8 @@ export function mouthOf(f: FootprintDef): [number, number] | undefined {
 const FACE_WITHIN = 15;
 /** Room kept between a socket's body and the edge it faces, mm. */
 const EDGE_GAP = 0.5;
+/** Room kept between a socket and a part that stops it short of the edge, for tracks to pass, mm. */
+const PART_GAP = 1.5;
 
 /**
  * Turns each of these sockets, where it sits near the board's edge, so its opening faces that edge (#933). A socket
@@ -212,6 +214,9 @@ function faceOut(d: ElectronicsDesign, board: Board, ids: Set<Id>): void {
     const moved = (n: number): Box => ({ x1: box.x1 + out[0] * n, y1: box.y1 + out[1] * n, x2: box.x2 + out[0] * n, y2: box.y2 + out[1] * n });
     const gap = (b: Box) => (out[0] ? (out[0] > 0 ? edge.x2 - b.x2 : b.x1 - edge.x1) : out[1] > 0 ? edge.y2 - b.y2 : b.y1 - edge.y1);
     while (gap(moved(step + 0.5)) >= EDGE_GAP && clear(moved(step + 0.5))) step += 0.5;
+    // A part in the way stops it before the edge: then it keeps back from that part, so tracks still run between them
+    // (the Robot HAT's Qwiic socket, slid up against the Pi header's pads, left a ground pin no way out).
+    if (gap(moved(step)) > EDGE_GAP + 0.5) step = Math.max(0, step - PART_GAP);
     at.rot = rot;
     at.x = round(to.x + out[0] * step);
     at.y = round(to.y + out[1] * step);

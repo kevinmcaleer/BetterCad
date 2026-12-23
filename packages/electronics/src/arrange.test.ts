@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { arrange, type Piece } from "./arrange";
 import { robotBlocksBoard } from "./sampleBlocks";
+import { robotHat } from "./sampleStandards";
 import { lookup } from "./blocks.test";
 import { boardPads } from "./board";
 import { placePart } from "./edit";
@@ -76,6 +77,27 @@ describe("setting clusters out (#933)", () => {
       turned++;
     }
     expect(turned).toBeGreaterThan(1);
+  });
+
+  it("keeps a socket that a part stops short of the edge clear of that part, so tracks still pass", () => {
+    // The Robot HAT's Qwiic socket slides toward the top edge until the Pi header's pads are in its way.
+    const d = robotHat(false).design;
+    const part = d.parts.find((p) => /Qwiic/.test(d.defs[p.def]?.name ?? ""))!;
+    const at = d.board!.placements.find((p) => p.part === part.id)!;
+    const f = packageOf(d, part)!.footprint;
+    const own = turnedBox(footprintBox(f), at.rot);
+    const box = { x1: at.x + own.x1, y1: at.y + own.y1, x2: at.x + own.x2, y2: at.y + own.y2 };
+    const [mx, my] = turn(mouthOf(f)!, at.rot);
+    const pads = boardPads(d)
+      .filter((p) => p.part !== part.id)
+      .map((p) => ({ x: p.at[0], y: p.at[1] }));
+    // Of the other pads in front of its opening, the nearest is at least 1.5 mm off.
+    const ahead = pads
+      .filter((p) => (mx ? p.y > box.y1 && p.y < box.y2 : p.x > box.x1 && p.x < box.x2))
+      .map((p) => (mx > 0 ? p.x - box.x2 : mx < 0 ? box.x1 - p.x : my > 0 ? p.y - box.y2 : box.y1 - p.y))
+      .filter((g) => g > 0);
+    expect(ahead.length).toBeGreaterThan(0);
+    expect(Math.min(...ahead)).toBeGreaterThanOrEqual(1.5);
   });
 
   it("leaves a socket a cable enters from above as it is", () => {

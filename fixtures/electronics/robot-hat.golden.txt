@@ -26,7 +26,5 @@ Nothing.
 Nothing.
 
 ## Board check
-warning silk-pad: R4's name is printed over J2 pad MP. The ink is cut away there.
-warning silk-pad: R5's name is printed over J2 pad MP. The ink is cut away there.
 warning silk-pad: U2's name is printed over C1 pad 2. The ink is cut away there.
 warning track-amps: Tracks on MD1.VM are 0.25 mm wide. VM of Two DC motors (TB6612FNG) carries up to 2.4 A, which needs 1.05 mm.
