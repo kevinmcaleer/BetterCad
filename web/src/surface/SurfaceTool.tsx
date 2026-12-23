@@ -309,12 +309,20 @@ export function SurfacePanel({ x, preview, onCancel }: { x: SurfaceSession; prev
     );
   }
   if (x.tool === "mergeFaces") {
+    const merged = preview?.bodies?.find((b) => b.id === x.part)?.mesh;
+    const after = merged ? merged.faceTris.length - 1 : 0;
+    const count = (n: number) => (n === 1 ? "1 face" : `${n.toLocaleString("en-GB")} faces`);
     return (
       <FeaturePanel title="Merge faces" icon="mergeFaces" cancel={cancel} ok={{ title: "Merge the faces", disabled: !x.part, onClick: () => x.done() }}>
         <FeatureRow label="Body">
           <span>{x.partName ?? "Click a body"}</span>
         </FeatureRow>
         <PanelNote>Faces side by side on the same plane, cylinder or other surface become one face. Works on solids and surfaces.</PanelNote>
+        {x.part && x.faces > 0 ? (
+          <FeatureRow label="Faces">
+            <span role="status">{after > 0 && after < x.faces ? `${count(x.faces)} now, ${count(after)} after` : `${count(x.faces)} now`}</span>
+          </FeatureRow>
+        ) : null}
         {error}
       </FeaturePanel>
     );

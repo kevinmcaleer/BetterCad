@@ -601,6 +601,8 @@ export function useSurface(d: SurfaceDeps) {
     angle,
     setAngle,
     editing: !!editId,
+    /** How many faces the picked body has now, for Merge faces to count from (#881). */
+    faces: part ? Math.max(0, (d.meshes?.get(part)?.mesh.faceTris.length ?? 1) - 1) : 0,
     done,
     edit,
     clear,

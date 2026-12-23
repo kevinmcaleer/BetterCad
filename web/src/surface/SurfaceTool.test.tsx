@@ -2,6 +2,7 @@ import { fireEvent, render, screen, within } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 import { SurfacePanel } from "./SurfaceTool";
 import type { SurfaceSession } from "./useSurface";
+import type { PreviewBody } from "../viewport/engine";
 
 const session = (c: Partial<SurfaceSession>) =>
   ({
@@ -176,6 +177,14 @@ describe("Untrim and Merge faces panels (#878, #881)", () => {
     render(<SurfacePanel x={x} preview={{ bodies: null, busy: false, error: why }} onCancel={() => {}} />);
     expect(screen.getByText("Box 1")).toBeInTheDocument();
     expect(screen.getByText(why)).toBeInTheDocument();
+  });
+  it("Merge faces counts the faces before and after (#881)", () => {
+    const x = session({ tool: "mergeFaces", part: "b", partName: "Box 1", faces: 24 });
+    const mesh = { faceTris: new Uint32Array(11) } as unknown as NonNullable<PreviewBody["mesh"]>;
+    const { rerender } = render(<SurfacePanel x={x} preview={{ bodies: null, busy: true, error: null }} onCancel={() => {}} />);
+    expect(screen.getByRole("status")).toHaveTextContent("24 faces now");
+    rerender(<SurfacePanel x={x} preview={{ bodies: [{ id: "b", mesh }], busy: false, error: null }} onCancel={() => {}} />);
+    expect(screen.getByRole("status")).toHaveTextContent("24 faces now, 10 faces after");
   });
 });
 

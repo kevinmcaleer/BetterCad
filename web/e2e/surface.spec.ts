@@ -151,8 +151,11 @@ test("extend two surfaces until they cross, then trim one along the other", asyn
   await expect(page.getByText("Click the body whose faces to merge.").first()).toBeVisible({ timeout: 20_000 });
   await click(page, 0, -10, 10);
   await expect(page.getByText("No two faces of this body lie on the same surface, so there is nothing to merge.")).toBeVisible({ timeout: 20_000 });
+  await expect(page.getByText("6 faces now", { exact: true })).toBeVisible();
   await click(page, 0, 0, 23);
   await expect(page.getByText(/Enter merges the faces of Surface 1/).first()).toBeVisible();
+  // The panel counts them before OK.
+  await expect(page.getByText("2 faces now, 1 face after")).toBeVisible({ timeout: 20_000 });
   await page.keyboard.press("Enter");
   await expect(page.getByText("Merged the faces of Surface 1 that lie on the same surface")).toBeVisible();
   await expect(page.getByRole("button", { name: /^Merge faces 1, Faces of Surface 1 on the same surface/ })).toBeVisible();
