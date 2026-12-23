@@ -1,3 +1,4 @@
+import { dropBall } from "./pages/stl";
 import { expect, test, type Page } from "@playwright/test";
 
 type View = { __bcView: { project(p: number[]): { x: number; y: number } } };
@@ -98,35 +99,7 @@ test("a 100,000 triangle STL is a body in seconds @journey", async ({ page }) =>
   await page.addInitScript(() => localStorage.removeItem("bettercad.toolbar"));
   await page.goto("/");
   await expect(page.locator(".bc-view-engine")).toHaveCount(0, { timeout: 60_000 });
-  const box = (await page.getByTestId("view-canvas").boundingBox())!;
-  const triangles = await page.evaluate(
-    ({ x, y }) => {
-      // A 40 mm ball: 226 bands of 224 slices, as a binary STL.
-      const bands = 226;
-      const slices = 224;
-      const at = (i: number, j: number) => {
-        const a = (Math.PI * i) / bands;
-        const b = (2 * Math.PI * (j % slices)) / slices;
-        return [20 * Math.sin(a) * Math.cos(b), 20 * Math.sin(a) * Math.sin(b), 20 + 20 * Math.cos(a)];
-      };
-      const tris: number[][][] = [];
-      for (let i = 0; i < bands; i++)
-        for (let j = 0; j < slices; j++) {
-          if (i > 0) tris.push([at(i, j), at(i + 1, j), at(i, j + 1)]);
-          if (i < bands - 1) tris.push([at(i, j + 1), at(i + 1, j), at(i + 1, j + 1)]);
-        }
-      const out = new DataView(new ArrayBuffer(84 + 50 * tris.length));
-      out.setUint32(80, tris.length, true);
-      tris.forEach((t, k) => t.forEach((p, c) => p.forEach((v, d) => out.setFloat32(84 + 50 * k + 12 + 12 * c + 4 * d, v, true))));
-      const dt = new DataTransfer();
-      dt.items.add(new File([out.buffer], "ball.stl"));
-      const target = document.querySelector("[data-testid='view-canvas']")!;
-      for (const type of ["dragenter", "dragover", "drop"])
-        target.dispatchEvent(new DragEvent(type, { dataTransfer: dt, bubbles: true, cancelable: true, clientX: x, clientY: y }));
-      return tris.length;
-    },
-    { x: box.x + box.width / 2, y: box.y + box.height / 2 },
-  );
+  const triangles = await dropBall(page);
   expect(triangles).toBe(100_800);
   await expect(page.getByRole("treeitem", { name: /ball/ })).toBeVisible({ timeout: 30_000 });
 

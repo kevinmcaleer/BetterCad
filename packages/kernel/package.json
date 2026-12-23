@@ -13,6 +13,7 @@
     "@bettercad/electronics": "*",
     "@bettercad/sketch": "*",
     "@bettercad/ui": "*",
+    "manifold-3d": "4.0.0",
     "meshoptimizer": "0.22.0",
     "replicad-opencascadejs": "1.2.1"
   },

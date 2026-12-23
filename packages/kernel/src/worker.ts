@@ -1,5 +1,6 @@
 /// <reference lib="webworker" />
 import wasmUrl from "replicad-opencascadejs/wasm?url";
+import manifoldUrl from "manifold-3d/manifold.wasm?url";
 import { loadOCCT, loadTimes, type OC } from "./occt/oc";
 import { ModelBuilder } from "./occt/model";
 import { reorderWithPicks } from "./occt/repick";
@@ -134,7 +135,12 @@ async function pump() {
     try {
       if (!builder) throw new KernelError("kernel-crashed", "The geometry engine is not running.");
       // A model with a mesh step (#854) needs the mesh tools, loaded the first time one turns up.
-      const doc = (req.params as { doc?: { features?: { type: string }[] } } | undefined)?.doc;
+      const doc = (req.params as { doc?: { features?: { type: string; skin?: boolean }[] } } | undefined)?.doc;
+      // A mesh held as triangles that is combined (#892) needs Manifold: loaded the first time that turns up.
+      if (builder && !builder.meshCombine && doc?.features?.some((f) => f.type === "combine") && doc.features.some((f) => f.type === "import" && f.skin)) {
+        const { loadMeshCombine } = await import("./mesh/combine");
+        builder.meshCombine = await loadMeshCombine(manifoldUrl);
+      }
       if (
         builder &&
         !builder.meshTools &&
