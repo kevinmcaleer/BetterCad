@@ -19,6 +19,7 @@ const STEP: MeshStep = {
   help: ["Click a mesh to thin.", "Set how much to keep, then OK."],
   okTitle: "Thin the mesh",
   cancelTitle: "Leave the mesh as it is",
+  after: (now, value) => (now * value) / 100,
   said: (name, value) => `Thinned ${name} to ${value}% of its triangles`,
   note: "Fewer triangles in the same shape, so a heavy mesh is lighter to work with. Open edges stay where they are. A big mesh takes a few seconds.",
 };

@@ -5489,6 +5489,7 @@ export function Editor({ active = true, model, share: shareToken, sample, frame 
                 <Suspense fallback={null}>
                   <TessellateTool
                     parts={parts}
+                    bodies={kernel.bodies}
                     first={parts.find((p) => selection.includes(p.id))?.id ?? null}
                     view={vp.ref}
                     record={record}
@@ -5502,6 +5503,7 @@ export function Editor({ active = true, model, share: shareToken, sample, frame 
                 <Suspense fallback={null}>
                   <ScaleTool
                     parts={parts}
+                    bodies={kernel.bodies}
                     first={parts.find((p) => selection.includes(p.id))?.id ?? null}
                     view={vp.ref}
                     record={record}
@@ -5515,6 +5517,7 @@ export function Editor({ active = true, model, share: shareToken, sample, frame 
                 <Suspense fallback={null}>
                   <RemeshTool
                     parts={parts}
+                    bodies={kernel.bodies}
                     first={parts.find((p) => selection.includes(p.id))?.id ?? null}
                     view={vp.ref}
                     record={record}
@@ -5528,6 +5531,7 @@ export function Editor({ active = true, model, share: shareToken, sample, frame 
                 <Suspense fallback={null}>
                   <WeldTool
                     parts={parts}
+                    bodies={kernel.bodies}
                     first={parts.find((p) => selection.includes(p.id))?.id ?? null}
                     view={vp.ref}
                     record={record}
@@ -5541,6 +5545,7 @@ export function Editor({ active = true, model, share: shareToken, sample, frame 
                 <Suspense fallback={null}>
                   <SmoothTool
                     parts={parts}
+                    bodies={kernel.bodies}
                     first={parts.find((p) => selection.includes(p.id))?.id ?? null}
                     view={vp.ref}
                     record={record}
@@ -5570,6 +5575,7 @@ export function Editor({ active = true, model, share: shareToken, sample, frame 
                 <Suspense fallback={null}>
                   <ReduceTool
                     parts={parts}
+                    bodies={kernel.bodies}
                     first={parts.find((p) => selection.includes(p.id))?.id ?? null}
                     view={vp.ref}
                     record={record}

@@ -116,6 +116,9 @@ test("an imported STL is thinned with Reduce, then smoothed", async ({ page }) =
   const panel = page.getByRole("group", { name: "Reduce options" });
   // The import is selected, so the tool opens on it.
   await expect(panel.getByText("plate")).toBeVisible({ timeout: 20_000 });
+  // The panel counts the mesh's triangles, and about how many half of them is.
+  const counted = panel.getByRole("status");
+  await expect(counted).toHaveText(/^[\d,]+ now, about [\d,]+ after$/);
   await panel.getByRole("button", { name: "OK" }).click();
   await expect(page.getByText("Thinned plate to 50% of its triangles")).toBeVisible();
   const step = page.getByRole("button", { name: /^Reduce 1, plate thinned to 50% of its triangles/ });
@@ -129,6 +132,7 @@ test("an imported STL is thinned with Reduce, then smoothed", async ({ page }) =
   await page.getByRole("button", { name: /^Smooth/ }).click();
   const smooth = page.getByRole("group", { name: "Smooth options" });
   await expect(smooth.getByText("plate")).toBeVisible({ timeout: 20_000 });
+  await expect(smooth.getByRole("status")).toHaveText(/^[\d,]+ now$/);
   await smooth.getByRole("button", { name: "OK" }).click();
   await expect(page.getByText("Smoothed plate, strength 50%")).toBeVisible();
   await expect(page.getByRole("button", { name: /^Smooth 1, plate smoothed, strength 50%/ })).toBeVisible();

@@ -6,6 +6,8 @@ import type { View3DHandle } from "../viewport/View3D";
 /** What every mesh tool's panel is handed by the editor. */
 export interface MeshToolProps {
   parts: Part[];
+  /** The built bodies, for the triangle count a panel shows before OK (#888, #889). */
+  bodies?: ReadonlyMap<string, { mesh: { indices: { length: number } } }>;
   /** The body picked when the tool opened, if one was. */
   first: string | null;
   view: RefObject<View3DHandle>;
@@ -30,9 +32,18 @@ export interface MeshStep {
   help: [string, string];
   okTitle: string;
   cancelTitle: string;
+  /** About how many triangles the body will have after, from how many it has now and the number typed. */
+  after?: (now: number, value: number) => number;
   said: (name: string, value: number) => string;
   note: string;
 }
+
+const count = (n: number) => n.toLocaleString("en-GB");
+/** Two figures are all an estimate is good for: 46,032 reads as 46,000. */
+const round = (n: number) => {
+  const step = 10 ** Math.max(0, Math.floor(Math.log10(n)) - 1);
+  return Math.round(n / step) * step;
+};
 
 /** A mesh: an imported STL or 3MF, or a body after Tessellate. Reduce, Smooth and Weld work on one. */
 export function notMesh(p: Part): string | null {
@@ -44,7 +55,7 @@ export function notMesh(p: Part): string | null {
  * The panel the mesh tools share (#847): click a body, set one number, OK records the step. The work itself runs in
  * the kernel worker when the step is built.
  */
-export function MeshStepTool({ step, parts, first, view, record, say, onHelp, onClose }: MeshToolProps & { step: MeshStep }) {
+export function MeshStepTool({ step, parts, bodies, first, view, record, say, onHelp, onClose }: MeshToolProps & { step: MeshStep }) {
   const usable = (id: string | null) => {
     const p = parts.find((x) => x.id === id);
     return p && !step.refusal(p) ? p.id : null;
@@ -86,6 +97,11 @@ export function MeshStepTool({ step, parts, first, view, record, say, onHelp, on
   useEffect(() => () => onHelp(null), [onHelp]);
 
   const ok = !!part && value >= step.field.min && value <= step.field.max;
+  // A mesh held as its triangles (#854) is drawn with them, so the drawn count is the mesh's own. A sewn or tessellated
+  // body is drawn from its faces, which is some other number, so it gets no row.
+  const built = part?.imported?.skin ? bodies?.get(part.id) : undefined;
+  const now = built ? built.mesh.indices.length / 3 : 0;
+  const next = ok && now && step.after ? Math.max(0, Math.round(step.after(now, value))) : 0;
   const done = () => {
     if (!part || !ok) return;
     const params = { type: step.type, part: part.id, refs: [], size: value };
@@ -104,6 +120,11 @@ export function MeshStepTool({ step, parts, first, view, record, say, onHelp, on
       <FeatureRow label={step.row}>
         <span>{part?.name ?? step.ask}</span>
       </FeatureRow>
+      {now > 0 ? (
+        <FeatureRow label="Triangles">
+          <span role="status">{next > 0 && next !== now ? `${count(now)} now, about ${count(round(next))} after` : `${count(now)} now`}</span>
+        </FeatureRow>
+      ) : null}
       <NumberField
         id={step.field.id}
         label={step.field.label}
