@@ -106,6 +106,8 @@ describe("mesh section (#898)", () => {
     const r = sectionCurves(prism(slot(10, 4, 24), 8), at(3), "b")!;
     const named = r.curves.map((c) => flattenCurve(at(3), c.points));
     expect(kinds(named)).toBe("arc,arc,line,line");
+    // Each arc bulges outwards, past the straight sides' ends: its middle is 4 mm beyond its centre.
+    for (const c of r.curves) if (c.points.length > 2) expect(Math.abs(c.points[(c.points.length - 1) >> 1]![0])).toBeCloseTo(14, 1);
     // The ends of each curve meet the next: every end point is shared by two curves.
     const ends = r.curves.flatMap((c) => [c.points[0]!, c.points[c.points.length - 1]!]).map((p) => p.map((v) => v.toFixed(4)).join(","));
     for (const e of ends) expect(ends.filter((x) => x === e)).toHaveLength(2);
@@ -140,6 +142,41 @@ describe("mesh section (#898)", () => {
     expect(Math.abs(named.r - Math.sqrt(20 * 20 - 3.1 * 3.1))).toBeLessThan(0.1);
     // Through the poles too, where every facet of the top ring meets at one corner.
     expect(sectionCurves(ball, { origin: [0, 0, 0], x: [1, 0, 0], normal: [0, 1, 0] }, "b")!.said).toBe("Brought in 1 circle");
+  });
+
+  it("never reads the corners of a square notch as an arc", () => {
+    // Found on a real machined part: four corners of a rectangle lie on a circle, and so do a step's.
+    const stepped: [number, number][] = [
+      [0, 0],
+      [30, 0],
+      [30, 10],
+      [24, 10],
+      [24, 14],
+      [18, 14],
+      [18, 10],
+      [6, 10],
+      [6, 13],
+      [0, 13],
+    ];
+    const fit = fitOutline(sectionOutlines(prism(stepped, 8), at(3))[0]!, 0.005);
+    expect(kinds(fit)).toBe(Array(10).fill("line").join(","));
+  });
+
+  it("keeps a straight side out of the coarse fillet it leads into", () => {
+    // A 40 by 20 plate with 5 mm corners drawn as six facets each, so a facet (1.3 mm) is as long as a short side.
+    const corner = (cx: number, cy: number, from: number): [number, number][] =>
+      Array.from({ length: 7 }, (_v, i): [number, number] => [
+        cx + 5 * Math.cos(from + (i / 6) * (Math.PI / 2)),
+        cy + 5 * Math.sin(from + (i / 6) * (Math.PI / 2)),
+      ]);
+    const ring = [...corner(35, 15, 0), ...corner(5, 15, Math.PI / 2), ...corner(5, 5, Math.PI), ...corner(35, 5, 1.5 * Math.PI)];
+    // A 1.5 mm flat let into the top side, beside a corner.
+    ring.splice(7, 0, [33.5, 20], [33.5, 19], [8, 19], [8, 20]);
+    const fit = fitOutline(sectionOutlines(prism(ring, 8), at(3))[0]!, 0.005);
+    const arcs = fit.filter((f) => f.kind === "arc") as { r: number }[];
+    expect(arcs).toHaveLength(4);
+    for (const a of arcs) expect(a.r).toBeCloseTo(5, 3);
+    expect(fit.filter((f) => f.kind === "line")).toHaveLength(8);
   });
 
   it("leaves an open outline open", () => {

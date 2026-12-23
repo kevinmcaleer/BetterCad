@@ -120,83 +120,114 @@ const offLine = (q: Vec2, a: Vec2, b: Vec2) => {
 };
 
 /**
- * Splits an outline into the fewest lines and arcs that stay within `tol` mm of its points: from each start, the
- * longest line or arc that fits, then on from where that ended. A closed outline that is all one circle is a circle.
+ * Whether corners `from` to `to` of an outline are round: on the circle `c`, as closely as a mesh's facets leave them.
+ * A mesh draws a round wall as flat facets of about one width, so along a cut its corners are evenly spaced and sit
+ * on the circle or a little inside it, by up to a facet's sag. So no side may be much longer than the usual one (a
+ * straight side that leads into a fillet is not part of the fillet), none may span more than an eighth of a turn
+ * (the four corners of a square notch lie on a circle too), and the slack is the sag of the longest side.
+ */
+function round(pts: Vec2[], from: number, to: number, c: { c: Vec2; r: number }, tol: number, closed = false): boolean {
+  const sides: number[] = [];
+  for (let k = from; k < (closed ? to + 1 : to); k++) sides.push(dist(pts[k]!, pts[k === to ? from : k + 1]!));
+  const longest = Math.max(...sides);
+  const usual = [...sides].sort((x, y) => x - y)[(sides.length - 1) >> 1]!;
+  if (longest > 2.5 * usual || longest > 2 * c.r * Math.sin(Math.PI / 8)) return false;
+  // A facet's sag is its width squared over eight radii; four times that covers a ball's facets, which curve two ways.
+  const slack = Math.max(tol, Math.min(0.02 * c.r, (longest * longest) / (2 * c.r)));
+  for (let k = from; k <= to; k++) if (Math.abs(dist(pts[k]!, c.c) - c.r) > slack) return false;
+  return true;
+}
+
+/**
+ * Splits an outline into the fewest lines and arcs that follow it. First its corners are found: the longest straight
+ * runs within `tol` mm, which also drops the points a cut leaves along a flat facet. Then runs of four or more corners
+ * that are round (see `round`) become arcs, and a closed outline whose corners are all round is one circle.
  */
 export function fitOutline(o: Outline, tol: number): Fitted[] {
-  let pts = o.pts;
-  const n = pts.length;
-  if (o.closed && n >= 6) {
-    const c = circleFrom3(pts[0]!, pts[Math.floor(n / 3)]!, pts[Math.floor((2 * n) / 3)]!);
-    if (c && pts.every((q) => Math.abs(dist(q, c.c) - c.r) <= tol)) return [{ kind: "circle", c: c.c, r: c.r }];
-  }
-  if (o.closed) {
-    // Start at the sharpest corner, so no line or arc is cut in two by where the outline happened to begin.
-    let best = 0;
-    let sharpest = -1;
-    for (let i = 0; i < n; i++) {
-      const a = pts[(i + n - 1) % n]!;
-      const b = pts[i]!;
-      const c = pts[(i + 1) % n]!;
-      const turn = Math.abs(
-        Math.atan2((b[0] - a[0]) * (c[1] - b[1]) - (b[1] - a[1]) * (c[0] - b[0]), (b[0] - a[0]) * (c[0] - b[0]) + (b[1] - a[1]) * (c[1] - b[1])),
-      );
-      if (turn > sharpest + 1e-9) [sharpest, best] = [turn, i];
-    }
-    pts = [...pts.slice(best), ...pts.slice(0, best), pts[best]!];
-  }
-  const pass = (pts: Vec2[]): { out: Fitted[]; firstEnd: number } => {
-    const out: Fitted[] = [];
+  /** The corners of a run of points: from each, the furthest point a straight line reaches within the tolerance. */
+  const corners = (pts: Vec2[]): Vec2[] => {
+    const out = [pts[0]!];
     let i = 0;
-    let firstEnd = 0;
     while (i < pts.length - 1) {
-      // The longest line from i.
       let line = i + 1;
       while (line + 1 < pts.length) {
-        let ok = true;
+        let ok = dist(pts[i]!, pts[line + 1]!) > tol;
         for (let k = i + 1; k <= line && ok; k++) ok = offLine(pts[k]!, pts[i]!, pts[line + 1]!) <= tol;
         if (!ok) break;
         line++;
       }
-      // The longest arc from i: at least four points, through the first, the middle and the last, turning less than a full circle.
+      out.push(pts[line]!);
+      i = line;
+    }
+    return out;
+  };
+  /** Lines and arcs along corners, and how many corners the first piece took (a true join, to start again from). */
+  const pass = (cs: Vec2[]): { out: Fitted[]; firstEnd: number } => {
+    const out: Fitted[] = [];
+    let i = 0;
+    let firstEnd = 0;
+    while (i < cs.length - 1) {
       let arc = -1;
       let found: { c: Vec2; r: number } | null = null;
-      for (let end = Math.max(i + 3, line + 1); end < pts.length; end++) {
-        const c = circleFrom3(pts[i]!, pts[(i + end) >> 1]!, pts[end]!);
-        if (!c || c.r > 1e5) break;
-        let ok = dist(pts[i]!, pts[end]!) > tol;
-        for (let k = i + 1; k < end && ok; k++) ok = Math.abs(dist(pts[k]!, c.c) - c.r) <= tol;
-        if (!ok) break;
+      for (let end = i + 3; end < cs.length; end++) {
+        const c = circleFrom3(cs[i]!, cs[(i + end) >> 1]!, cs[end]!);
+        if (!c || dist(cs[i]!, cs[end]!) <= tol || !round(cs, i, end, c, tol)) break;
         arc = end;
         found = c;
       }
-      if (found && arc > line) {
-        out.push({ kind: "arc", a: pts[i]!, mid: pts[(i + arc) >> 1]!, b: pts[arc]!, c: found.c, r: found.r });
-        if (!firstEnd) firstEnd = arc;
-        i = arc;
-      } else {
-        out.push({ kind: "line", a: pts[i]!, b: pts[line]! });
-        if (!firstEnd) firstEnd = line;
-        i = line;
+      // A straight side about as long as a facet, leading into the arc or out of it, passes as part of it. It shows
+      // against the circle through the rest: it is off that circle by far more than the rest are.
+      const stray = (lo: number, hi: number, end: number): boolean => {
+        if (hi - lo < 4) return false;
+        const c = circleFrom3(cs[lo]!, cs[(lo + hi) >> 1]!, cs[hi]!);
+        if (!c) return false;
+        let sum = 0;
+        for (let k = lo; k <= hi; k++) sum += (dist(cs[k]!, c.c) - c.r) ** 2;
+        return Math.abs(dist(cs[end]!, c.c) - c.r) > Math.max(tol, 3 * Math.sqrt(sum / (hi - lo + 1)));
+      };
+      if (found && stray(i + 1, arc, i)) found = null;
+      else if (found && stray(i, arc - 1, arc)) {
+        arc--;
+        found = circleFrom3(cs[i]!, cs[(i + arc) >> 1]!, cs[arc]!);
       }
+      if (found) out.push({ kind: "arc", a: cs[i]!, mid: cs[(i + arc) >> 1]!, b: cs[arc]!, c: found.c, r: found.r });
+      else out.push({ kind: "line", a: cs[i]!, b: cs[i + 1]! });
+      i = found ? arc : i + 1;
+      if (!firstEnd) firstEnd = i;
     }
     return { out, firstEnd };
   };
-  const first = pass(pts);
-  // Round a smooth closed outline (a slot) there is no corner to start from, so the first piece may be the tail of
-  // one that began before it. Where that piece ended is a true join: start again from there.
-  if (!o.closed || first.out.length < 2) return first.out;
-  let ring = pts.slice(0, -1);
-  let best = first;
-  let last = first;
-  // Each new start is the end of a whole piece, so it settles in a round or two.
-  for (let round = 0; round < 3; round++) {
+  if (!o.closed) return pass(corners(o.pts)).out;
+
+  // Closed: start at the sharpest turn, so no line is cut in two by where the outline happened to begin.
+  const n = o.pts.length;
+  let best = 0;
+  let sharpest = -1;
+  for (let i = 0; i < n; i++) {
+    const [a, b, c] = [o.pts[(i + n - 1) % n]!, o.pts[i]!, o.pts[(i + 1) % n]!];
+    const turn = Math.abs(
+      Math.atan2((b[0] - a[0]) * (c[1] - b[1]) - (b[1] - a[1]) * (c[0] - b[0]), (b[0] - a[0]) * (c[0] - b[0]) + (b[1] - a[1]) * (c[1] - b[1])),
+    );
+    if (turn > sharpest + 1e-9) [sharpest, best] = [turn, i];
+  }
+  // The corners, without the start said twice.
+  let ring = corners([...o.pts.slice(best), ...o.pts.slice(0, best), o.pts[best]!]).slice(0, -1);
+  if (ring.length >= 6) {
+    const m = ring.length;
+    const c = circleFrom3(ring[0]!, ring[Math.floor(m / 3)]!, ring[Math.floor((2 * m) / 3)]!);
+    if (c && round(ring, 0, m - 1, c, tol, true)) return [{ kind: "circle", c: c.c, r: c.r }];
+  }
+  // Round a smooth outline (a slot) there is no sharp turn to start from, so the first piece may be the tail of one
+  // that began before it. Where that piece ended is a true join: start again from there, and it settles in a round or two.
+  let fit = pass([...ring, ring[0]!]);
+  let last = fit;
+  for (let round = 0; round < 3 && last.out.length > 1; round++) {
     const from = last.firstEnd % ring.length;
     ring = [...ring.slice(from), ...ring.slice(0, from)];
     last = pass([...ring, ring[0]!]);
-    if (last.out.length < best.out.length) best = last;
+    if (last.out.length < fit.out.length) fit = last;
   }
-  return best.out;
+  return fit.out;
 }
 
 /** The most curves one body's cut may bring in: more than this is a scan's outline, which wants reducing or tracing by hand. */
@@ -209,11 +240,11 @@ export const SECTION_LIMIT = 400;
 export function sectionCurves(mesh: SectionMesh, frame: Frame, body: string, tol?: number): { curves: ModelCurve[]; outlines: number; said: string } | null {
   const outlines = sectionOutlines(mesh, frame);
   if (!outlines.length) return null;
-  // Within a four-hundredth of the cut's size by default (0.1 mm on a 40 mm part), which is about how far a mesh's
-  // facets sit from the round shape they stand for, and never tighter than 0.02 mm.
+  // Lines are held to a five-thousandth of the cut's size by default (0.01 mm on a 50 mm part): a mesh's flat faces
+  // cut dead straight. Round runs get the slack their facets need on top (see `round`).
   let [x0, y0, x1, y1] = [Infinity, Infinity, -Infinity, -Infinity];
   for (const o of outlines) for (const [x, y] of o.pts) [x0, y0, x1, y1] = [Math.min(x0, x), Math.min(y0, y), Math.max(x1, x), Math.max(y1, y)];
-  const fit = tol ?? Math.max(0.02, Math.hypot(x1 - x0, y1 - y0) * 2.5e-3);
+  const fit = tol ?? Math.max(1e-3, Math.hypot(x1 - x0, y1 - y0) * 2e-4);
   const from = { body };
   const curves: ModelCurve[] = [];
   const count = { line: 0, arc: 0, circle: 0 };
