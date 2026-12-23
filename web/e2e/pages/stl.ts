@@ -1,17 +1,17 @@
 import type { Page } from "@playwright/test";
 
 /**
- * Drops a binary STL of a 40 mm ball on the view, standing on the floor at the origin: `bands` rings of `slices`
+ * Drops a binary STL of a ball of radius `r` mm on the view, where it lands standing on the floor at the origin: `bands` rings of `slices`
  * triangles pairs. 226 by 224 is 100,800 triangles. Hands back how many triangles it has.
  */
-export async function dropBall(page: Page, bands = 226, slices = 224, name = "ball.stl"): Promise<number> {
+export async function dropBall(page: Page, r = 20, bands = 226, slices = 224, name = "ball.stl"): Promise<number> {
   const box = (await page.getByTestId("view-canvas").boundingBox())!;
   return page.evaluate(
-    ({ x, y, bands, slices, name }) => {
+    ({ x, y, r, bands, slices, name }) => {
       const at = (i: number, j: number) => {
         const a = (Math.PI * i) / bands;
         const b = (2 * Math.PI * (j % slices)) / slices;
-        return [20 * Math.sin(a) * Math.cos(b), 20 * Math.sin(a) * Math.sin(b), 20 + 20 * Math.cos(a)];
+        return [r * Math.sin(a) * Math.cos(b), r * Math.sin(a) * Math.sin(b), r + r * Math.cos(a)];
       };
       const tris: number[][][] = [];
       for (let i = 0; i < bands; i++)
@@ -29,6 +29,6 @@ export async function dropBall(page: Page, bands = 226, slices = 224, name = "ba
         target.dispatchEvent(new DragEvent(type, { dataTransfer: dt, bubbles: true, cancelable: true, clientX: x, clientY: y }));
       return tris.length;
     },
-    { x: box.x + box.width / 2, y: box.y + box.height / 2, bands, slices, name },
+    { x: box.x + box.width / 2, y: box.y + box.height / 2, r, bands, slices, name },
   );
 }
