@@ -1,5 +1,5 @@
 import { sketchView } from "../sketchView";
-import { REMESH_LIMIT, remeshCount } from "../mesh/remesh";
+import { REMESH_LIMIT, REMESH_SKIN_LIMIT, remeshCount } from "../mesh/remesh";
 import type { TopoDS_Shape } from "replicad-opencascadejs";
 import type { OC } from "./oc";
 import {
@@ -292,13 +292,13 @@ function movedMeasure(m: Skin["measure"], by: Mat4, bbox: Bounds): Measure {
 }
 
 /** One mesh step run on triangles. */
-function meshStep(tools: MeshTools, t: Float32Array, o: BodyOp): Float32Array {
+function meshStep(tools: MeshTools, t: Float32Array, o: BodyOp, limit = REMESH_LIMIT): Float32Array {
   if (o.op === "smooth") return tools.smooth(t, o.size ?? 50).triangles;
   if (o.op === "weld") return tools.weld(t, o.size ?? 0.01).triangles;
   if (o.op === "scale") return tools.scale(t, (o.size ?? 100) / 100).triangles;
   if (o.op === "remesh") {
     const n = remeshCount(t, o.size ?? 2);
-    if (n > REMESH_LIMIT)
+    if (n > limit)
       throw new KernelError("failed", `That edge length would make about ${Math.round(n / 1000) * 1000} triangles, too many to work with. Use a longer one.`);
     return tools.remesh(t, o.size ?? 2).triangles;
   }
@@ -584,7 +584,8 @@ export class ModelBuilder {
   private meshOp(p: Part, t: Float32Array, o: BodyOp, quality: Quality): Float32Array {
     if (MESH_STEP[o.op]) {
       if (!this.meshTools) throw new KernelError("failed", "The mesh tools are still loading. Try again in a moment.");
-      return meshStep(this.meshTools, t, o);
+      // Held as triangles, the result is never sewn, so Remesh can make many more of them.
+      return meshStep(this.meshTools, t, o, p.imported?.skin ? REMESH_SKIN_LIMIT : REMESH_LIMIT);
     }
     if (o.op === "closeHoles") return closeMeshHoles(t, o.size).triangles;
     if (o.op === "removeLoose") return removeMeshLoose(t, o.size).triangles;

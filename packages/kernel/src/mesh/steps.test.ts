@@ -105,6 +105,17 @@ describe("Remesh as a timeline step (#889)", () => {
     expect(after).toMatchObject({ closed: true, outward: true, shells: 1, problems: [] });
     expect(after.volume).toBeCloseTo(320, 1);
   }, 120_000);
+  it("makes more than 50,000 triangles on a mesh held as triangles, which an import sewn into faces is refused", () => {
+    const doc = addFinish(thin(), { type: "remesh", part: "m", refs: [], size: 0.12 }, "r1");
+    // An import from before meshes were held as triangles: its result would have to be sewn.
+    const sewn = { ...doc, features: doc.features.map((f) => (f.type === "import" ? { ...f, skin: undefined } : f)) };
+    expect(builder().build(sewn).failed[0]?.[1]).toMatch(/too many to work with/);
+    const r = builder().build(doc);
+    expect(r.failed).toEqual([]);
+    expect(r.bodies[0]!.mesh.indices.length / 3).toBeGreaterThan(50_000);
+    expect(r.bodies[0]!.measure.solids).toBe(1);
+    expect(r.bodies[0]!.measure.volume).toBeCloseTo(320, 1);
+  }, 300_000);
   it("says what is wrong: a length out of range, too many triangles, a body that is no mesh", () => {
     expect([...build(addFinish(thin(), { type: "remesh", part: "m", refs: [], size: 0 }, "r1")).failed.values()]).toEqual([
       "Set the edge length between 0.1 mm and 50 mm",
