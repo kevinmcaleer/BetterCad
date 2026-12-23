@@ -64,6 +64,8 @@ Not built yet: triangles that cross each other (overlaps), normals stored in the
 
 ## Mesh tools
 
+A mesh comes in as its triangles, so a big one is on screen and measured in seconds. Tools that need a solid's faces (Fillet, Combine, Split, Recognise features) work on a mesh of up to about 30,000 faces; on a bigger one they ask you to use Reduce first.
+
 The Mesh group on the Surface tab holds the tools that work on a body as triangles: an imported STL or 3MF, or any body after Tessellate.
 
 | Tool | What it does |
@@ -97,6 +99,7 @@ Plane cut (#887) is Split body, not a tool of its own: a sewn mesh is a body of 
 
 ## How it's built
 
+- An imported STL or 3MF is held as its triangles (#854). `packages/kernel/src/mesh/skin.ts` works the body out from them with no OpenCascade: corners welded, flat and repeated triangles left out, faces turned the right way out, flat runs of triangles grouped into faces, and the volume, area and centre measured. That is what is drawn, measured and checked, so 250,000 triangles take about 2 seconds where sewing 100,000 took three minutes. The OpenCascade body is built only when a tool needs it (Fillet, Combine, Recognise features, Split), by `skinShape` in `occt/skinshape.ts`, one flat face per group with shared edges, so the faces, edges and corners keep the numbers they are drawn with. OpenCascade can't hold a mesh of more than about 30,000 faces (`SKIN_FACE_LIMIT`): such a mesh stays drawn, and the step that needed the body says to reduce it first. Imports made before this keep the sewn body (`skin` is not set on their import step), so the faces their later steps picked keep their numbers.
 - A surface body is a part with `sheet` (`SheetSpec` in `packages/kernel/src/document.ts`): the body and faces it was taken from, by number and by name (#47), the offset, and where the source stood when it was made. The `surface` feature makes one; `thicken` is a body op like Shell.
 - `packages/kernel/src/occt/surfaces.ts` holds the geometry: `sheetOf` (copy and offset), `thicken`, `patch`, `stitch`, `trim`, `untrim`, `mergeFaces`, `extend`, `ruledFrom`, `withoutFaces`, `isSurface` and `openEdges`.
 - Patch and Unstitch are `surface` features with `how` set; Unstitch also puts an `unface` op on the body it opens. Stitch is a `combine` feature whose tools have `op: "stitch"`, so the joined surfaces are used up the way Combine uses its tools.

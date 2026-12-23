@@ -253,6 +253,8 @@ export interface ImportSpec {
   mesh: boolean;
   /** The file's bodies keep their places in it (see `ImportFeature.keepLayout`). */
   keepLayout?: boolean;
+  /** A mesh held as triangles (see `ImportFeature.skin`). */
+  skin?: boolean;
 }
 
 /** One boolean made into a part by a later step (the step's id, so a failure lands on its tile). */
@@ -891,6 +893,13 @@ export interface ImportFeature extends FeatureBase {
    * centre at `position`. Imports made before this (left out) stand each body on its own, all at `position`.
    */
   keepLayout?: boolean;
+  /**
+   * An STL or 3MF held as triangles (#854): drawn, measured and put through mesh steps without OpenCascade, which is
+   * built only when a solid tool needs the body. Its faces are the flat runs of its triangles, numbered by the first
+   * triangle of each. Imports made before this (left out) are sewn as they always were, so the faces their later
+   * steps picked keep their numbers.
+   */
+  skin?: boolean;
 }
 /**
  * Convert (#448): an imported mesh body made editable. It makes a new body from the mesh as it stood, with the holes
@@ -1598,7 +1607,14 @@ export function build(doc: ModelDoc, upTo = doc.features.length): Build {
             hidden: false,
             position: { ...f.position },
             size: { x: 0, y: 0, z: 0 },
-            imported: { blob: f.blob, format: f.format, index, mesh: f.format !== "step", ...(f.keepLayout ? { keepLayout: true } : {}) },
+            imported: {
+              blob: f.blob,
+              format: f.format,
+              index,
+              mesh: f.format !== "step",
+              ...(f.keepLayout ? { keepLayout: true } : {}),
+              ...(f.skin && f.format !== "step" ? { skin: true } : {}),
+            },
           });
         });
         break;
@@ -3862,7 +3878,14 @@ export function addImport(doc: ModelDoc, p: ImportParams, id = newId("f"), at?: 
   const { data, ...rest } = p;
   const blobs = doc.blobs?.[p.blob] ? doc.blobs : { ...doc.blobs, [p.blob]: data };
   // New imports keep the file's layout: a STEP assembly looks as it did in the app that made it.
-  return insert({ ...doc, blobs }, at, { id, type: "import", name: nextFeatureName(doc, "import"), ...rest, keepLayout: true });
+  return insert({ ...doc, blobs }, at, {
+    id,
+    type: "import",
+    name: nextFeatureName(doc, "import"),
+    ...rest,
+    keepLayout: true,
+    ...(p.format !== "step" ? { skin: true } : {}),
+  });
 }
 
 export type DecalParams = Omit<DecalFeature, "id" | "name" | "type" | "suppressed" | "exprs" | "component">;

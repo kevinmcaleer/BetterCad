@@ -69,10 +69,12 @@ import { opMoves, undoMove } from "../pattern";
 import { match, signature, type Sig } from "./repick";
 import { DEFAULT_INFILL, SHELL_MM, estimateWeight, materialOf } from "../print/materials";
 import { scaledTo, shellAndInfill, type MassMethod, type MassProps, type VolumeProps } from "../mass";
-import { moveMesh, type BodyMesh } from "../mesh";
+import { meshBounds, moveMesh, type BodyMesh, type Bounds } from "../mesh";
 import { KernelError, isKernelError } from "../errors";
 import { between, describe, subShape, type MeasureResult, type TopoRef } from "./measure";
-import { importTriangles, meshSolid, readImport, type ImportedBody, type Progress } from "./imports";
+import { importMeshes, importTriangles, meshSolid, readImport, type ImportedBody, type Progress } from "./imports";
+import { skinOf, type Skin } from "../mesh/skin";
+import { skinShape } from "./skinshape";
 import { findMates, type Mate } from "./mates";
 import { findClashes, moved, overlapsAt, type Clash } from "./clashes";
 import type { projectView } from "./project";
@@ -80,7 +82,7 @@ import type { ModelView, ModelViewRequest, ViewSource } from "../view";
 import { DEFLECTION, triangles } from "./export";
 import { meshTree, type MeshTree } from "../collide";
 import { sweepClashes, type SweepOptions, type SweepResult } from "../sweep";
-import { linkTransforms, mat4InvertRigid, placeMatrix } from "../pose";
+import { linkTransforms, mat4InvertRigid, placeMatrix, type Mat4 } from "../pose";
 import { resolvePose } from "../drivelinks";
 import { catalogueShape, gatheredShape } from "./catalogue";
 import { drawnBody } from "@bettercad/electronics/pcb/bodies";
@@ -267,6 +269,26 @@ function welded(t: Float32Array): Float32Array {
 /** The steps that work on a mesh's triangles (#854), by the name each goes by. */
 const MESH_STEP: Partial<Record<string, string>> = { reduce: "Reduce", smooth: "Smooth", weld: "Weld", remesh: "Remesh", scale: "Scale" };
 
+/** A skin's numbers where the body stands: `by` turns and moves it, so the centre and the inertia's axes go with it. */
+function movedMeasure(m: Skin["measure"], by: Mat4, bbox: Bounds): Measure {
+  const r = (i: number, j: number) => by[j * 4 + i]!;
+  const c = m.centroid;
+  const centroid = [0, 1, 2].map((i) => r(i, 0) * c[0] + r(i, 1) * c[1] + r(i, 2) * c[2] + by[12 + i]!) as Measure["centroid"];
+  // I' = R I Rᵀ, with I as [xx, yy, zz, xy, xz, yz].
+  const [xx, yy, zz, xy, xz, yz] = m.inertia;
+  const I = [
+    [xx, xy, xz],
+    [xy, yy, yz],
+    [xz, yz, zz],
+  ];
+  const at = (i: number, j: number) => {
+    let sum = 0;
+    for (let a = 0; a < 3; a++) for (let b = 0; b < 3; b++) sum += r(i, a) * I[a]![b]! * r(j, b);
+    return sum;
+  };
+  return { ...m, centroid, inertia: [at(0, 0), at(1, 1), at(2, 2), at(0, 1), at(0, 2), at(1, 2)], bbox };
+}
+
 /** One mesh step run on triangles. */
 function meshStep(tools: MeshTools, t: Float32Array, o: BodyOp): Float32Array {
   if (o.op === "smooth") return tools.smooth(t, o.size ?? 50).triangles;
@@ -395,6 +417,27 @@ export class ModelBuilder {
 
   /** What an import would bring in (#82): its bodies' names, and which are open meshes. */
   inspect(p: { name: string; format: ImportFormat; blob: string; data: string }, progress?: Progress): ImportInfo {
+    if (p.format !== "step") {
+      // A mesh is read as triangles (#854): nothing is sewn, so this takes a moment even for a big file.
+      const file = this.skinFile(p.blob, p.format, p.data, baseName(p.name));
+      const size = file.bodies.length
+        ? ([0, 1, 2].map((k) => Math.round((file.all.max[k]! - file.all.min[k]!) * 1000) / 1000) as [number, number, number])
+        : undefined;
+      // Each mesh takes its share of the bar by its triangles.
+      const total = file.bodies.reduce((n, b) => n + b.triangles.length, 0) || 1;
+      let before = 0;
+      return {
+        bodies: file.bodies.map((b, i) => {
+          const from = before;
+          const share = b.triangles.length / total;
+          before += b.triangles.length;
+          const s = this.skinOfFile(p.blob, p.format, p.data, baseName(p.name), i, "whole", progress && ((f) => progress(from / total + f * share))).skin;
+          progress?.(before / total);
+          return { name: b.name, open: s.measure.solids !== 1, triangles: b.triangles.length / 9 };
+        }),
+        ...(size ? { size } : {}),
+      };
+    }
     const bodies = this.readFile(p.blob, p.format, p.data, baseName(p.name), "whole", progress);
     const size = this.files.get(p.blob)?.size;
     return { bodies: bodies.map((b) => ({ name: b.name, open: b.open, triangles: b.triangles })), ...(size ? { size } : {}) };
@@ -433,7 +476,7 @@ export class ModelBuilder {
         open: !!made.body.mesh.open,
       };
     }
-    const b = this.importedShape(p);
+    const b = p.imported.skin ? this.skinEntry(p) : this.importedShape(p);
     const data = this.blobs[p.imported.blob];
     const t = data ? importTriangles(p.imported.format, fromBase64(data), p.imported.index) : null;
     if (!t) throw new KernelError("failed", "The imported file is missing from this model.");
@@ -450,7 +493,7 @@ export class ModelBuilder {
         (v) => fromPartLocal(v, place),
         (v) => fromPartLocal(v, place, true),
       ),
-      open: b.open,
+      open: "skin" in b ? b.skin.measure.solids !== 1 : b.open,
     };
   }
 
@@ -475,7 +518,7 @@ export class ModelBuilder {
         const file = check(t);
         const tidied = { flipped: count("flipped"), insideOut: count("insideOut"), flat: count("sliver"), repeated: count("duplicate") };
         if (tidied.flipped || tidied.insideOut || tidied.flat || tidied.repeated) report.tidied = tidied;
-        if (!m.open && !elements(this.oc, made.shape, "solid").length) report.unsewn = true;
+        if (!m.open && !made.body.measure.solids) report.unsewn = true;
       }
     }
     return report;
@@ -490,11 +533,17 @@ export class ModelBuilder {
    * the sewn body.
    */
   private meshAfter(p: Part, ops: BodyOp[]): { shape: TopoDS_Shape; open: boolean } {
-    const im = this.importedShape(p);
+    const t = this.meshTriangles(p, ops);
+    return p.imported!.skin ? skinShape(this.oc, skinOf(t)) : meshSolid(this.oc, t);
+  }
+
+  /** The triangles of an imported mesh after its mesh steps, in the body's own coordinates. */
+  private meshTriangles(p: Part, ops: BodyOp[]): Float32Array {
+    const im = p.imported!.skin ? this.skinEntry(p) : this.importedShape(p);
     const data = this.blobs[p.imported!.blob];
     const file = data ? importTriangles(p.imported!.format, fromBase64(data), p.imported!.index) : null;
     if (!file) throw new KernelError("failed", "The imported file is missing from this model.");
-    if (!this.meshTools) throw new KernelError("failed", "The mesh tools are still loading. Try again in a moment.");
+    if (ops.length && !this.meshTools) throw new KernelError("failed", "The mesh tools are still loading. Try again in a moment.");
     const at = im.at ?? { x: 0, y: 0, z: 0 };
     let t = new Float32Array(file.length);
     for (let i = 0; i < file.length; i += 3) {
@@ -502,8 +551,117 @@ export class ModelBuilder {
       t[i + 1] = file[i + 1]! + at.y;
       t[i + 2] = file[i + 2]! + at.z;
     }
-    for (const o of ops) t = meshStep(this.meshTools, t, o);
-    return meshSolid(this.oc, t);
+    for (const o of ops) t = meshStep(this.meshTools!, t, o);
+    return t;
+  }
+
+  /** Imported meshes held as triangles (#854), by their file: each body's triangles and box as the file has them. */
+  private skinFiles = new Map<string, { bodies: { name: string; triangles: Float32Array; box: Bounds }[]; all: Bounds }>();
+  /** Their skins, standing on their own origin, by file, body and layout; and the OpenCascade body once one is asked for. */
+  private skinsMade = new Map<string, { skin: Skin; at: { x: number; y: number; z: number }; built?: { shape: TopoDS_Shape; open: boolean } }>();
+
+  private skinFile(blob: string, format: ImportFormat, data: string, name: string) {
+    let file = this.skinFiles.get(blob);
+    if (!file) {
+      const bodies = importMeshes(format, fromBase64(data), name).map((m) => {
+        const box: Bounds = { min: [Infinity, Infinity, Infinity], max: [-Infinity, -Infinity, -Infinity] };
+        const t = m.triangles;
+        for (let i = 0; i < t.length; i++) {
+          const k = i % 3;
+          if (t[i]! < box.min[k]!) box.min[k] = t[i]!;
+          if (t[i]! > box.max[k]!) box.max[k] = t[i]!;
+        }
+        return { ...m, box };
+      });
+      if (!bodies.length) throw new KernelError("failed", "That file has no shapes in it.");
+      const all: Bounds = {
+        min: [0, 1, 2].map((k) => Math.min(...bodies.map((b) => b.box.min[k]!))) as Bounds["min"],
+        max: [0, 1, 2].map((k) => Math.max(...bodies.map((b) => b.box.max[k]!))) as Bounds["max"],
+      };
+      file = { bodies, all };
+      this.skinFiles.set(blob, file);
+    }
+    return file;
+  }
+
+  private skinOfFile(blob: string, format: ImportFormat, data: string, name: string, index: number, how: "each" | "whole", progress?: Progress) {
+    const key = `${blob}|${index}|${how}`;
+    let made = this.skinsMade.get(key);
+    if (!made) {
+      const file = this.skinFile(blob, format, data, name);
+      const b = file.bodies[index];
+      if (!b) throw new KernelError("failed", "That body is no longer in the imported file.");
+      // Stood on its own origin by the same rule as a sewn import: the middle of the box's floor.
+      const box = how === "whole" ? file.all : b.box;
+      const at = { x: -(box.min[0] + box.max[0]) / 2, y: -(box.min[1] + box.max[1]) / 2, z: -box.min[2] };
+      const t = new Float32Array(b.triangles.length);
+      for (let i = 0; i < t.length; i += 3) {
+        t[i] = b.triangles[i]! + at.x;
+        t[i + 1] = b.triangles[i + 1]! + at.y;
+        t[i + 2] = b.triangles[i + 2]! + at.z;
+      }
+      made = { skin: skinOf(t, progress), at };
+      this.skinsMade.set(key, made);
+    }
+    return made;
+  }
+
+  /** The skin of an imported body held as triangles, as the file gave it. */
+  private skinEntry(p: Part) {
+    const im = p.imported!;
+    const data = this.blobs[im.blob];
+    if (!data && !this.skinFiles.has(im.blob)) throw new KernelError("failed", "The imported file is missing from this model.");
+    return this.skinOfFile(im.blob, im.format, data ?? "", baseName(p.name), im.index, im.keepLayout ? "whole" : "each");
+  }
+
+  /**
+   * A mesh held as triangles with nothing but mesh steps on it (#854): drawn and measured from the triangles alone.
+   * Its OpenCascade body is built the first time something asks for `shape`, and not before. Null for any other part.
+   */
+  private light(p: Part, why?: string): Solid | null {
+    const all = p.ops ?? [];
+    if (!p.imported?.skin || !p.imported.mesh || p.copy || p.pcb) return null;
+    // `why`: the mesh is too big for the step after its mesh steps. It is drawn as it stood, and that step says why.
+    const stop = all.findIndex((o) => !MESH_STEP[o.op]);
+    if (stop >= 0 && why === undefined) return null;
+    const ops = stop >= 0 ? all.slice(0, stop) : all;
+    const failures: [string, string][] = [];
+    let skin: Skin;
+    let built: { shape: TopoDS_Shape; open: boolean } | undefined;
+    const entry = this.skinEntry(p);
+    if (!ops.length) skin = entry.skin;
+    else {
+      // Each step in turn; one that can't be made is left out, as on any body.
+      let t = this.meshTriangles(p, []);
+      for (const o of ops) {
+        try {
+          if (!this.meshTools) throw new KernelError("failed", "The mesh tools are still loading. Try again in a moment.");
+          t = meshStep(this.meshTools, t, o);
+        } catch (e) {
+          failures.push([o.feature, isKernelError(e) ? e.message : "That step could not be made."]);
+        }
+      }
+      skin = skinOf(t);
+    }
+    const r = p.rotation ?? { x: 0, y: 0, z: 0 };
+    const by = placeMatrix([p.position.x, p.position.y, p.position.z], [r.x, r.y, r.z]);
+    const mesh = moveMesh(skin.mesh, by);
+    // An imported mesh with gaps is still drawn and handled as the solid it stands for; Check geometry finds the gaps.
+    delete mesh.open;
+    const body = { mesh, measure: movedMeasure(skin.measure, by, meshBounds(mesh)), names: undefined };
+    const oc = this.oc;
+    const local = () => (ops.length ? (built ??= skinShape(oc, skin)) : (entry.built ??= skinShape(oc, skin)));
+    let placed: TopoDS_Shape | undefined;
+    return {
+      get shape() {
+        return (placed ??= place(oc, local().shape, { position: p.position, rotation: p.rotation }));
+      },
+      body,
+      bytes: bodyBytes(body),
+      faces: null,
+      failures: stop >= 0 ? [...failures, [all[stop]!.feature, why!]] : failures,
+      recovered: [],
+    };
   }
 
   /** An imported body. */
@@ -511,6 +669,11 @@ export class ModelBuilder {
     const im = p.imported!;
     const data = this.blobs[im.blob];
     if (!data && !this.files.has(im.blob)) throw new KernelError("failed", "The imported file is missing from this model.");
+    if (im.skin) {
+      const s = this.skinEntry(p);
+      s.built ??= skinShape(this.oc, s.skin);
+      return { name: p.name, ...s.built, at: s.at, triangles: s.skin.tris.length / 3 };
+    }
     const b = this.readFile(im.blob, im.format, data ?? "", baseName(p.name), im.keepLayout ? "whole" : "each")[im.index];
     if (!b) throw new KernelError("failed", "That body is no longer in the imported file.");
     return b;
@@ -535,6 +698,9 @@ export class ModelBuilder {
       this.cache.delete(k);
       this.cache.set(k, hit);
       this.times.push({ feature: base, ms: 0, cached: true }, ...(p.ops ?? []).map((o) => ({ feature: o.feature, ms: 0, cached: true })));
+    } else if ((hit = this.light(p) ?? undefined)) {
+      this.cache.set(k, hit);
+      this.times.push({ feature: p.ops?.at(-1)?.feature ?? base, ms: 0, cached: false });
     } else {
       let t = performance.now();
       const lap = (feature: string, cached = false) => {
@@ -581,7 +747,16 @@ export class ModelBuilder {
         if (kept.faces) namer.add(local, kept.faces);
         else namer.off = true;
       } else if (p.imported) {
-        const im = this.importedShape(p);
+        let im: ImportedBody;
+        try {
+          im = this.importedShape(p);
+        } catch (e) {
+          const light = isKernelError(e) ? this.light(p, e.message) : null;
+          if (!light) throw e;
+          this.cache.set(k, light);
+          this.opFailures.push(...light.failures);
+          return light;
+        }
         local = im.shape;
         open = im.open;
         // A mesh has a face per triangle: too many to name, and it can't be filleted anyway.
@@ -846,6 +1021,8 @@ export class ModelBuilder {
   useBlobs(doc: ModelDoc): void {
     this.blobs = doc.blobs ?? {};
     for (const k of this.files.keys()) if (!(k in this.blobs)) this.files.delete(k);
+    for (const k of this.skinFiles.keys()) if (!(k in this.blobs)) this.skinFiles.delete(k);
+    for (const k of this.skinsMade.keys()) if (!(k.slice(0, k.indexOf("|")) in this.blobs)) this.skinsMade.delete(k);
   }
 
   /**
