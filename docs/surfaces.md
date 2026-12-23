@@ -119,6 +119,17 @@ The curvature map (#902) tints every body on show by how tightly it curves, stro
 
 The shipped OpenCascade build has no surface properties class (`BRepLProp_SLProps`), so the curvature is worked out from the drawn mesh: each triangle's three corner normals say how the skin turns across it, fitted to one shape operator per triangle (`curvature` in `packages/kernel/src/check/curvature.ts`, the tool in `web/src/curvature/`, loaded when opened). On a modelled body the normals are the true surface's, and a 2 mm fillet reads within a tenth of 2 mm. An imported mesh has flat facets, so its normals are worked out first, and the reading is rougher: within about a fifth. Not built: a colour legend with units, a pattern for the marked areas, and saving the map under Analysis in the browser.
 
+### Edge continuity
+
+Edge continuity (#905) rates every edge of the bodies on show by how its two faces meet, and draws each edge in its rating's colour, seen through the body:
+
+- **Open**: a face on one side only, so the skin has a gap there.
+- **Touching**: the faces meet at an angle over the kink limit (1° to start). The panel gives the sharpest.
+- **Tangent**: the faces meet smoothly, but one curves more than the other, as a fillet does where it runs into a flat.
+- **Curvature**: both sides curve alike across the edge, within the limit you set (15% to start).
+
+It reads the drawn mesh: the two faces' normals at each point along the edge, and how each face curves across it, from the same per-triangle fit as the curvature map (`continuity` in `packages/kernel/src/check/continuity.ts`, the tool and its overlay in `web/src/continuity/`, loaded when opened). A cube reads 12 edges touching at 90°; the same cube with every edge filleted reads 48 tangent. Seams of a ball or a tube are not edges and are left out. An imported mesh has no edges of its own, so the panel points to zebra stripes for it. Not built: the gap in mm at an edge (the drawn mesh shares its edge points, so it cannot show one), a list of the worst edges to click through, picking one edge, and a line in the Check geometry card.
+
 ### Zebra stripes
 
 Zebra stripes (#901) draw every body on show as if it stood in a tube of light and dark bands, to show how smoothly its faces meet. Where the stripes break, two faces only touch; where they kink, the faces are tangent; where they flow on, the curvature carries across. Choose the axis the bands run round (X, Y or Z), a stripe's width in degrees (10° to start), and whether the pattern is Reflected (it slides as you turn the view, which is how a kink shows best) or Fixed to the model. It is a shader only: no rebuild and no timeline step. The view takes any material as a "skin" in place of the bodies' own (`setSkin` in `web/src/viewport/engine.ts`); the stripes are `web/src/zebra/zebraMaterial.ts`, loaded with the tool when it is opened. On an imported mesh each triangle is flat, so the stripes step from triangle to triangle. Not built: saving the stripes under Analysis in the browser with an eye, and a direction picked from an edge.

@@ -82,15 +82,26 @@ function cornerNormals(m: CurvatureMesh, flat: { n: V3; area: number }[]): Float
   return out;
 }
 
+/** How each triangle of a mesh curves: its own plane's two axes and the shape operator [[e, f], [f, g]] in them. */
+export interface TriangleShapes {
+  /** 1 where the triangle has a shape (it is not a sliver). */
+  ok: Uint8Array;
+  /** Three numbers a triangle: e, f, g, in 1/mm. */
+  efg: Float64Array;
+  /** Six numbers a triangle: the plane's two unit axes. */
+  axes: Float64Array;
+  /** Each triangle's area, mm². */
+  area: Float64Array;
+  /** The normal used at corner k of triangle t. */
+  normal(t: number, k: number): V3;
+}
+
 /**
- * The curvature of every triangle against a radius. A vertex is tinted by how tight the skin is there: anything tighter
- * than `radius` mm is flagged (0.45 to 1), anything gentler fades towards nothing. `kind` picks which curvature: the
- * tighter principal one, the mean of the two, or the Gaussian, read as the radius of the ball that matches it.
+ * Fits one shape operator to each triangle from how the normal changes along its three edges, by least squares
+ * (Rusinkiewicz 2004).
  */
-export function curvature(m: CurvatureMesh, radius = 2, kind: CurvatureKind = "largest"): CurvatureResult {
-  const values = new Float32Array(m.positions.length / 3);
+export function triangleShapes(m: CurvatureMesh): TriangleShapes {
   const tris = m.indices.length / 3;
-  if (!(radius > 0)) return { values, areas: [], area: 0, whole: 0, tightest: Infinity };
   const flat = Array.from({ length: tris }, (_v, t) => tri(m, t));
   const given = smooth(m) ? m.normals! : null;
   const worked = given ? null : cornerNormals(m, flat);
@@ -102,16 +113,14 @@ export function curvature(m: CurvatureMesh, radius = 2, kind: CurvatureKind = "l
     const i = (t * 3 + k) * 3;
     return [worked![i]!, worked![i + 1]!, worked![i + 2]!];
   };
-  const flagged: number[] = [];
-  let total = 0;
-  let whole = 0;
-  let most = 0;
+  const ok = new Uint8Array(tris);
+  const efg = new Float64Array(tris * 3);
+  const axes = new Float64Array(tris * 6);
+  const areas = new Float64Array(tris);
   for (let t = 0; t < tris; t++) {
     const { a, b, c, n, area } = flat[t]!;
+    areas[t] = area;
     if (!(area > 1e-9)) continue;
-    whole += area;
-    // The triangle's own plane, and how the normal changes along each of its three edges, fitted to one shape
-    // operator [[e, f], [f, g]] by least squares (Rusinkiewicz 2004).
     const u = unit(sub(b, a));
     const v = cross(n, u);
     const p = [a, b, c];
@@ -144,9 +153,37 @@ export function curvature(m: CurvatureMesh, radius = 2, kind: CurvatureKind = "l
     // Solve the symmetric system [[a00, a01, 0], [a01, a11, a12], [0, a12, a22]] x = b.
     const det = a00 * (a11 * a22 - a12 * a12) - a01 * (a01 * a22);
     if (!(Math.abs(det) > 1e-18)) continue;
-    const e = (b0 * (a11 * a22 - a12 * a12) - a01 * (b1 * a22 - a12 * b2)) / det;
-    const f = (a00 * (b1 * a22 - a12 * b2) - b0 * (a01 * a22)) / det;
-    const g = (a00 * (a11 * b2 - a12 * b1) - a01 * (a01 * b2) + b0 * (a01 * a12)) / det;
+    efg[t * 3] = (b0 * (a11 * a22 - a12 * a12) - a01 * (b1 * a22 - a12 * b2)) / det;
+    efg[t * 3 + 1] = (a00 * (b1 * a22 - a12 * b2) - b0 * (a01 * a22)) / det;
+    efg[t * 3 + 2] = (a00 * (a11 * b2 - a12 * b1) - a01 * (a01 * b2) + b0 * (a01 * a12)) / det;
+    axes.set([...u, ...v], t * 6);
+    ok[t] = 1;
+  }
+  return { ok, efg, axes, area: areas, normal };
+}
+
+/**
+ * The curvature of every triangle against a radius. A vertex is tinted by how tight the skin is there: anything tighter
+ * than `radius` mm is flagged (0.45 to 1), anything gentler fades towards nothing. `kind` picks which curvature: the
+ * tighter principal one, the mean of the two, or the Gaussian, read as the radius of the ball that matches it.
+ */
+export function curvature(m: CurvatureMesh, radius = 2, kind: CurvatureKind = "largest"): CurvatureResult {
+  const values = new Float32Array(m.positions.length / 3);
+  const tris = m.indices.length / 3;
+  if (!(radius > 0)) return { values, areas: [], area: 0, whole: 0, tightest: Infinity };
+  const shapes = triangleShapes(m);
+  const flagged: number[] = [];
+  let total = 0;
+  let whole = 0;
+  let most = 0;
+  for (let t = 0; t < tris; t++) {
+    const area = shapes.area[t]!;
+    if (!(area > 1e-9)) continue;
+    whole += area;
+    if (!shapes.ok[t]) continue;
+    const e = shapes.efg[t * 3]!;
+    const f = shapes.efg[t * 3 + 1]!;
+    const g = shapes.efg[t * 3 + 2]!;
     const mean = (e + g) / 2;
     const gauss = e * g - f * f;
     const spread = Math.sqrt(Math.max(0, mean * mean - gauss));

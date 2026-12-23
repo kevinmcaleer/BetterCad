@@ -287,6 +287,7 @@ const ReduceTool = lazy(() => import("../mesh/ReduceTool").then((m) => ({ defaul
 const CheckTool = lazy(() => import("../check/CheckTool").then((m) => ({ default: m.CheckTool })));
 const DraftTool = lazy(() => import("../draft/DraftTool").then((m) => ({ default: m.DraftTool })));
 const CurvatureTool = lazy(() => import("../curvature/CurvatureTool").then((m) => ({ default: m.CurvatureTool })));
+const ContinuityTool = lazy(() => import("../continuity/ContinuityTool").then((m) => ({ default: m.ContinuityTool })));
 const ZebraTool = lazy(() => import("../zebra/ZebraTool").then((m) => ({ default: m.ZebraTool })));
 const RecogniseTool = lazy(() => import("../recognise/RecogniseTool").then((m) => ({ default: m.RecogniseTool })));
 const GearTool = lazy(() => import("../gear/GearBar").then((m) => ({ default: m.GearTool })));
@@ -5602,6 +5603,11 @@ export function Editor({ active = true, model, share: shareToken, sample, frame 
               {tool === "zebra" && (
                 <Suspense fallback={null}>
                   <ZebraTool onSkin={setZebraSkin} onClose={() => setTool("select")} />
+                </Suspense>
+              )}
+              {tool === "continuity" && (
+                <Suspense fallback={null}>
+                  <ContinuityTool bodies={printBodies} view={vp.ref} onClose={() => setTool("select")} />
                 </Suspense>
               )}
               {tool === "curvature" && (
