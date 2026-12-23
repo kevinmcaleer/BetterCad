@@ -93,7 +93,7 @@ export function RecogniseTool({ part, doc, upTo, parent, call, record, say, view
         const off = (flat.volume - flat.meshVolume) / flat.meshVolume;
         const rims =
           Math.abs(off) > 0.005 ? ` It is ${mm(Math.abs(off) * 100)}% ${off > 0 ? "bigger" : "smaller"} than the mesh, which has rounded or cut rims.` : "";
-        const n = flat.layers.length;
+        const n = flat.layers.length + flat.cuts.length;
         say(
           n === 1
             ? `${part.name} is now a sketch and an extrude, ${mm(flat.thickness)} mm thick. Open the sketch to change its outline. The mesh is hidden.${rims}`
@@ -241,13 +241,19 @@ export function RecogniseTool({ part, doc, upTo, parent, call, record, say, view
       {flat && (
         <>
           <PanelNote>
-            {flat.layers.length === 1
+            {flat.layers.length === 1 && !flat.cuts.length
               ? `This part is a flat outline, ${mm(flat.thickness)} mm thick: ${flat.what}. Rebuild it to change the outline itself, not only its holes.`
-              : `This part is ${flat.layers.length} flat outlines stacked, ${mm(flat.thickness)} mm tall. Rebuild it to change the outlines themselves, not only its holes.`}
+              : `This part is ${flat.layers.length === 1 ? "a flat outline" : `${flat.layers.length} flat outlines stacked`}, ${mm(flat.thickness)} mm tall${
+                  flat.cuts.length ? `, with ${flat.cuts.length === 1 ? "1 cut" : `${flat.cuts.length} cuts`} from the side` : ""
+                }. Rebuild it to change the outlines themselves, not only its holes.`}
           </PanelNote>
           <FeatureRow label="Outline">
             <Button
-              label={flat.layers.length === 1 ? "Rebuild as a sketch and extrude" : `Rebuild as ${flat.layers.length} sketches and extrudes`}
+              label={
+                flat.layers.length + flat.cuts.length === 1
+                  ? "Rebuild as a sketch and extrude"
+                  : `Rebuild as ${flat.layers.length + flat.cuts.length} sketches and extrudes`
+              }
               title="Make the part again from sketches with sizes and Extrude steps. The mesh stays, hidden"
               disabled={rebuilding}
               onClick={rebuild}
