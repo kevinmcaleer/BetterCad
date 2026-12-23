@@ -124,6 +124,15 @@ describe("Close holes on triangles (#864, #854)", () => {
     expect(() => closeMeshHoles(f(two), 1)).toThrow("No hole here is 1 mm across or less. The smallest is 2.83 mm.");
   });
 
+  it("does not take a triangle on its own for a hole", () => {
+    // Loose triangles that share no edge: nothing to fill, and laying each one on its back would change nothing.
+    const loose = [0, 0, 0, 1, 0, 0, 0, 1, 0, 5, 0, 0, 6, 0, 0, 5, 1, 0];
+    expect(() => closeMeshHoles(f(loose))).toThrow("no closed rim to fill");
+    // Beside a real hole they are counted as left, and the hole is still filled.
+    const made = closeMeshHoles(f([...box([10, 10, 10]).slice(18), ...loose.map((v, i) => (i % 3 === 0 ? v + 30 : v))]));
+    expect(made).toMatchObject({ filled: 1, left: 2 });
+  });
+
   it("says so when there is nothing to close", () => {
     expect(() => closeMeshHoles(f(box([1, 1, 1])))).toThrow("already a closed solid");
     expect(() => closeMeshHoles(f(box([1, 1, 1]).slice(18)), 0)).toThrow("above 0 mm");
