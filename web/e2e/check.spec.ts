@@ -244,3 +244,32 @@ test("Close holes takes a biggest size, and says how many holes that closes", as
   await page.getByRole("button", { name: /^Check geometry/ }).click();
   await expect(page.getByRole("group", { name: "Check geometry options" }).getByText("No, 1 hole")).toBeVisible({ timeout: 45_000 });
 });
+
+// Close holes, smooth (#864): the fill carries on the curve of the mesh, so a ball with its top missing is a ball again.
+test("Close holes fills the top of a ball smooth, and the ball has its volume back", async ({ page }) => {
+  test.setTimeout(120_000);
+  await page.setViewportSize({ width: 1400, height: 900 });
+  await page.addInitScript(() => localStorage.removeItem("bettercad.toolbar"));
+  await page.goto("/");
+  await expect(page.locator(".bc-view-engine")).toHaveCount(0, { timeout: 60_000 });
+  // A 40 mm ball of 3,000 triangles with the top six rings left off. Whole it holds 33,334 mm³; closed flat, 32,669 mm³.
+  await dropBall(page, 20, 32, 48, "ball.stl", 6);
+  await expect(page.getByRole("treeitem", { name: /ball/ })).toBeVisible({ timeout: 30_000 });
+
+  await page.getByRole("tab", { name: "Surface" }).click();
+  await page.getByRole("button", { name: /^Close holes/ }).click();
+  await expect(page.getByText("Click a body with holes: a surface, or an import with gaps.").first()).toBeVisible({ timeout: 20_000 });
+  const view = (await page.getByTestId("view-canvas").boundingBox())!;
+  await page.mouse.move(view.x + view.width / 2, view.y + view.height / 2, { steps: 3 });
+  await page.mouse.down();
+  await page.mouse.up();
+  const panel = page.getByRole("group", { name: "Close holes options" });
+  await expect(panel.getByRole("status")).toHaveText("1, closed", { timeout: 45_000 });
+  await panel.getByRole("button", { name: "Smooth" }).click();
+  if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/close-smooth.png` });
+  await panel.getByRole("button", { name: "OK" }).click();
+  await expect(page.getByRole("button", { name: /^Close holes 1, Every hole of ball, filled smooth/ })).toBeVisible();
+  await page.getByRole("button", { name: /^Check geometry/ }).click();
+  await expect(page.getByRole("group", { name: "Check geometry options" }).getByText(/^Yes, 33,4\d\d mm³/)).toBeVisible({ timeout: 45_000 });
+  if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/close-smooth-done.png` });
+});

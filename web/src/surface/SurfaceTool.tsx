@@ -346,6 +346,24 @@ export function SurfacePanel({
             </span>
           </FeatureRow>
         ) : null}
+        {x.canSmooth ? (
+          <FeatureRow label="Fill">
+            <span role="group" aria-label="Fill" className="bc-segmented">
+              <Button
+                label="Flat"
+                title="A flat face, or flat triangles from the middle of the hole"
+                on={!x.smoothHoles}
+                onClick={() => x.setSmoothHoles(false)}
+              />
+              <Button
+                label="Smooth"
+                title="A patch that carries on the curve of the mesh round the hole"
+                on={x.smoothHoles}
+                onClick={() => x.setSmoothHoles(true)}
+              />
+            </span>
+          </FeatureRow>
+        ) : null}
         <PanelNote>
           Up to 0 mm closes every hole; a size closes only the holes that big across or smaller. A flat hole gets one face, any other flat triangles from its
           middle. When none is left, the body becomes a solid.

@@ -27,6 +27,9 @@ const session = (c: Partial<SurfaceSession>) =>
     setTolerance: vi.fn(),
     holeSize: 0,
     setHoleSize: vi.fn(),
+    smoothHoles: false,
+    setSmoothHoles: vi.fn(),
+    canSmooth: false,
     others: [],
     otherName: null,
     drop: [],
@@ -210,6 +213,18 @@ describe("Close holes panel (#864)", () => {
     expect(x.setHoleSize).toHaveBeenCalledWith(5);
     rerender(<SurfacePanel x={{ ...x, holeSize: 5 }} holes={[2, 5, 40]} onCancel={() => {}} />);
     expect(screen.getByRole("status")).toHaveTextContent("2 of 3 closed");
+  });
+});
+
+describe("Close holes panel, smooth fill (#864)", () => {
+  it("offers Flat or Smooth only for a mesh held as triangles", () => {
+    const x = session({ tool: "closeHoles", part: "s", partName: "Scan", canSmooth: true });
+    const { rerender } = render(<SurfacePanel x={x} onCancel={() => {}} />);
+    expect(screen.getByRole("group", { name: "Fill" }).querySelector("[aria-pressed=true]")).toHaveTextContent("Flat");
+    fireEvent.click(screen.getByRole("button", { name: "Smooth" }));
+    expect(x.setSmoothHoles).toHaveBeenCalledWith(true);
+    rerender(<SurfacePanel x={{ ...x, canSmooth: false }} onCancel={() => {}} />);
+    expect(screen.queryByRole("group", { name: "Fill" })).toBeNull();
   });
 });
 

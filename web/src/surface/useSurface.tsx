@@ -103,6 +103,8 @@ export function useSurface(d: SurfaceDeps) {
   const [tolerance, setTolerance] = useState(0.01);
   /** Close holes: the biggest hole to close, mm across; 0 closes every one (#864). */
   const [holeSize, setHoleSize] = useState(0);
+  /** Close holes: a patch that follows the curve of the mesh, on an import held as triangles (#864). */
+  const [smoothHoles, setSmoothHoles] = useState(false);
   /**
    * Delete face: the faces beside grow to close the gap, a flat patch fills it (#891), or the body is left open.
    * Until you choose, a mesh is filled, since its faces can't grow, and any other body is healed.
@@ -124,8 +126,46 @@ export function useSurface(d: SurfaceDeps) {
   const [angle, setAngle] = useState(0);
   /** A step opened from the timeline: its sizes change, its picks stay. */
   const [editId, setEditId] = useState<string | null>(null);
-  const live = useRef({ part, refs, distance, thickness, side, editId, tangent, tolerance, others, drop, reach, how, rule, angle, gap, stretch, holeSize });
-  live.current = { part, refs, distance, thickness, side, editId, tangent, tolerance, others, drop, reach, how, rule, angle, gap, stretch, holeSize };
+  const live = useRef({
+    part,
+    refs,
+    distance,
+    thickness,
+    side,
+    editId,
+    tangent,
+    tolerance,
+    others,
+    drop,
+    reach,
+    how,
+    rule,
+    angle,
+    gap,
+    stretch,
+    holeSize,
+    smoothHoles,
+  });
+  live.current = {
+    part,
+    refs,
+    distance,
+    thickness,
+    side,
+    editId,
+    tangent,
+    tolerance,
+    others,
+    drop,
+    reach,
+    how,
+    rule,
+    angle,
+    gap,
+    stretch,
+    holeSize,
+    smoothHoles,
+  };
   const kind = PICKS[d.tool];
   const engineOf = useCallback((): Engine | null => d.view.current?.engine() ?? null, [d.view]);
 
@@ -350,7 +390,8 @@ export function useSurface(d: SurfaceDeps) {
     } else if (D.tool === "closeHoles") {
       if (!L.part) return D.say("Click the body whose holes to close", true);
       const upTo = L.holeSize > 0 ? L.holeSize : 0;
-      const params = { type: "closeHoles" as const, part: L.part, refs: [], size: upTo };
+      const curved = L.smoothHoles && !!D.parts.find((x) => x.id === L.part)?.imported?.skin;
+      const params = { type: "closeHoles" as const, part: L.part, refs: [], size: upTo, ...(curved ? { smooth: true as const } : {}) };
       D.record((doc, at) => addFinish(doc, params, newId("f"), at), "Close holes");
       D.say(upTo ? `Closed the holes of ${name} up to ${upTo} mm across` : `Closed the holes of ${name}`);
     } else if (D.tool === "extend") {
@@ -470,7 +511,18 @@ export function useSurface(d: SurfaceDeps) {
     }
     if (d.tool === "closeHoles")
       return {
-        doc: addFinish(d.doc, { type: "closeHoles", part, refs: [], size: holeSize > 0 ? holeSize : 0 }, PREVIEW_ID, d.at),
+        doc: addFinish(
+          d.doc,
+          {
+            type: "closeHoles",
+            part,
+            refs: [],
+            size: holeSize > 0 ? holeSize : 0,
+            ...(smoothHoles && picked?.imported?.skin ? { smooth: true as const } : {}),
+          },
+          PREVIEW_ID,
+          d.at,
+        ),
         upTo: d.at + 1,
         step: PREVIEW_ID,
         show: [part],
@@ -510,7 +562,30 @@ export function useSurface(d: SurfaceDeps) {
       step: PREVIEW_ID,
       show: [part],
     };
-  }, [d.tool, d.doc, d.at, part, refs, others, distance, thickness, side, tangent, tolerance, editId, drop, reach, how, rule, angle, gap, stretch, holeSize]);
+  }, [
+    d.tool,
+    d.doc,
+    d.at,
+    part,
+    refs,
+    others,
+    distance,
+    thickness,
+    side,
+    tangent,
+    tolerance,
+    editId,
+    drop,
+    reach,
+    how,
+    rule,
+    angle,
+    gap,
+    stretch,
+    holeSize,
+    smoothHoles,
+    picked,
+  ]);
 
   const partName = part ? (d.parts.find((p) => p.id === part)?.name ?? null) : null;
   const help = editId
@@ -601,6 +676,10 @@ export function useSurface(d: SurfaceDeps) {
     setTolerance,
     holeSize,
     setHoleSize,
+    smoothHoles,
+    setSmoothHoles,
+    /** Close holes: the picked body is a mesh held as triangles, which is what a smooth fill works on. */
+    canSmooth: !!picked?.imported?.skin,
     others,
     otherName: others[0] ? (d.parts.find((p) => p.id === others[0])?.name ?? null) : null,
     drop,
