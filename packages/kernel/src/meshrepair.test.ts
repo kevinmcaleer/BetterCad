@@ -53,6 +53,23 @@ const body = (m: ModelBuilder, doc: ModelDoc) => {
 };
 
 describe("repairs on a mesh held as triangles (#854, #864, #865)", () => {
+  it("closes a hole smooth as a step, and says so", () => {
+    const m = new ModelBuilder(oc);
+    const open = ball(20, 16, 24, 3);
+    const flat = body(m, addFinish(imported(open), { type: "closeHoles", part: "c", refs: [], size: 0 }, "h1"));
+    const doc = addFinish(imported(open), { type: "closeHoles", part: "c", refs: [], size: 0, smooth: true }, "h1");
+    const smooth = body(m, doc);
+    expect(smooth.failed).toEqual([]);
+    expect(smooth.measure.solids).toBe(1);
+    expect(smooth.measure.volume).toBeGreaterThan(flat.measure.volume + 300);
+    expect(
+      featureSummary(
+        doc,
+        doc.features.find((f) => f.id === "h1")!,
+      ),
+    ).toBe("Every hole of part, filled smooth");
+  }, 120_000);
+
   it("closes only the holes up to a size, and the check's hole sizes say which those are", () => {
     // What the Close holes panel does: it reads each hole's size from the check, and counts the ones the size takes in.
     const two = [...box([10, 10, 10]).slice(18), ...box([2, 2, 2], [40, 0, 0]).slice(18)];

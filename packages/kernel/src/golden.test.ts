@@ -7,7 +7,7 @@ import { loadMeshTools, type MeshTools } from "./mesh/reduce";
 import { cornerMesh, loadMeshCombine, type MeshCombine } from "./mesh/combine";
 import { skinOf } from "./mesh/skin";
 import { skinShape } from "./occt/skinshape";
-import { uniteMesh } from "./mesh/repair";
+import { uniteMesh, closeMeshHoles } from "./mesh/repair";
 import {
   boolean,
   boundingBox,
@@ -810,6 +810,17 @@ const cases: Record<string, (oc: OC) => TopoDS_Shape> = {
     both.set(ball);
     both.set(peg, ball.length);
     return skinShape(oc, skinOf(uniteMesh(meshCombine, both).triangles)).shape;
+  },
+  // Close holes, smooth (#864): a 20 mm ball's mesh with its top 3 mm taken off, closed with a patch that carries on
+  // the curve of the ball.
+  "close-holes-smooth-ball": (oc) => {
+    const ball = triangles(oc, sphere(oc, { x: 20, y: 20, z: 20 }), 0.05).map((v) => Math.round(v * 1e4) / 1e4);
+    let top = -Infinity;
+    for (let i = 2; i < ball.length; i += 3) top = Math.max(top, ball[i]!);
+    const kept: number[] = [];
+    for (let t = 0; t < ball.length; t += 9)
+      if (Math.min(ball[t + 2]!, ball[t + 5]!, ball[t + 8]!) <= top - 3) for (let k = 0; k < 9; k++) kept.push(ball[t + k]!);
+    return skinShape(oc, skinOf(closeMeshHoles(Float32Array.from(kept), undefined, true).triangles)).shape;
   },
   // Tessellate (#896): a 20 mm can as a mesh within 0.1 mm of it, sewn into a solid of flat faces.
   "tessellate-can": (oc) =>

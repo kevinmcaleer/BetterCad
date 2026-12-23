@@ -1,3 +1,4 @@
+import { smoothFill } from "./smoothfill";
 import { KernelError, mm } from "../errors";
 import { cornerMesh, type CornerMesh, type MeshCombine } from "./combine";
 import { skinOf, type Skin } from "./skin";
@@ -146,7 +147,7 @@ export interface MeshClosed {
  * lies in a plane is filled flat; any other with a fan of triangles from its middle. Throws when there is nothing to
  * close.
  */
-export function closeMeshHoles(t: Float32Array, under?: number): MeshClosed {
+export function closeMeshHoles(t: Float32Array, under?: number, smooth?: boolean): MeshClosed {
   if (under !== undefined && !(under > 0)) throw new KernelError("invalid-size", "The hole size needs to be above 0 mm.");
   const skin = skinOf(t);
   if (skin.closed) throw new KernelError("failed", "This body has no holes: it is already a closed solid.");
@@ -194,6 +195,12 @@ export function closeMeshHoles(t: Float32Array, under?: number): MeshClosed {
       nrm[2] = nrm[2]! + (a[0] - b[0]) * (a[1] + b[1]);
     }
     const len = Math.hypot(nrm[0]!, nrm[1]!, nrm[2]!);
+    // Smooth: a patch that carries on the curve of the mesh round the hole, where one comes of it.
+    const patch = smooth && n > 3 ? smoothFill(q, c, skin.tris) : null;
+    if (patch) {
+      for (const v of patch) more.push(v);
+      continue;
+    }
     let flat: number[] | null = null;
     if (n === 3) flat = [0, 1, 2];
     else if (len > 1e-12 && n <= EAR_LIMIT) {

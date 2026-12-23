@@ -598,7 +598,7 @@ export class ModelBuilder {
       // Held as triangles, the result is never sewn, so Remesh can make many more of them.
       return meshStep(this.meshTools, t, o, p.imported?.skin ? REMESH_SKIN_LIMIT : REMESH_LIMIT);
     }
-    if (o.op === "closeHoles") return closeMeshHoles(t, o.size).triangles;
+    if (o.op === "closeHoles") return closeMeshHoles(t, o.size, o.smooth).triangles;
     if (o.op === "removeLoose") return removeMeshLoose(t, o.size).triangles;
     if (o.op === "joinPieces") {
       if (!this.meshCombine) throw new KernelError("failed", "The mesh tools are still loading. Try again in a moment.");

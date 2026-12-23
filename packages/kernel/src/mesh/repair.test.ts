@@ -125,6 +125,38 @@ describe("Close holes on triangles (#864, #854)", () => {
     expect(() => closeMeshHoles(f(two), 1)).toThrow("No hole here is 1 mm across or less. The smallest is 2.83 mm.");
   });
 
+  it("fills a hole smooth: the patch carries on the curve of a ball, where a flat fill cuts it off", () => {
+    const whole = skinOf(f(ball(20, 32, 48))).measure.volume;
+    const open = f(ball(20, 32, 48, 6));
+    const flat = skinOf(closeMeshHoles(open).triangles);
+    const made = closeMeshHoles(open, undefined, true);
+    expect(made).toMatchObject({ filled: 1, left: 0 });
+    const smooth = skinOf(made.triangles);
+    expect(smooth.closed).toBe(true);
+    expect(smooth.measure.solids).toBe(1);
+    // The flat fill loses the cap (2% of the ball); the smooth one is within half a percent of the whole ball.
+    expect(whole - flat.measure.volume).toBeGreaterThan(600);
+    expect(Math.abs(whole - smooth.measure.volume)).toBeLessThan(whole * 0.005);
+    // The patch has triangles about the size of the ball's, not one sliver per rim edge, and tops out near the pole.
+    expect((made.triangles.length - open.length) / 9).toBeGreaterThan(200);
+    let top = -Infinity;
+    for (let i = 2; i < made.triangles.length; i += 3) top = Math.max(top, made.triangles[i]!);
+    expect(top).toBeGreaterThan(19.5);
+    expect(top).toBeLessThan(20.6);
+  });
+
+  it("fills a three-sided hole and a hole in a box smooth without leaving a gap", () => {
+    const lid = skinOf(closeMeshHoles(f(box([10, 10, 10]).slice(18)), undefined, true).triangles);
+    expect(lid.closed).toBe(true);
+    expect(lid.measure.solids).toBe(1);
+    // Smooth carries the walls on, so the fill domes over the box: more than the flat 1,000 mm³, but not wildly.
+    expect(lid.measure.volume).toBeGreaterThan(1000);
+    expect(lid.measure.volume).toBeLessThan(1400);
+    const one = skinOf(closeMeshHoles(f(box([10, 10, 10]).slice(9)), undefined, true).triangles);
+    expect(one.closed).toBe(true);
+    expect(one.measure.volume).toBeCloseTo(1000, 4);
+  });
+
   it("does not take a triangle on its own for a hole", () => {
     // Loose triangles that share no edge: nothing to fill, and laying each one on its back would change nothing.
     const loose = [0, 0, 0, 1, 0, 0, 0, 1, 0, 5, 0, 0, 6, 0, 0, 5, 1, 0];

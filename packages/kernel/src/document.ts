@@ -297,6 +297,8 @@ export interface BodyOp {
   names?: string[];
   /** The fillet radius, chamfer distance or shell wall, mm. */
   size?: number;
+  /** Close holes on triangles: a smooth patch for each hole (#864). */
+  smooth?: true;
   /** Piece: which of the body's separate pieces, biggest first, and how many after it are taken away instead. */
   index?: number;
   others?: number;
@@ -697,6 +699,11 @@ export interface FinishFeature extends FeatureBase {
    */
   tool?: string;
   extend?: true;
+  /**
+   * Close holes (#864) only, on a mesh held as triangles: fill each hole with a patch that carries on the curve of
+   * the mesh round it, instead of a flat face or a fan of triangles from its middle.
+   */
+  smooth?: true;
 }
 /** Which way Thicken grows a surface's wall. */
 export type ThickenSide = "out" | "in" | "both";
@@ -2446,7 +2453,16 @@ export function build(doc: ModelDoc, upTo = doc.features.length): Build {
           failed.set(f.id, f.type === "closeHoles" ? "The body whose holes it closes is gone" : "The body it tidies is gone");
           break;
         }
-        t.ops = [...(t.ops ?? []), { op: f.type, refs: [], ...(f.size > 0 ? { size: f.size } : {}), feature: f.id }];
+        t.ops = [
+          ...(t.ops ?? []),
+          {
+            op: f.type,
+            refs: [],
+            ...(f.size > 0 ? { size: f.size } : {}),
+            ...(f.type === "closeHoles" && f.smooth ? { smooth: true as const } : {}),
+            feature: f.id,
+          },
+        ];
         break;
       }
       case "deleteFace": {
@@ -3327,7 +3343,7 @@ export function featureSummary(doc: ModelDoc, f: Feature): string {
     case "mergeFaces":
       return `Faces of ${who([f.part])} on the same surface`;
     case "closeHoles":
-      return f.size > 0 ? `Holes of ${who([f.part])} up to ${f.size} mm across` : `Every hole of ${who([f.part])}`;
+      return `${f.size > 0 ? `Holes of ${who([f.part])} up to ${f.size} mm across` : `Every hole of ${who([f.part])}`}${f.smooth ? ", filled smooth" : ""}`;
     case "tessellate":
       return `${who([f.part])} made a mesh, within ${f.size} mm of its shape`;
     case "scale":
@@ -3470,7 +3486,10 @@ export function updateExtrude(doc: ModelDoc, id: string, change: Partial<Extrude
   return { ...doc, features: doc.features.map((f) => (f.id === id && f.type === "extrude" ? { ...f, ...change } : f)) };
 }
 
-export type FinishParams = Pick<FinishFeature, "type" | "part" | "refs" | "size" | "outside" | "side" | "how" | "open" | "fill" | "tool" | "extend"> & {
+export type FinishParams = Pick<
+  FinishFeature,
+  "type" | "part" | "refs" | "size" | "outside" | "side" | "how" | "open" | "fill" | "tool" | "extend" | "smooth"
+> & {
   names?: string[];
 };
 
