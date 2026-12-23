@@ -554,7 +554,8 @@ export class ModelBuilder {
         const file = check(t);
         const tidied = { flipped: count("flipped"), insideOut: count("insideOut"), flat: count("sliver"), repeated: count("duplicate") };
         if (tidied.flipped || tidied.insideOut || tidied.flat || tidied.repeated) report.tidied = tidied;
-        if (!m.open && !made.body.measure.solids) report.unsewn = true;
+        // A mesh with a hole is not a solid either, but for the plain reason the card already gives.
+        if (report.closed && !m.open && !made.body.measure.solids) report.unsewn = true;
       }
     }
     return report;
