@@ -104,12 +104,18 @@ export async function stepModel(file: string, bytes: Uint8Array, engine: Engine,
  * A new model from a Fusion design (#1051): its bodies (read as STEP by the engine) and its sketches and parameters,
  * as opening it in the editor makes. The reader downloads the first time, in its own worker.
  */
-export async function f3dModel(file: string, bytes: Uint8Array, engine: Engine, progress?: EngineProgress): Promise<Prepared> {
+export async function f3dModel(
+  file: string,
+  bytes: Uint8Array,
+  engine: Engine,
+  progress?: EngineProgress,
+  reader?: (stage: string, fraction: number) => void,
+): Promise<Prepared> {
   const base = baseName(file);
-  const { convert, readF3d } = await import("@bettercad/f3d");
+  const { convert, readF3d, readerStage } = await import("@bettercad/f3d");
   let read;
   try {
-    read = await readF3d(bytes, (f) => progress?.("starting", f));
+    read = await readF3d(bytes, (f, got, total) => (reader ? reader(readerStage(got, total), f) : progress?.("starting", f)));
   } catch (e) {
     throw readError(file, e);
   }
@@ -172,10 +178,15 @@ async function prepare(file: File, engine: Engine, stage: (text: string, fractio
   const bytes = new Uint8Array(await file.arrayBuffer());
   if (isBcad(file.name)) return bcadModel(file.name, new TextDecoder().decode(bytes));
   if (isF3d(file.name)) {
-    return f3dModel(file.name, bytes, engine, (phase, f) =>
-      phase === "starting"
-        ? stage("Getting the Fusion reader", BAR.engineStart + (BAR.engineWork - BAR.engineStart) * f)
-        : stage("Finding the solids", BAR.engineWork + (BAR.upload - BAR.engineWork) * f),
+    return f3dModel(
+      file.name,
+      bytes,
+      engine,
+      (phase, f) =>
+        phase === "starting"
+          ? stage("Starting the geometry engine", BAR.engineStart + (BAR.engineWork - BAR.engineStart) * f)
+          : stage("Finding the solids", BAR.engineWork + (BAR.upload - BAR.engineWork) * f),
+      (text, f) => stage(text, BAR.engineStart + (BAR.engineWork - BAR.engineStart) * Math.max(0, f)),
     );
   }
   if (importFormat(file.name) === "step") {

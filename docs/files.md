@@ -96,7 +96,7 @@ They're added to the open model as an Import step on the timeline; a dropped fil
   Fusion had them, turned so Z is up. Each sketch becomes a Sketch step with its constraints and sizes, named as in
   Fusion, and sizes driven by a parameter keep their expression. Fusion's own steps (Extrude, Fillet and so on) come
   in as the finished bodies for now, so editing a sketch doesn't change them yet. The first Fusion file you open
-  downloads its reader, about 10 MB, once. A note says what didn't come across.
+  downloads its reader, about 11 MB, once, with a progress card; the installed app downloads it with each update instead, so it is ready offline. A note says what didn't come across.
 - The file's bytes are kept in the `.bcad` (by content hash, once per file), so the model rebuilds without the
   original.
 - Drop a `.bcad` to open it; BetterCad asks first if you have unsaved changes.

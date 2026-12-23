@@ -1,5 +1,5 @@
 import { baseName, blobHash, toBase64 } from "@bettercad/kernel";
-import { convert, readF3d } from "@bettercad/f3d";
+import { convert, readF3d, readerStage } from "@bettercad/f3d";
 import { addDesign, makeComponent, newId, type ModelDoc, type Vec3 } from "../state/document";
 import type { ImportContext } from "./importFiles";
 
@@ -27,10 +27,10 @@ export async function importF3d(
   const base = baseName(file.name);
   show("Reading the file", 0);
   const bytes = new Uint8Array(await file.arrayBuffer());
-  show("Getting the Fusion reader", 0);
+  show("Starting the Fusion reader", 0);
   let read;
   try {
-    read = await readF3d(bytes, (f) => show("Getting the Fusion reader", f));
+    read = await readF3d(bytes, (f, got, total) => show(readerStage(got, total), f < 0 ? undefined : f));
   } catch (e) {
     ctx.say(`${file.name}: ${(e as Error).message} You can export STEP from Fusion instead (File, Export).`, true);
     return null;

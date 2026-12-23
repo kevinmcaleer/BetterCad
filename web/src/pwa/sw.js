@@ -5,10 +5,13 @@
  * - Pages (navigations) get the cached index.html, so the editor opens offline; share links (/view/) and /api go to
  *   the network and are never cached, so nothing signed-in is kept here.
  * - A new worker waits until the page asks it to take over (the "BetterCad updated" banner), never mid-edit.
+ * - The installed app asks for OPTIONAL as well ("cache-optional"), so it downloads them with each update.
  */
-/* global __PRECACHE__ */
+/* global __PRECACHE__, __OPTIONAL__ */
 const VERSION = "__VERSION__";
 const PRECACHE = __PRECACHE__;
+/** Big files a browser tab fetches only when needed (the 11 MB Fusion reader); the installed app keeps them too. */
+const OPTIONAL = __OPTIONAL__;
 const SHELL = `bettercad-shell-${VERSION}`;
 const RUNTIME = "bettercad-runtime";
 const ISOLATION = { "Cross-Origin-Opener-Policy": "same-origin", "Cross-Origin-Embedder-Policy": "require-corp" };
@@ -30,6 +33,16 @@ self.addEventListener("activate", (event) => {
 
 self.addEventListener("message", (event) => {
   if (event.data && event.data.type === "skip-waiting") self.skipWaiting();
+  if (event.data && event.data.type === "cache-optional" && OPTIONAL.length) {
+    event.waitUntil(
+      caches.open(SHELL).then(async (c) => {
+        for (const p of OPTIONAL) {
+          const url = new URL(p, scope).href;
+          if (!(await c.match(url))) await c.add(url).catch(() => undefined);
+        }
+      }),
+    );
+  }
 });
 
 /** Cached responses keep COOP and COEP, which the kernel's threads need. */

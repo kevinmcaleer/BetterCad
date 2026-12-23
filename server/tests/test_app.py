@@ -80,6 +80,23 @@ def test_holodeck_theme_becomes_holoroom(tmp_path):
     conn.close()
 
 
+def test_serves_a_gzipped_file_of_its_own_as_bytes(make_client, tmp_path):
+    """The Fusion reader (#1051) ships as name-hash.gz: the app inflates it, so it goes as is, with its length."""
+    import gzip
+
+    dist = tmp_path / "dist"
+    (dist / "assets").mkdir(parents=True)
+    (dist / "index.html").write_text("<!doctype html>")
+    body = gzip.compress(b"\0asm" + b"x" * 100)
+    (dist / "assets" / "reader.wasm-abc.gz").write_bytes(body)
+    with make_client(web_dist=dist) as client:
+        r = client.get("/assets/reader.wasm-abc.gz", headers={"Accept-Encoding": "gzip, br"})
+        assert "Content-Encoding" not in r.headers
+        assert r.headers["Content-Type"] == "application/octet-stream"
+        assert r.headers["Content-Length"] == str(len(body))
+        assert r.content == body
+
+
 def test_serves_precompressed_assets(make_client, tmp_path):
     import gzip
 

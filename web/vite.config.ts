@@ -58,6 +58,12 @@ function serviceWorker(): Plugin {
               .sort()
               .map((f) => `samples/${f}`)
           : [];
+        // Big files only some people need, shipped gzipped under their own name (the Fusion reader, #1051): not a
+        // compressed copy of another asset. The installed app asks for them (OPTIONAL in sw.js); a browser tab doesn't.
+        const optional = readdirSync(join(outDir, "assets"))
+          .filter((f) => f.endsWith(".gz") && !existsSync(join(outDir, "assets", f.slice(0, -3))))
+          .sort()
+          .map((f) => `assets/${f}`);
         const files = [
           "index.html",
           ...["favicon.svg", "manifest.webmanifest", "icon-192.png", "icon-512.png", "icon-maskable-512.png"].filter((f) => existsSync(join(outDir, f))),
@@ -72,7 +78,10 @@ function serviceWorker(): Plugin {
         const template = readFileSync(new URL("./src/pwa/sw.js", import.meta.url), "utf8");
         writeFileSync(
           join(outDir, "sw.js"),
-          template.replace('"__VERSION__"', JSON.stringify(version)).replace("= __PRECACHE__;", `= ${JSON.stringify(files)};`),
+          template
+            .replace('"__VERSION__"', JSON.stringify(version))
+            .replace("= __PRECACHE__;", `= ${JSON.stringify(files)};`)
+            .replace("= __OPTIONAL__;", `= ${JSON.stringify(optional)};`),
         );
       },
     },

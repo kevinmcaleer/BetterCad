@@ -30,11 +30,17 @@ export function registerServiceWorker(enabled = import.meta.env.PROD) {
         if (!reg) return;
         const watch = (w: ServiceWorker | null) => {
           if (!w) return;
-          const check = () => w.state === "installed" && navigator.serviceWorker.controller && announce(w);
+          const check = () => {
+            if (w.state !== "installed") return;
+            // The installed app downloads the big optional files with the update, before you reload into it.
+            if (installedApp()) w.postMessage({ type: "cache-optional" });
+            if (navigator.serviceWorker.controller) announce(w);
+          };
           check();
           w.addEventListener("statechange", check);
         };
         watch(reg.waiting ?? reg.installing);
+        if (installedApp()) void navigator.serviceWorker.ready.then((r) => r.active?.postMessage({ type: "cache-optional" }));
         reg.addEventListener("updatefound", () => watch(reg.installing));
         // Look for a new version when the tab comes back into view.
         document.addEventListener("visibilitychange", () => document.visibilityState === "visible" && void reg.update().catch(() => undefined));
@@ -42,6 +48,11 @@ export function registerServiceWorker(enabled = import.meta.env.PROD) {
       () => undefined,
     );
   });
+}
+
+/** Running as the installed app (from the home screen or the dock), not in a browser tab. */
+export function installedApp(): boolean {
+  return window.matchMedia?.("(display-mode: standalone)").matches || (navigator as { standalone?: boolean }).standalone === true;
 }
 
 /** Takes the waiting version: the page reloads when it is in control. */
