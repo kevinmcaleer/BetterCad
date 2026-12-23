@@ -700,8 +700,8 @@ export interface FinishFeature extends FeatureBase {
   tool?: string;
   extend?: true;
   /**
-   * Close holes (#864) only, on a mesh held as triangles: fill each hole with a patch that carries on the curve of
-   * the mesh round it, instead of a flat face or a fan of triangles from its middle.
+   * Close holes (#864), and Delete face with `fill` (#891), on a mesh held as triangles: fill each hole with a patch
+   * that carries on the curve of the mesh round it, instead of a flat face or a fan of triangles from its middle.
    */
   smooth?: true;
 }
@@ -2477,7 +2477,13 @@ export function build(doc: ModelDoc, upTo = doc.features.length): Build {
         }
         t.ops = [
           ...(t.ops ?? []),
-          { op: f.open ? "unface" : f.fill ? "fillFace" : "deleteFace", refs: [...f.refs], ...(f.names ? { names: [...f.names] } : {}), feature: f.id },
+          {
+            op: f.open ? "unface" : f.fill ? "fillFace" : "deleteFace",
+            refs: [...f.refs],
+            ...(f.names ? { names: [...f.names] } : {}),
+            ...(f.fill && f.smooth ? { smooth: true as const } : {}),
+            feature: f.id,
+          },
         ];
         break;
       }
@@ -3362,7 +3368,7 @@ export function featureSummary(doc: ModelDoc, f: Feature): string {
       return f.size > 0 ? `Pieces of ${who([f.part])} under ${f.size} mm across` : `Small separate pieces of ${who([f.part])}`;
     case "deleteFace": {
       const n = f.refs.length;
-      return `${n === 1 ? "1 face" : `${n} faces`} off ${who([f.part])}, ${f.open ? "left open" : f.fill ? "filled" : "healed"}`;
+      return `${n === 1 ? "1 face" : `${n} faces`} off ${who([f.part])}, ${f.open ? "left open" : f.fill ? (f.smooth ? "filled smooth" : "filled") : "healed"}`;
     }
     case "replaceFace": {
       const n = f.refs.length;

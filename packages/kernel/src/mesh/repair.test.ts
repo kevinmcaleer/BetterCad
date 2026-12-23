@@ -198,6 +198,11 @@ describe("Close holes on triangles (#864, #854)", () => {
     expect(after.closed).toBe(true);
     expect(after.measure.solids).toBe(1);
     expect(after.measure.volume).toBeLessThan(skin.measure.volume - 300);
+    // Filled smooth, the cap is put back as a curve: within half a percent of the ball there was.
+    const smooth = skinOf(eraseMeshFaces(whole, pick, true, true).triangles);
+    expect(smooth.closed).toBe(true);
+    expect(smooth.measure.solids).toBe(1);
+    expect(Math.abs(smooth.measure.volume - skin.measure.volume)).toBeLessThan(skin.measure.volume * 0.005);
   });
 
   it("does not take a triangle on its own for a hole", () => {

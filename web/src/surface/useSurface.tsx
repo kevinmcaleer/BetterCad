@@ -86,8 +86,13 @@ export interface SurfaceDeps {
 const PREVIEW_BODY = "preview-surface";
 
 /** What Delete face does with the gap the faces leave. */
-export type Gap = "heal" | "fill" | "open";
-const GAP: Record<Gap, { open?: true; fill?: true }> = { heal: {}, fill: { fill: true }, open: { open: true } };
+export type Gap = "heal" | "fill" | "smooth" | "open";
+const GAP: Record<Gap, { open?: true; fill?: true; smooth?: true }> = {
+  heal: {},
+  fill: { fill: true },
+  smooth: { fill: true, smooth: true },
+  open: { open: true },
+};
 
 const faces = (n: number) => (n === 1 ? "1 face" : `${n} faces`);
 const surfaces = (n: number) => (n === 1 ? "1 surface" : `${n} surfaces`);
@@ -353,7 +358,9 @@ export function useSurface(d: SurfaceDeps) {
       const names = pickNames(D.meshes?.get(L.part)?.names, "faces", L.refs);
       const params = { type: "deleteFace" as const, part: L.part, refs: L.refs, names, size: 0, ...GAP[L.gap] };
       D.record((doc, at) => addFinish(doc, params, newId("f"), at), "Delete face");
-      D.say(`Deleted ${faces(L.refs.length)} of ${name}${L.gap === "open" ? ", left open" : L.gap === "fill" ? " and filled the gap" : ""}`);
+      D.say(
+        `Deleted ${faces(L.refs.length)} of ${name}${L.gap === "open" ? ", left open" : L.gap === "fill" ? " and filled the gap" : L.gap === "smooth" ? " and filled the gap smooth" : ""}`,
+      );
     } else if (D.tool === "replaceFace") {
       if (!L.part || !L.refs.length) return D.say("Click the faces to replace", true);
       const tool = L.others[0];

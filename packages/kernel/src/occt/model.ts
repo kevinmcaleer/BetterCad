@@ -602,7 +602,7 @@ export class ModelBuilder {
     }
     if (o.op === "closeHoles") return closeMeshHoles(t, o.size, o.smooth).triangles;
     if (o.op === "removeLoose") return removeMeshLoose(t, o.size).triangles;
-    if (o.op === "fillFace" || o.op === "unface") return eraseMeshFaces(t, o.refs ?? [], o.op === "fillFace").triangles;
+    if (o.op === "fillFace" || o.op === "unface") return eraseMeshFaces(t, o.refs ?? [], o.op === "fillFace", o.smooth).triangles;
     if (o.op === "joinPieces") {
       if (!this.meshCombine) throw new KernelError("failed", "The mesh tools are still loading. Try again in a moment.");
       return uniteMesh(this.meshCombine, t).triangles;
