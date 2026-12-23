@@ -11,8 +11,10 @@ const BIG = 67108864;
 const key = (a: number, b: number) => (a < b ? a * BIG + b : b * BIG + a);
 const ends = (k: number): [number, number] => [Math.floor(k / BIG), k % BIG];
 
-/** The most triangles Remesh will make: sewing 100,000 back into a body took over three minutes when measured. */
+/** The most triangles Remesh will make on a sewn body: sewing 100,000 back into a body took over three minutes when measured. */
 export const REMESH_LIMIT = 50_000;
+/** The most it will make on a mesh held as triangles (#854), which is never sewn: what Remesh itself takes sets this. */
+export const REMESH_SKIN_LIMIT = 150_000;
 
 /** How many triangles a mesh would have, near enough, rebuilt at this edge length. */
 export function remeshCount(t: Float32Array, length: number): number {
