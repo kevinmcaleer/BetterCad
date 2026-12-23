@@ -24,7 +24,7 @@ const fileOf = (name: string, bytes: ArrayBuffer) => ({ name, arrayBuffer: async
 function setup() {
   let doc: ModelDoc = newDoc("Imports");
   const seen: (ImportProgress | null)[] = [];
-  let finish!: (info: { bodies: { name: string; open: boolean; triangles?: number }[] }) => void;
+  let finish!: (info: { bodies: { name: string; open: boolean; triangles?: number; holes?: number; loose?: number }[] }) => void;
   let onProgress: ((f: number) => void) | undefined;
   let release!: () => void;
   const ctx: ImportContext = {
@@ -75,6 +75,28 @@ describe("importing with progress", () => {
     // The bar only goes forward.
     const bar = k.seen.flatMap((p) => (p?.fraction === undefined ? [] : [p.fraction]));
     expect(bar).toEqual([...bar].sort((a, b) => a - b));
+  });
+
+  it("says how many holes and loose bits a mesh came in with, and where to fix them (#869)", async () => {
+    const said = async (body: { open: boolean; holes?: number; loose?: number }) => {
+      const k = setup();
+      const done = importFiles([fileOf("scan.stl", writeStl("scan", [{ name: "scan", triangles: cube() }]))], undefined, k.ctx);
+      await tick();
+      k.finish({ bodies: [{ name: "scan", triangles: 12, ...body }] });
+      await tick();
+      k.release();
+      await done;
+      return (k.ctx.say as ReturnType<typeof vi.fn>).mock.calls.at(-1)![0] as string;
+    };
+    expect(await said({ open: true, holes: 5 })).toBe("scan.stl has 5 holes, so it is not a solid yet. Check geometry shows where and offers the fix.");
+    expect(await said({ open: true, holes: 1, loose: 2 })).toBe(
+      "scan.stl has 1 hole and 2 loose bits, so it is not a solid yet. Check geometry shows where and offers the fix.",
+    );
+    expect(await said({ open: true, loose: 1 })).toMatch(/^scan\.stl has 1 loose bit, so/);
+    // Open for a reason that is not counted: the plain notice stays.
+    expect(await said({ open: true })).toMatch(/^scan\.stl has gaps or loose bits/);
+    // A sound file says nothing about problems.
+    expect(await said({ open: false })).not.toMatch(/has \d|loose|gaps/);
   });
 
   it("says an STL under 10 mm across may be in inches, and where to scale it (#160)", async () => {
