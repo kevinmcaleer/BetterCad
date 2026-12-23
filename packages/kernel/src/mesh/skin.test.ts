@@ -195,3 +195,86 @@ describe("skinShape: the OpenCascade body of a skin", () => {
     expect(() => skinShape(oc, big)).toThrow(/too many for this tool\. Reduce it first/);
   }, 300_000);
 });
+
+describe("a hollow inside a mesh (#866)", () => {
+  let oc: OC;
+  beforeAll(async () => {
+    oc = await loadOCCT();
+  }, 60_000);
+  /** A cube of side `size` with its low corner at `at`, facing inwards when `inwards`. */
+  const box = (size: number, at: number, inwards = false) => {
+    const t = cube().map((v) => (v / 10) * size + at);
+    if (!inwards) return t;
+    for (let i = 0; i < t.length; i += 9) for (let k = 0; k < 3; k++) [t[i + 3 + k], t[i + 6 + k]] = [t[i + 6 + k]!, t[i + 3 + k]!];
+    return t;
+  };
+  it("counts a skin that faces inwards within another as empty, and the body as one solid", () => {
+    const s = skinOf(Float32Array.from([...box(10, 0), ...box(4, 3, true)]));
+    expect(s).toMatchObject({ closed: true, shells: 2 });
+    expect([...s.hollow]).toEqual([0, 1]);
+    expect(s.measure.solids).toBe(1);
+    expect(s.measure.volume).toBeCloseTo(1000 - 64, 6);
+    expect(s.mesh.open).toBeUndefined();
+    expect(s.tidied).toMatchObject({ flipped: 0, insideOut: 0 });
+  });
+  it("still turns a lone inside-out skin the right way, and leaves a piece that faces outwards inside another as a piece", () => {
+    expect(skinOf(Float32Array.from(box(10, 0, true))).measure.volume).toBeCloseTo(1000, 6);
+    const two = skinOf(Float32Array.from([...box(10, 0), ...box(4, 3)]));
+    expect([...two.hollow]).toEqual([0, 0]);
+    expect(two.measure.solids).toBe(0);
+  });
+  it("does not take an inside-out piece in the crook of an L for a hollow, though its box is within the L's", () => {
+    // An L 10 mm high as one closed skin: a 20 mm square less the quarter from (10, 10) out.
+    const quad = (p: number[][]) => [p[0]!, p[1]!, p[2]!, p[0]!, p[2]!, p[3]!].flat();
+    const prism = (outline: [number, number][], h: number) => {
+      const out: number[] = [];
+      const n = outline.length;
+      for (let i = 0; i < n; i++) {
+        const [a, b] = [outline[i]!, outline[(i + 1) % n]!];
+        out.push(
+          ...quad([
+            [a[0], a[1], 0],
+            [b[0], b[1], 0],
+            [b[0], b[1], h],
+            [a[0], a[1], h],
+          ]),
+        );
+      }
+      // The L's two caps as fans from its inner corner, which sees every edge.
+      const hub = outline[3]!;
+      for (let i = 0; i < n; i++) {
+        const [a, b] = [outline[i]!, outline[(i + 1) % n]!];
+        if (a === hub || b === hub) continue;
+        out.push(hub[0], hub[1], h, a[0], a[1], h, b[0], b[1], h);
+        out.push(hub[0], hub[1], 0, b[0], b[1], 0, a[0], a[1], 0);
+      }
+      return out;
+    };
+    const ell = prism(
+      [
+        [0, 0],
+        [20, 0],
+        [20, 10],
+        [10, 10],
+        [10, 20],
+        [0, 20],
+      ],
+      10,
+    );
+    const l = skinOf(Float32Array.from(ell));
+    expect(l).toMatchObject({ closed: true, shells: 1 });
+    expect(l.measure.volume).toBeCloseTo(3000, 6);
+    // A 4 mm cube in the crook, at (13..17, 13..17, 3..7), saved inside out.
+    const stray = cube().map((v, i) => (v / 10) * 4 + (i % 3 === 2 ? 3 : 13));
+    for (let i = 0; i < stray.length; i += 9) for (let k = 0; k < 3; k++) [stray[i + 3 + k], stray[i + 6 + k]] = [stray[i + 6 + k]!, stray[i + 3 + k]!];
+    const s = skinOf(Float32Array.from([...ell, ...stray]));
+    expect([...s.hollow]).toEqual([0, 0]);
+    expect(s.tidied.insideOut).toBe(12);
+  });
+  it("builds a solid with the hollow in it for the tools that need one", () => {
+    const made = skinShape(oc, skinOf(Float32Array.from([...box(10, 0), ...box(4, 3, true)])));
+    expect(made.open).toBe(false);
+    expect(valid(oc, made.shape)).toBe(true);
+    expect(measure(oc, made.shape).volume).toBeCloseTo(936, 3);
+  });
+});

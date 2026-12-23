@@ -136,3 +136,23 @@ describe("Join pieces on a mesh held as triangles (#866)", () => {
     expect(body(new ModelBuilder(oc), join(two())).failed).toEqual([["j1", "The mesh tools are still loading. Try again in a moment."]]);
   });
 });
+
+describe("an import with a hollow in it (#866)", () => {
+  it("is one solid, less what the hollow holds, and the check counts the hollow", async () => {
+    const inner = box([4, 4, 4], [3, 3, 3]);
+    // Facing inwards, as a program that means a hollow saves it.
+    for (let i = 0; i < inner.length; i += 9) for (let k = 0; k < 3; k++) [inner[i + 3 + k], inner[i + 6 + k]] = [inner[i + 6 + k]!, inner[i + 3 + k]!];
+    const doc = imported([...box([10, 10, 10]), ...inner]);
+    const m = new ModelBuilder(oc);
+    const b = body(m, doc);
+    expect(b.failed).toEqual([]);
+    expect(b.measure.solids).toBe(1);
+    expect(b.measure.volume).toBeCloseTo(936, 3);
+    expect(b.mesh.open).toBeFalsy();
+    const { checkMesh } = await import("./check/mesh");
+    expect(m.checkGeometry(doc, undefined, "c", checkMesh)).toMatchObject({ shells: 2, hollows: 1, closed: true, problems: [] });
+    // A fillet needs the solid itself: built with the hollow in it.
+    const cut = body(m, addFinish(doc, { type: "closeHoles", part: "c", refs: [], size: 0 }, "h"));
+    expect(cut.failed).toEqual([["h", "This body has no holes: it is already a closed solid."]]);
+  });
+});

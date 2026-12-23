@@ -45,6 +45,8 @@ export interface MeshReport {
   triangles: number;
   /** Separate skins, joined nowhere by an edge. */
   shells: number;
+  /** How many of those are hollows: closed skins facing inwards within another. */
+  hollows: number;
   /** No open edges: the skin has no holes. */
   closed: boolean;
   /** Every triangle agrees with its neighbours about which side is out. */
@@ -386,6 +388,7 @@ export function checkMesh(positions: ArrayLike<number>, indices?: ArrayLike<numb
   const all = [...shellOf.values()];
   const inside = (a: Box, b: Box) => [0, 1, 2].every((k) => a.min[k]! >= b.min[k]! && a.max[k]! <= b.max[k]!);
   // A closed skin with its faces pointing inwards is inside out, unless it sits within another: then it is a hollow.
+  const hollows = all.filter((s) => !s.open && s.volume < 0 && all.some((o) => o !== s && !o.open && o.volume > 0 && inside(s.box, o.box))).length;
   const insideOut = all.filter((s) => !s.open && s.volume < 0 && !all.some((o) => o !== s && !o.open && o.volume > 0 && inside(s.box, o.box)));
   if (insideOut.length)
     problems.push({ kind: "insideOut", count: insideOut.length, groups: trim(insideOut.map((s) => ({ box: s.box, count: s.tris.length, tris: s.tris }))) });
@@ -460,6 +463,7 @@ export function checkMesh(positions: ArrayLike<number>, indices?: ArrayLike<numb
   return {
     triangles: nt,
     shells: all.length,
+    hollows,
     closed,
     oriented: !flippedGroups.length,
     outward: closed && !insideOut.length && volume > 0,

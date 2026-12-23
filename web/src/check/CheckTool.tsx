@@ -100,8 +100,8 @@ export function CheckTool({ doc, at, parts, first, call, view, record, onHelp, o
   useEffect(() => overlay.current?.show(report?.problems ?? [], lit), [report, lit]);
 
   const found = report?.problems.length ?? 0;
-  // Pieces that are not loose bits: more than one in a closed mesh may be parts that run through each other.
-  const pieces = report ? report.shells - (report.problems.find((p) => p.kind === "loose")?.count ?? 0) : 0;
+  // Pieces that are not loose bits or hollows: more than one in a closed mesh may be parts that run through each other.
+  const pieces = report ? report.shells - report.hollows - (report.problems.find((p) => p.kind === "loose")?.count ?? 0) : 0;
   const holes = report?.problems.find((p) => p.kind === "hole")?.count ?? 0;
   const loose = report?.problems.find((p) => p.kind === "loose")?.count ?? 0;
   // Weld works on a mesh: an import, or a body after Tessellate.
