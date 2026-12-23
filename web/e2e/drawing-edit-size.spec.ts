@@ -38,6 +38,8 @@ async function clickUntil(page: Page, x: number, y: number, done: Locator) {
 test("double-click a size on a drawing to edit the sketch dimension that sets it @journey", async ({ page }) => {
   test.setTimeout(120_000);
   await page.goto("/");
+  // The view's test hook is set once the 3D view has mounted, which WebKit can take a moment longer to do.
+  await page.waitForFunction(() => (window as unknown as Partial<View>).__bcView !== undefined);
   await page.evaluate(() => (window as unknown as View).__bcView.preset("top"));
   await page.waitForTimeout(1200);
 
