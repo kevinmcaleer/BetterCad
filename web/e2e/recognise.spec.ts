@@ -53,6 +53,40 @@ test("an imported STL's hole becomes a Hole step you can change", async ({ page 
   await expect(page.getByText("1,858.6 mm³")).toBeVisible({ timeout: 30_000 });
 });
 
+// Rebuild (#454): the same plate is a flat outline pushed to a thickness, so it can be made again as a sketch with sizes
+// and an Extrude step. Someone who wants a wider plate, not only a different hole, changes the sketch.
+test("a flat-sided STL is rebuilt as a sketch and an extrude", async ({ page }) => {
+  test.setTimeout(120_000);
+  await page.goto("/");
+  await expect(page.locator(".bc-view-engine")).toHaveCount(0, { timeout: 60_000 });
+  const box = (await page.getByTestId("view-canvas").boundingBox())!;
+  await page.evaluate(
+    ({ text, x, y }) => {
+      const dt = new DataTransfer();
+      dt.items.add(new File([text], "plate.stl"));
+      const target = document.querySelector("[data-testid='view-canvas']")!;
+      for (const type of ["dragenter", "dragover", "drop"])
+        target.dispatchEvent(new DragEvent(type, { dataTransfer: dt, bubbles: true, cancelable: true, clientX: x, clientY: y }));
+    },
+    { text: plateStl(), x: box.x + box.width / 2, y: box.y + box.height / 2 },
+  );
+  await expect(page.getByText(/Imported 1 body from plate\.stl/)).toBeVisible({ timeout: 30_000 });
+  await page.getByRole("treeitem", { name: /plate/ }).click({ button: "right" });
+  await page.getByRole("menuitem", { name: "Recognise features…" }).click();
+  const panel = page.getByRole("group", { name: "Recognise features options" });
+  await expect(panel.getByText("This part is a flat outline, 5 mm thick: 4 lines and 1 circle.", { exact: false })).toBeVisible({ timeout: 30_000 });
+  await panel.getByRole("button", { name: "Rebuild as a sketch and extrude" }).click();
+  await expect(page.getByText(/plate is now a sketch and an extrude, 5 mm thick\. Open the sketch to change its outline\. The mesh is hidden\.$/)).toBeVisible({
+    timeout: 30_000,
+  });
+  await expect(page.getByRole("button", { name: /^Sketch 1/ }).first()).toBeVisible();
+  await expect(page.getByRole("button", { name: /^Extrude 1/ }).first()).toBeVisible();
+  await expect(page.getByRole("treeitem", { name: /plate \(rebuilt\)/ }).first()).toBeVisible();
+  // The rebuilt body is exact, as the converted one is: the square less a true 6 mm cylinder.
+  await expect(page.getByText("1,858.6 mm³")).toBeVisible({ timeout: 30_000 });
+  if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/rebuilt.png` });
+});
+
 // Repair, then recognise (#864, #869): a plate whose file has a triangle missing is flagged on import, closed from
 // Check geometry, and then converted like a sound one.
 test("an STL with a gap is closed from Check geometry, then made editable", async ({ page }) => {
