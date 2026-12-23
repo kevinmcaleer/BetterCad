@@ -305,8 +305,8 @@ const loose = (m: CornerMesh): number[] => Array.from(m.indices, (v) => [m.posit
 
 /**
  * Join overlapping pieces (#866): a mesh made of closed skins that run through each other becomes one closed skin, the
- * way a slicer would read it. A skin that lies wholly inside another is left as it is, since it may be a hollow (a
- * skin has every piece facing outwards, so the file's own way round is no longer there to tell by). Throws when the
+ * way a slicer would read it. A skin that lies wholly inside another is left as it is, since a file can give a hollow facing
+ * outwards, which can't be told from a piece that was put there. Throws when the
  * mesh is one skin, a piece has gaps, or no two pieces run into each other.
  */
 export function uniteMesh(combine: MeshCombine, t: Float32Array): { triangles: Float32Array; joined: number } {
@@ -341,18 +341,21 @@ export function uniteMesh(combine: MeshCombine, t: Float32Array): { triangles: F
   // A piece whose box sits inside another's may be wholly inside it: it is when what they share is all of it.
   const boxes = pieces.map(boxOf);
   const within = (a: number[], b: number[]) => a[0]! >= b[0]! && a[1]! >= b[1]! && a[2]! >= b[2]! && a[3]! <= b[3]! && a[4]! <= b[4]! && a[5]! <= b[5]!;
-  const inner = pieces.map((piece, i) =>
-    pieces.some((other, j) => {
-      if (i === j || !within(boxes[i]!, boxes[j]!)) return false;
-      const own = sixVolume(piece);
-      try {
-        return Math.abs(sixVolume(cornerMesh(combine("intersect", piece, [other]))) - own) <= Math.abs(own) * 1e-6;
-      } catch (e) {
-        // Nothing shared: it is outside. A piece with gaps is said by the join below.
-        if (e instanceof KernelError && /overlap/.test(e.message)) return false;
-        throw e;
-      }
-    }),
+  const inner = pieces.map(
+    (piece, i) =>
+      // A hollow is known already, and faces inwards, so it is no solid to try.
+      !!skin.hollow[i] ||
+      pieces.some((other, j) => {
+        if (i === j || skin.hollow[j] || !within(boxes[i]!, boxes[j]!)) return false;
+        const own = sixVolume(piece);
+        try {
+          return Math.abs(sixVolume(cornerMesh(combine("intersect", piece, [other]))) - own) <= Math.abs(own) * 1e-6;
+        } catch (e) {
+          // Nothing shared: it is outside. A piece with gaps is said by the join below.
+          if (e instanceof KernelError && /overlap/.test(e.message)) return false;
+          throw e;
+        }
+      }),
   );
   const outer = pieces.filter((_, i) => !inner[i]);
   if (outer.length < 2) throw new KernelError("failed", "No two pieces here run into each other. A piece inside another is left as it is.");

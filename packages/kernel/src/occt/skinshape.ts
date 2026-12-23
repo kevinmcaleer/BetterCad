@@ -129,6 +129,16 @@ export function skinShape(oc: OC, skin: Skin): { shape: TopoDS_Shape; open: bool
         return true;
       });
     }
+    const outer = [...skin.hollow.keys()].filter((k) => !skin.hollow[k]);
+    if (skin.closed && skins.length > 1 && outer.length === 1 && skins.length === skin.shells) {
+      // One skin with hollows in it: a solid bounded by all of them.
+      const fix = new oc.ShapeFix_Solid();
+      const solid = fix.SolidFromShell(shells[outer[0]!]!);
+      fix.delete();
+      for (let k = 0; k < skin.shells; k++) if (skin.hollow[k]) builder.Add(solid, shells[k]!);
+      builder.delete();
+      return { shape: solid, open: false };
+    }
     if (skins.length !== 1) {
       // Several skins, closed or not: kept side by side, as sewing left them.
       const all = new oc.TopoDS_Compound();

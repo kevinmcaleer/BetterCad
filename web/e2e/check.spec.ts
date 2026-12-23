@@ -113,10 +113,10 @@ test("a 90,000 triangle STL with a hole is a body in seconds, and Close holes ma
   await expect(page.getByRole("button", { name: /^Close holes 1, Every hole of ball/ })).toBeVisible();
 });
 
-/** Two 10 mm boxes that run through each other, saved in one STL as files from some programs are. */
-function twoBoxesStl(): string {
-  const box = (at: number) => {
-    const c = (i: number) => [at + (i & 1 ? 10 : 0), at + (i & 2 ? 10 : 0), at + (i & 4 ? 10 : 0)];
+/** Boxes saved in one ASCII STL: each a cube of `size` mm with its low corner at `at` on every axis, facing inwards when `inwards`. */
+function boxesStl(boxes: { at: number; size: number; inwards?: boolean }[]): string {
+  const box = ({ at, size, inwards }: { at: number; size: number; inwards?: boolean }) => {
+    const c = (i: number) => [at + (i & 1 ? size : 0), at + (i & 2 ? size : 0), at + (i & 4 ? size : 0)];
     return [
       [0, 2, 3, 1],
       [4, 5, 7, 6],
@@ -124,13 +124,29 @@ function twoBoxesStl(): string {
       [2, 6, 7, 3],
       [0, 4, 6, 2],
       [1, 3, 7, 5],
-    ].flatMap(([a, b, d, e]) => [
-      [c(a!), c(b!), c(d!)],
-      [c(a!), c(d!), c(e!)],
-    ]);
+    ]
+      .flatMap(([a, b, d, e]) => [
+        [c(a!), c(b!), c(d!)],
+        [c(a!), c(d!), c(e!)],
+      ])
+      .map((t) => (inwards ? [t[0]!, t[2]!, t[1]!] : t));
   };
-  const facets = [...box(0), ...box(5)].map((t) => `facet normal 0 0 0\nouter loop\n${t.map((p) => `vertex ${p.join(" ")}`).join("\n")}\nendloop\nendfacet`);
-  return `solid pair\n${facets.join("\n")}\nendsolid pair\n`;
+  const facets = boxes.flatMap(box).map((t) => `facet normal 0 0 0\nouter loop\n${t.map((p) => `vertex ${p.join(" ")}`).join("\n")}\nendloop\nendfacet`);
+  return `solid boxes\n${facets.join("\n")}\nendsolid boxes\n`;
+}
+/** Drops an STL's text on the view. */
+async function dropStl(page: Page, name: string, text: string) {
+  const view = (await page.getByTestId("view-canvas").boundingBox())!;
+  await page.evaluate(
+    ({ text, name, x, y }) => {
+      const dt = new DataTransfer();
+      dt.items.add(new File([text], name));
+      const target = document.querySelector("[data-testid='view-canvas']")!;
+      for (const type of ["dragenter", "dragover", "drop"])
+        target.dispatchEvent(new DragEvent(type, { dataTransfer: dt, bubbles: true, cancelable: true, clientX: x, clientY: y }));
+    },
+    { text, name, x: view.x + view.width / 2, y: view.y + view.height / 2 },
+  );
 }
 
 // Join pieces (#866): a download made of parts pushed through each other is not a solid until they are one skin.
@@ -140,16 +156,14 @@ test("an STL of two boxes that run through each other becomes one solid with Joi
   await page.addInitScript(() => localStorage.removeItem("bettercad.toolbar"));
   await page.goto("/");
   await expect(page.locator(".bc-view-engine")).toHaveCount(0, { timeout: 60_000 });
-  const view = (await page.getByTestId("view-canvas").boundingBox())!;
-  await page.evaluate(
-    ({ text, x, y }) => {
-      const dt = new DataTransfer();
-      dt.items.add(new File([text], "pair.stl"));
-      const target = document.querySelector("[data-testid='view-canvas']")!;
-      for (const type of ["dragenter", "dragover", "drop"])
-        target.dispatchEvent(new DragEvent(type, { dataTransfer: dt, bubbles: true, cancelable: true, clientX: x, clientY: y }));
-    },
-    { text: twoBoxesStl(), x: view.x + view.width / 2, y: view.y + view.height / 2 },
+  // Two 10 mm boxes, one through the corner of the other.
+  await dropStl(
+    page,
+    "pair.stl",
+    boxesStl([
+      { at: 0, size: 10 },
+      { at: 5, size: 10 },
+    ]),
   );
   await expect(page.getByRole("treeitem", { name: /pair/ })).toBeVisible({ timeout: 30_000 });
 
@@ -162,4 +176,30 @@ test("an STL of two boxes that run through each other becomes one solid with Joi
   await expect(card.getByText(/^Yes, 1,875 mm³/)).toBeVisible({ timeout: 45_000 });
   await expect(card.getByText(/separate pieces/)).toHaveCount(0);
   await expect(page.getByRole("button", { name: /^Join pieces 1, Pieces of pair that run into each other, made one/ })).toBeVisible();
+});
+
+// A hollow (#866): a skin facing inwards inside another is empty space, not a second piece.
+test("an STL of a box with a hollow in it is one solid, less the hollow", async ({ page }) => {
+  test.setTimeout(120_000);
+  await page.setViewportSize({ width: 1400, height: 900 });
+  await page.addInitScript(() => localStorage.removeItem("bettercad.toolbar"));
+  await page.goto("/");
+  await expect(page.locator(".bc-view-engine")).toHaveCount(0, { timeout: 60_000 });
+  await dropStl(
+    page,
+    "shell.stl",
+    boxesStl([
+      { at: 0, size: 10 },
+      { at: 3, size: 4, inwards: true },
+    ]),
+  );
+  await expect(page.getByText(/Imported 1 body from shell\.stl/)).toBeVisible({ timeout: 30_000 });
+  await expect(page.getByText(/not one solid|not a solid/)).toHaveCount(0);
+
+  await page.getByRole("tab", { name: "Surface" }).click();
+  await page.getByRole("button", { name: /^Check geometry/ }).click();
+  const card = page.getByRole("group", { name: "Check geometry options" });
+  await expect(card.getByText(/^Yes, 936 mm³/)).toBeVisible({ timeout: 45_000 });
+  await expect(card.getByText(/Nothing wrong found/)).toBeVisible();
+  await expect(card.getByRole("button", { name: "Join pieces" })).toHaveCount(0);
 });

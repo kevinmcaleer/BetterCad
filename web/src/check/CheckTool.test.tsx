@@ -8,11 +8,12 @@ import { CheckTool } from "./CheckTool";
 import { answers } from "./problems";
 
 const box = { id: "b", name: "Box 1" } as Part;
-const sound: GeometryReport = { triangles: 12, shells: 1, closed: true, oriented: true, outward: true, volume: 8000, problems: [] };
+const sound: GeometryReport = { triangles: 12, shells: 1, hollows: 0, closed: true, oriented: true, outward: true, volume: 8000, problems: [] };
 const broken: GeometryReport = {
   tidied: { flipped: 3, insideOut: 1, flat: 0, repeated: 2 },
   triangles: 1200,
   shells: 1,
+  hollows: 0,
   closed: false,
   oriented: false,
   outward: false,
@@ -106,6 +107,12 @@ describe("Check geometry card (#861)", () => {
     fireEvent.click(screen.getByRole("button", { name: "Join pieces" }));
     const step = x.record.mock.calls[0]![0](addPart(newDoc(), "box", "b"), undefined).features.at(-1);
     expect(step).toMatchObject({ type: "joinPieces", part: "b" });
+  });
+  it("does not count a hollow as a piece to join", async () => {
+    const skin = { ...box, imported: { mesh: true, skin: true } } as unknown as Part;
+    open({ ...sound, shells: 2, hollows: 1 }, "b", skin);
+    await screen.findByText(/Nothing wrong found/);
+    expect(screen.queryByRole("button", { name: "Join pieces" })).not.toBeInTheDocument();
   });
   it("does not offer it for one piece, or for a body that is no mesh held as triangles", async () => {
     open({ ...sound, shells: 3 });

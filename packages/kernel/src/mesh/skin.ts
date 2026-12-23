@@ -18,6 +18,8 @@ export interface Skin {
   closed: boolean;
   /** Separate skins: sets of triangles joined edge to edge. */
   shells: number;
+  /** Per skin, 1 where it is a hollow inside another skin: it faces inwards and takes from the volume. */
+  hollow: Uint8Array;
   /** What was put right on the way: triangles turned over, turned inside out, with no area, or given twice. */
   tidied: { flipped: number; insideOut: number; flat: number; repeated: number };
   /** x, y, z per welded corner. */
@@ -217,6 +219,63 @@ export function skinOf(file: Float32Array, progress?: (done: number) => void): S
     if (turn[t]) walked[shell[t]!]!++;
   }
   for (let s = 0; s < shells; s++) if (openShell[s] ? walked[s]! * 2 > all[s]! : six[s]! < 0) inside[s] = 1;
+  // A hollow: a closed skin that faced inwards in the file and sits within one that faced outwards. It is left facing
+  // inwards, so the body's volume is less by what it holds.
+  const hollow = new Uint8Array(shells);
+  {
+    const lo = new Float64Array(shells * 3).fill(Infinity);
+    const hi = new Float64Array(shells * 3).fill(-Infinity);
+    for (let t = 0; t < count; t++)
+      for (let k = 0; k < 3; k++) {
+        const v = tris[t * 3 + k]! * 3;
+        for (let d = 0; d < 3; d++) {
+          const at = shell[t]! * 3 + d;
+          if (corners[v + d]! < lo[at]!) lo[at] = corners[v + d]!;
+          if (corners[v + d]! > hi[at]!) hi[at] = corners[v + d]!;
+        }
+      }
+    // As the file had it: the sum is of the windings made to agree, which the walk turned over for some skins.
+    const inwards = (s: number) => !openShell[s] && six[s]! < 0 !== walked[s]! * 2 > all[s]!;
+    const within = (a: number, b: number) => [0, 1, 2].every((d) => lo[a * 3 + d]! >= lo[b * 3 + d]! && hi[a * 3 + d]! <= hi[b * 3 + d]!);
+    // Boxes only say it may be: a corner of the one must be inside the other, told by how often a ray from it crosses
+    // that skin. The ray leans a little on every axis so it does not run along an edge or through a corner.
+    const enclosed = (a: number, b: number) => {
+      let from = -1;
+      for (let t = 0; t < count && from < 0; t++) if (shell[t] === a) from = tris[t * 3]! * 3;
+      const [px, py, pz] = [corners[from]!, corners[from + 1]!, corners[from + 2]!];
+      const [dx, dy, dz] = [1, 0.3718281828, 0.2141592653];
+      let crossings = 0;
+      for (let t = 0; t < count; t++) {
+        if (shell[t] !== b) continue;
+        const [i, j, k] = [tris[t * 3]! * 3, tris[t * 3 + 1]! * 3, tris[t * 3 + 2]! * 3];
+        // Möller and Trumbore: where the ray meets the triangle's plane, and whether that is within the triangle.
+        const [e1x, e1y, e1z] = [corners[j]! - corners[i]!, corners[j + 1]! - corners[i + 1]!, corners[j + 2]! - corners[i + 2]!];
+        const [e2x, e2y, e2z] = [corners[k]! - corners[i]!, corners[k + 1]! - corners[i + 1]!, corners[k + 2]! - corners[i + 2]!];
+        const [hx, hy, hz] = [dy * e2z - dz * e2y, dz * e2x - dx * e2z, dx * e2y - dy * e2x];
+        const det = e1x * hx + e1y * hy + e1z * hz;
+        if (Math.abs(det) < 1e-18) continue;
+        const [sx, sy, sz] = [px - corners[i]!, py - corners[i + 1]!, pz - corners[i + 2]!];
+        const u = (sx * hx + sy * hy + sz * hz) / det;
+        if (u < 0 || u > 1) continue;
+        const [qx, qy, qz] = [sy * e1z - sz * e1y, sz * e1x - sx * e1z, sx * e1y - sy * e1x];
+        const v = (dx * qx + dy * qy + dz * qz) / det;
+        if (v < 0 || u + v > 1) continue;
+        if ((e2x * qx + e2y * qy + e2z * qz) / det > 0) crossings++;
+      }
+      return crossings % 2 === 1;
+    };
+    for (let s = 0; s < shells; s++) {
+      if (!inwards(s)) continue;
+      for (let o = 0; o < shells; o++)
+        if (o !== s && !openShell[o] && !inwards(o) && within(s, o) && enclosed(s, o)) {
+          hollow[s] = 1;
+          // Facing inwards is a sum below zero: turn it over only if it is not so already.
+          inside[s] = six[s]! > 0 ? 1 : 0;
+          break;
+        }
+    }
+  }
+  const hollows = hollow.reduce((n, h) => n + h, 0);
   // What was put right: a skin with most of its triangles turned was inside out, and the rest of it were the odd ones.
   const size = new Uint32Array(shells);
   const changed = new Uint32Array(shells);
@@ -499,7 +558,8 @@ export function skinOf(file: Float32Array, progress?: (done: number) => void): S
   let volume = 0;
   const centroid: [number, number, number] = [0, 0, 0];
   const inertia: SkinMeasure["inertia"] = [0, 0, 0, 0, 0, 0];
-  const solid = closed && shells === 1;
+  // One skin, or one skin with hollows in it.
+  const solid = closed && shells - hollows === 1;
   if (closed) {
     // Second moments ∫ x_i x_j dV, as xx, yy, zz, xy, xz, yz.
     const m = [0, 0, 0, 0, 0, 0];
@@ -568,6 +628,7 @@ export function skinOf(file: Float32Array, progress?: (done: number) => void): S
     closed,
     shells,
     tidied: { flipped, insideOut, flat, repeated },
+    hollow,
     corners,
     tris,
     face,
