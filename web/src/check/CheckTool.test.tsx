@@ -42,11 +42,38 @@ function open(report: GeometryReport | Error, first: string | null = "b", part: 
   const onHelp = vi.fn();
   const onClose = vi.fn();
   const record = vi.fn();
-  render(<CheckTool doc={newDoc()} at={0} parts={[part]} first={first} call={call as never} view={view} record={record} onHelp={onHelp} onClose={onClose} />);
-  return { fitBox, call, onHelp, onClose, record };
+  const onSkin = vi.fn();
+  const { unmount } = render(
+    <CheckTool
+      doc={newDoc()}
+      at={0}
+      parts={[part]}
+      first={first}
+      call={call as never}
+      view={view}
+      record={record}
+      onSkin={onSkin}
+      onHelp={onHelp}
+      onClose={onClose}
+    />,
+  );
+  return { fitBox, call, onHelp, onClose, record, onSkin, unmount };
 }
 
 describe("Check geometry card (#861)", () => {
+  it("shows which way faces point while Normals is on, and puts the bodies back when it is off or the card closes", () => {
+    const x = open(sound);
+    expect(x.onSkin).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole("button", { name: "Show" }));
+    const skin = x.onSkin.mock.calls.at(-1)![0] as { uniforms: Record<string, unknown> };
+    expect(Object.keys(skin.uniforms)).toEqual(["outside", "inside", "line"]);
+    fireEvent.click(screen.getByRole("button", { name: "Hide" }));
+    expect(x.onSkin).toHaveBeenLastCalledWith(null);
+    fireEvent.click(screen.getByRole("button", { name: "Show" }));
+    expect(x.onSkin.mock.calls.at(-1)![0]).not.toBeNull();
+    x.unmount();
+    expect(x.onSkin).toHaveBeenLastCalledWith(null);
+  });
   it("asks for a body when none is picked", () => {
     const x = open(sound, null);
     expect(screen.getByText("Click a body")).toBeInTheDocument();

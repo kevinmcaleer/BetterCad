@@ -1,5 +1,5 @@
 import { beforeAll, describe, expect, it } from "vitest";
-import { addFinish, addPart, newDoc } from "../document";
+import { addFinish, addPart, addSurface, newDoc } from "../document";
 import { loadOCCT, type OC } from "../occt/oc";
 import { ModelBuilder } from "../occt/model";
 import { continuity } from "./continuity";
@@ -30,5 +30,13 @@ describe("edge continuity on drawn bodies (#905)", () => {
     const tube = continuity(new ModelBuilder(oc).build(addPart(newDoc(), "cylinder", "c")).bodies[0]!.mesh)!;
     expect(tube.counts).toEqual({ open: 0, touching: 2, tangent: 0, curvature: 0 });
     for (const e of tube.edges) expect(e.angle).toBeCloseTo(90, 3);
+  });
+
+  it("rates the rim of a box with its top taken off as open, and the lid's four edges too", () => {
+    const doc = addSurface(addPart(newDoc(), "box", "b"), { part: "b", refs: [5], distance: 0, how: "unstitch" }, "u1", "lid");
+    const r = new ModelBuilder(oc).build(doc);
+    expect(r.failed).toEqual([]);
+    expect(continuity(r.bodies.find((b) => b.id === "b")!.mesh)!.counts).toEqual({ open: 4, touching: 8, tangent: 0, curvature: 0 });
+    expect(continuity(r.bodies.find((b) => b.id === "lid")!.mesh)!.counts).toEqual({ open: 4, touching: 0, tangent: 0, curvature: 0 });
   });
 });

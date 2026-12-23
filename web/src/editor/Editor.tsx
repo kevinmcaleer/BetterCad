@@ -3856,7 +3856,7 @@ export function Editor({ active = true, model, share: shareToken, sample, frame 
   const checkResult = check === "overhang" ? overhangResult : check === "thin" ? thinResult : null;
   // Draft analysis (#903) tints the same way, while its tool is open.
   const [draftTint, setDraftTint] = useState<Map<string, Float32Array> | null>(null);
-  // Zebra stripes (#901) are a material its tool hands to the view while it is open.
+  // Zebra stripes (#901) and the normals view (#862) are a material their tool hands to the view while it is open.
   const [zebraSkin, setZebraSkin] = useState<Material | null>(null);
 
   // Orientation suggestions (#103): worked out in the kernel while the Print panel is open, once per build.
@@ -5630,6 +5630,7 @@ export function Editor({ active = true, model, share: shareToken, sample, frame 
                     call={kernel.call}
                     view={vp.ref}
                     record={record}
+                    onSkin={setZebraSkin}
                     onHelp={setCheckHelp}
                     onClose={() => setTool("select")}
                   />
@@ -5777,7 +5778,7 @@ export function Editor({ active = true, model, share: shareToken, sample, frame 
             warn={offBed}
             clash={clashView}
             check={(tool === "draft" || tool === "curvature" ? draftTint : null) ?? checkResult?.values ?? null}
-            skin={tool === "zebra" ? zebraSkin : null}
+            skin={tool === "zebra" || tool === "checkGeometry" ? zebraSkin : null}
             originPlanes={{
               shown: sketch.editing ? [] : originShown.filter((x): x is WorldPlaneName => x.length === 2),
               chosen: sketch.editing ? null : planeOf(browserPicked ?? ""),

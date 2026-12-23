@@ -71,6 +71,8 @@ describe("Check geometry on the app's bodies (#859)", () => {
   it("finds the hole in an imported mesh with two triangles missing, where the body stands", () => {
     const r = check(imported(cube().slice(18)), "c");
     expect(r.problems.map((p) => [p.kind, p.count])).toEqual([["hole", 1]]);
+    // It has a gap, so it is not the case of "no gaps, yet not a solid".
+    expect(r.unsewn).toBeUndefined();
     const hole = r.problems[0]!.groups[0]!;
     expect(hole.length).toBeCloseTo(40, 3);
     // The file's cube runs 0 to 10; the body stands centred on x = 30.
