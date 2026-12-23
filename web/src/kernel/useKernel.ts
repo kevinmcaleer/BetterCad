@@ -4,6 +4,9 @@ import type { BodyMesh, Call, KernelClient, KernelState, Measure, MeasureResult,
 import { milestone, recordKernelLoad } from "../perf";
 import type { ModelDoc, Part } from "@bettercad/kernel/document";
 
+/** How long a build runs, in ms, before the view says so without waiting for a step count. */
+const SLOW_BUILD = 1000;
+
 /**
  * The document, built by OpenCascade in the kernel worker (#44). Until a build lands the viewport draws the JS
  * primitives; each part swaps to its kernel mesh once one has been built for exactly that shape, size and place.
@@ -88,8 +91,12 @@ export function useKernel(doc: ModelDoc, upTo: number, parts: Part[]): KernelVie
     // The keys of what this build is for, so a late reply is matched to the parts it was made from.
     const sent = new Map(parts.map((p) => [p.id, partKey(p)]));
     const call = c.call("build", { doc, upTo }, (_f, steps) => steps && setRebuilding(steps));
+    // One slow step sends no count until it is done (a fine Remesh takes half a minute), so after a second say that
+    // the model is being rebuilt, with no count: [0, 0].
+    const slow = setTimeout(() => setRebuilding((r) => r ?? [0, 0]), SLOW_BUILD);
     call.then(
       (r) => {
+        clearTimeout(slow);
         setRebuilding(null);
         setStats({ ms: r.ms, made: r.made, timings: r.timings, cache: r.cache });
         const bodies = new Map<string, KernelBody & { key: string }>();
@@ -100,13 +107,17 @@ export function useKernel(doc: ModelDoc, upTo: number, parts: Part[]): KernelVie
         if (first) caught(`A step didn't build: ${first[1]}`);
       },
       (e: { code?: string; message?: string; detail?: unknown }) => {
+        clearTimeout(slow);
         // A cancelled build leaves the last bodies up, and a newer build takes over.
         if (e?.code !== "cancelled") setRebuilding(null);
         // The worker died: offer a report. A cancelled build is just a newer one taking over.
         if (e?.code === "kernel-crashed") caught(`${e.message ?? "The geometry engine stopped."} (${String(e.detail ?? "no detail")})`, { show: true });
       },
     );
-    return () => call.cancel();
+    return () => {
+      clearTimeout(slow);
+      call.cancel();
+    };
     // parts follows doc and upTo.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [doc, upTo, haveClient]);
