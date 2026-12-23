@@ -4,7 +4,9 @@ import { loadOCCT, type OC } from "./occt/oc";
 import { ModelBuilder } from "./occt/model";
 import { sphere } from "./occt/shapes";
 import { triangles } from "./occt/export";
-import { writeStl } from "./export/mesh";
+import { readStl, writeStl } from "./export/mesh";
+import { Exporter } from "./occt/exporter";
+
 import { blobHash, toBase64 } from "./imports";
 import { loadBcad, saveBcad } from "./bcad";
 
@@ -84,6 +86,28 @@ describe("an imported mesh held as triangles (#854)", () => {
     expect(new Map(cut.failed).get("j")).toMatch(/too many for this tool\. Reduce it first/);
     // The mesh is still there, as it stood.
     expect(cut.bodies.find((x) => x.id === "c")!.measure.solids).toBe(1);
+  }, 300_000);
+
+  it("exports a mesh too big for OpenCascade as its own triangles, and weighs it", () => {
+    const t = triangles(oc, sphere(oc, { x: 40, y: 40, z: 40 }), 0.003);
+    const doc = imported(t);
+    const m = new ModelBuilder(oc);
+    const x = new Exporter(oc, m);
+    for (const format of ["stl", "3mf"] as const) {
+      const r = x.export({ doc, bodies: null, format, deflection: 0.1, name: "Ball" });
+      // A flat or repeated triangle aside, every triangle of the file goes out again.
+      expect(r.triangles).toBeGreaterThan(t.length / 9 - 10);
+      expect(r.triangles).toBeLessThanOrEqual(t.length / 9);
+      expect(r.files[0]!.data.byteLength).toBeGreaterThan(100_000);
+    }
+    expect(x.estimate({ doc, bodies: null, format: "stl", deflection: 0.1 }).triangles).toBeGreaterThan(t.length / 9 - 10);
+    const back = readStl(x.export({ doc, bodies: null, format: "stl", deflection: 0.1, name: "Ball", keepPosition: true }).files[0]!.data);
+    const again = body(new ModelBuilder(oc), imported(back, { x: 0, y: 0, z: 0 }));
+    expect(again.measure.solids).toBe(1);
+    expect(again.measure.volume).toBeCloseTo(body(m, doc).measure.volume, 1);
+    const mass = m.mass(doc);
+    expect(mass).toHaveLength(1);
+    expect(mass[0]!.mass).toBeGreaterThan(1);
   }, 300_000);
 
   it("lets a solid tool work on a small one, with the faces numbered as they are drawn", () => {

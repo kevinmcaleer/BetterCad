@@ -136,8 +136,13 @@ async function pump() {
       if (!builder) throw new KernelError("kernel-crashed", "The geometry engine is not running.");
       // A model with a mesh step (#854) needs the mesh tools, loaded the first time one turns up.
       const doc = (req.params as { doc?: { features?: { type: string; skin?: boolean }[] } } | undefined)?.doc;
-      // A mesh held as triangles that is combined (#892) needs Manifold: loaded the first time that turns up.
-      if (builder && !builder.meshCombine && doc?.features?.some((f) => f.type === "combine") && doc.features.some((f) => f.type === "import" && f.skin)) {
+      // A mesh held as triangles that is combined (#892) or split (#887) needs Manifold: loaded the first time that turns up.
+      if (
+        builder &&
+        !builder.meshCombine &&
+        doc?.features?.some((f) => f.type === "combine" || f.type === "split") &&
+        doc.features.some((f) => f.type === "import" && f.skin)
+      ) {
         const { loadMeshCombine } = await import("./mesh/combine");
         builder.meshCombine = await loadMeshCombine(manifoldUrl);
       }

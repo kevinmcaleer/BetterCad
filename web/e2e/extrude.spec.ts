@@ -182,6 +182,9 @@ test("cut a hole right through a body with Through all", async ({ page }) => {
 });
 
 test("cut up to a face, then drag the arrow to set how deep", async ({ page }) => {
+  // Two sketches, two extrudes and a drag: more than the usual 30 s on a busy runner, where it ran out in the second
+  // sketch's start.
+  test.setTimeout(90_000);
   await page.goto("/");
   await page.evaluate(() => (window as unknown as View).__bcView.preset("top"));
   await page.waitForTimeout(1200);

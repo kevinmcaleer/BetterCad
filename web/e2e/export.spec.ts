@@ -1,5 +1,6 @@
 import { expect, test, type Page } from "@playwright/test";
-import { renameModel } from "./pages/editor";
+import { bodyRows, renameModel } from "./pages/editor";
+import { dropBall } from "./pages/stl";
 
 const triangles = async (page: Page) => {
   const status = page.getByRole("dialog", { name: "Export" }).getByRole("status").filter({ hasText: "triangles" });
@@ -68,4 +69,62 @@ test("STEP shows the solid count instead of a resolution, and downloads where it
   const download = page.waitForEvent("download");
   await dialog.getByRole("button", { name: "Export", exact: true }).click();
   expect((await download).suggestedFilename()).toBe("Untitled model.step");
+});
+
+// Meshes held as triangles (#854, #887): a 100,000 triangle STL is split in two along a plane and exported again. It
+// is too big to be an OpenCascade body, so both the split and the export work on its triangles.
+test("split a 100,000 triangle STL and export the halves @journey", async ({ page }) => {
+  test.setTimeout(300_000);
+  await page.addInitScript(() => {
+    const w = window as unknown as Record<string, unknown>;
+    w.showOpenFilePicker = async () => [];
+    w.showSaveFilePicker = async (o: { suggestedName: string }) => ({
+      kind: "file",
+      name: o.suggestedName,
+      createWritable: async () => ({
+        write: async (d: Blob) => {
+          const bytes = await d.arrayBuffer();
+          w.__export = { name: o.suggestedName, length: bytes.byteLength, count: new DataView(bytes).getUint32(80, true) };
+        },
+        close: async () => {},
+      }),
+    });
+  });
+  await page.goto("/");
+  await expect(page.locator(".bc-view-engine")).toHaveCount(0, { timeout: 60_000 });
+  const view = (await page.getByTestId("view-canvas").boundingBox())!;
+  expect(await dropBall(page)).toBe(100_800);
+  await page.getByRole("treeitem", { name: /ball/ }).click();
+  await expect(page.getByText("33,504.3 mm³")).toBeVisible({ timeout: 90_000 });
+  await page.keyboard.press("Escape");
+
+  await page
+    .getByRole("toolbar", { name: "Model tools" })
+    .getByRole("button", { name: /^Split body/ })
+    .click();
+  const panel = page.getByRole("group", { name: "Split body options" });
+  await expect(async () => {
+    await page.mouse.click(view.x + view.width / 2, view.y + view.height / 2);
+    await expect(panel.getByRole("group", { name: "Halves to keep" })).toBeVisible({ timeout: 2_000 });
+  }).toPass({ timeout: 60_000 });
+  await panel.getByRole("button", { name: "XY" }).click();
+  await expect(panel.getByRole("button", { name: "XY", pressed: true })).toBeVisible();
+  await page.keyboard.press("Enter");
+  await expect(page.getByText("Split ball")).toBeVisible({ timeout: 60_000 });
+  await expect(bodyRows(page)).toHaveCount(2);
+  // Half the ball each, with the cut filled.
+  await page.getByRole("treeitem", { name: /ball \(2\)/ }).click();
+  await expect(page.getByText(/^16,75\d(\.\d)? mm³$/)).toBeVisible({ timeout: 60_000 });
+
+  await renameModel(page, "Halves");
+  await page.keyboard.press("ControlOrMeta+e");
+  const dialog = page.getByRole("dialog", { name: "Export" });
+  await expect(dialog).toBeVisible();
+  await dialog.getByRole("button", { name: "Export", exact: true }).click();
+  await expect(page.getByText("Exported Halves.stl")).toBeVisible({ timeout: 60_000 });
+  const out = await page.evaluate(() => (window as unknown as { __export: { name: string; length: number; count: number } }).__export);
+  expect(out.name).toBe("Halves.stl");
+  // Every triangle of the ball, and the two flat cuts.
+  expect(out.count).toBeGreaterThan(100_800);
+  expect(out.length).toBe(84 + 50 * out.count);
 });
