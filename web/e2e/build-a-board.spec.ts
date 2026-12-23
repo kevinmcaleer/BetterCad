@@ -6,6 +6,9 @@ import { tools } from "./lib/electronics";
 test.describe("Build a board, the guided path", () => {
   // The ribbon, as ribbon.spec.ts turns it on: the Electronics tab holds the open view's tools.
   test.use({ viewport: { width: 1440, height: 900 } });
+  // Room for the page to be made as well as for the test: on a busy runner the 30 s default ran out in the hook
+  // below, before a test's own limit applied, and the run ended with "Failed to find browser context".
+  test.describe.configure({ timeout: 90_000 });
   test.beforeEach(async ({ page }) => {
     await page.addInitScript(() => localStorage.removeItem("bettercad.toolbar"));
   });
