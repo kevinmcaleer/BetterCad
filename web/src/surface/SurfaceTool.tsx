@@ -1,4 +1,4 @@
-import { useEffect, type KeyboardEvent, type MutableRefObject } from "react";
+import { useEffect, useState, type KeyboardEvent, type MutableRefObject } from "react";
 import { Button, FeatureCheck, FeaturePanel, FeaturePicker, FeatureRow, NumberField, PanelNote, evaluate, type IconName } from "@bettercad/ui";
 import type { ExtendHow, FinishFeature, SurfaceFeature, ThickenSide } from "../state/document";
 import type { PreviewBody } from "../viewport/engine";
@@ -70,11 +70,44 @@ export function SurfaceTool({
     },
     [onHelp, onShow, api],
   );
-  return <SurfacePanel x={x} preview={preview} onCancel={deps.onClose} />;
+  // Close holes: how big each hole of the picked body is, so the panel can count the ones a size takes in (#864).
+  const [holes, setHoles] = useState<number[] | null>(null);
+  const counting = x.tool === "closeHoles" ? x.part : null;
+  useEffect(() => {
+    setHoles(null);
+    if (!counting) return;
+    const c = call("check", { doc: deps.doc, upTo: deps.at, body: counting });
+    if (!c) return;
+    let live = true;
+    c.then(
+      (r) => {
+        if (!live) return;
+        const across = (b: { min: number[]; max: number[] }) => Math.hypot(b.max[0]! - b.min[0]!, b.max[1]! - b.min[1]!, b.max[2]! - b.min[2]!);
+        setHoles((r.problems.find((p) => p.kind === "hole")?.groups ?? []).map((g) => across(g.box)));
+      },
+      () => {},
+    );
+    return () => {
+      live = false;
+      c.cancel();
+    };
+  }, [call, counting, deps.doc, deps.at]);
+  return <SurfacePanel x={x} preview={preview} holes={holes} onCancel={deps.onClose} />;
 }
 
 /** The panel for Offset surface and Thicken: what is picked, the size and side, Cancel and OK. */
-export function SurfacePanel({ x, preview, onCancel }: { x: SurfaceSession; preview?: PreviewView; onCancel: () => void }) {
+export function SurfacePanel({
+  x,
+  preview,
+  holes,
+  onCancel,
+}: {
+  x: SurfaceSession;
+  preview?: PreviewView;
+  /** Close holes: each hole's size across, mm, once the body has been checked. */
+  holes?: number[] | null;
+  onCancel: () => void;
+}) {
   // Enter in the size field keeps what it holds now, then makes the step.
   const onFieldEnter = (e: KeyboardEvent<HTMLInputElement>) => {
     if (!x.part) return;
@@ -301,8 +334,21 @@ export function SurfacePanel({ x, preview, onCancel }: { x: SurfaceSession; prev
         <FeatureRow label="Body">
           <span>{x.partName ?? "Click a body"}</span>
         </FeatureRow>
+        <NumberField id="bc-surface-size" label="Up to" unit="mm" value={x.holeSize} min={0} onCommit={(v) => x.setHoleSize(v)} />
+        {holes && holes.length > 0 ? (
+          <FeatureRow label="Holes">
+            <span role="status">
+              {x.holeSize > 0
+                ? `${holes.filter((h) => h <= x.holeSize).length} of ${holes.length} closed`
+                : holes.length === 1
+                  ? "1, closed"
+                  : `All ${holes.length} closed`}
+            </span>
+          </FeatureRow>
+        ) : null}
         <PanelNote>
-          Every hole is filled: a flat one with one face, any other with flat triangles from its middle. When none is left, the body becomes a solid.
+          Up to 0 mm closes every hole; a size closes only the holes that big across or smaller. A flat hole gets one face, any other flat triangles from its
+          middle. When none is left, the body becomes a solid.
         </PanelNote>
         {error}
       </FeaturePanel>

@@ -25,6 +25,8 @@ const session = (c: Partial<SurfaceSession>) =>
     setGap: vi.fn(),
     tolerance: 0.01,
     setTolerance: vi.fn(),
+    holeSize: 0,
+    setHoleSize: vi.fn(),
     others: [],
     otherName: null,
     drop: [],
@@ -196,6 +198,18 @@ describe("Close holes panel (#864)", () => {
     expect(screen.getByText(/When none is left, the body becomes a solid\./)).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "OK" }));
     expect(x.done).toHaveBeenCalled();
+  });
+
+  it("takes the biggest hole to close and counts the holes that size takes in", () => {
+    const x = session({ tool: "closeHoles", part: "s", partName: "Scan", holeSize: 0 });
+    const { rerender } = render(<SurfacePanel x={x} holes={[2, 5, 40]} onCancel={() => {}} />);
+    expect(screen.getByRole("status")).toHaveTextContent("All 3 closed");
+    const size = screen.getByRole("textbox", { name: /Up to/ });
+    fireEvent.change(size, { target: { value: "5" } });
+    fireEvent.keyDown(size, { key: "Enter" });
+    expect(x.setHoleSize).toHaveBeenCalledWith(5);
+    rerender(<SurfacePanel x={{ ...x, holeSize: 5 }} holes={[2, 5, 40]} onCancel={() => {}} />);
+    expect(screen.getByRole("status")).toHaveTextContent("2 of 3 closed");
   });
 });
 
