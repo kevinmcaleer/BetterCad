@@ -46,6 +46,7 @@ export const LIBRARIES: Library[] = [
     licence: "CC-BY-SA 4.0 with the KiCad libraries exception",
     url: "https://www.kicad.org/libraries/license/",
   },
+  { name: "cadmpeg", use: "Opening Fusion .f3d files", licence: "Apache 2.0", url: "https://github.com/cadmpeg/cadmpeg" },
 ];
 /** The electronics user guide (#668). */
 export const ELECTRONICS_GUIDE_URL = `${SOURCE_URL}/blob/main/docs/electronics-guide.md`;
