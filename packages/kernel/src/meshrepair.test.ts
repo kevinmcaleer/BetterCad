@@ -1,0 +1,98 @@
+import { beforeAll, describe, expect, it } from "vitest";
+import { addFinish, addImport, newDoc, type ModelDoc } from "./document";
+import { loadOCCT, type OC } from "./occt/oc";
+import { ModelBuilder } from "./occt/model";
+import { writeStl } from "./export/mesh";
+import { blobHash, toBase64 } from "./imports";
+
+let oc: OC;
+beforeAll(async () => {
+  oc = await loadOCCT();
+}, 60_000);
+
+function box(size: [number, number, number], at: [number, number, number] = [0, 0, 0]): number[] {
+  const c = (i: number) => [at[0] + (i & 1 ? size[0] : 0), at[1] + (i & 2 ? size[1] : 0), at[2] + (i & 4 ? size[2] : 0)];
+  return [
+    [0, 2, 3, 1],
+    [4, 5, 7, 6],
+    [0, 1, 5, 4],
+    [2, 6, 7, 3],
+    [0, 4, 6, 2],
+    [1, 3, 7, 5],
+  ].flatMap(([a, b, d, e]) => [a!, b!, d!, a!, d!, e!].flatMap(c));
+}
+/** A ball of rings of triangles, with the cap above ring `open` left off. */
+function ball(r: number, bands: number, slices: number, open = 0): number[] {
+  const p = (i: number, j: number) => {
+    const a = (Math.PI * i) / bands;
+    const b = (2 * Math.PI * (j % slices)) / slices;
+    return [r * Math.sin(a) * Math.cos(b), r * Math.sin(a) * Math.sin(b), r * Math.cos(a)];
+  };
+  const out: number[] = [];
+  for (let i = open; i < bands; i++)
+    for (let j = 0; j < slices; j++) {
+      if (i > 0) out.push(...p(i, j), ...p(i + 1, j + 1), ...p(i, j + 1));
+      if (i < bands - 1) out.push(...p(i, j), ...p(i + 1, j), ...p(i + 1, j + 1));
+    }
+  return out;
+}
+function imported(t: ArrayLike<number>): ModelDoc {
+  const u = new Uint8Array(writeStl("part", [{ name: "part", triangles: Float32Array.from(t) }]));
+  return addImport(
+    newDoc("I"),
+    { file: "part.stl", format: "stl", blob: blobHash(u), data: toBase64(u), bodies: [{ id: "c", name: "part" }], position: { x: 30, y: 0, z: 0 } },
+    "imp",
+  );
+}
+const old = (doc: ModelDoc): ModelDoc => ({ ...doc, features: doc.features.map((f) => (f.type === "import" ? { ...f, skin: undefined } : f)) });
+const body = (m: ModelBuilder, doc: ModelDoc) => {
+  const r = m.build(doc);
+  return { failed: r.failed, ...r.bodies.find((b) => b.id === "c")! };
+};
+
+describe("repairs on a mesh held as triangles (#854, #864, #865)", () => {
+  it("closes a small mesh to the same solid as the solid route, and a later solid step still works", () => {
+    const doc = addFinish(imported(box([10, 20, 30]).slice(18)), { type: "closeHoles", part: "c", refs: [], size: 0 }, "h1");
+    const now = body(new ModelBuilder(oc), doc);
+    const was = body(new ModelBuilder(oc), old(doc));
+    expect(now.failed).toEqual([]);
+    expect(now.measure).toMatchObject({ solids: 1, faces: 6 });
+    expect(now.measure.volume).toBeCloseTo(was.measure.volume, 4);
+    // Erase the face drawn as number 0 and fill the gap: still the 6,000 mm³ block.
+    const again = body(new ModelBuilder(oc), addFinish(doc, { type: "deleteFace", part: "c", refs: [0], size: 0, fill: true }, "ef"));
+    expect(again.failed).toEqual([]);
+    expect(again.measure).toMatchObject({ solids: 1, faces: 6 });
+    expect(again.measure.volume).toBeCloseTo(6000, 3);
+  }, 120_000);
+
+  it("closes a 90,000 triangle mesh, far too big for the solid route, into one solid", () => {
+    const t = ball(20, 226, 224, 20);
+    expect(t.length / 9).toBeGreaterThan(90_000);
+    const m = new ModelBuilder(oc);
+    const before = body(m, imported(t));
+    expect(before.measure.solids).toBe(0);
+    const from = Date.now();
+    const after = body(m, addFinish(imported(t), { type: "closeHoles", part: "c", refs: [], size: 0 }, "h1"));
+    expect(Date.now() - from).toBeLessThan(15_000);
+    expect(after.failed).toEqual([]);
+    expect(after.measure.solids).toBe(1);
+    expect(after.measure.volume).toBeGreaterThan(33_000);
+  }, 300_000);
+
+  it("removes a speck beside a big mesh", () => {
+    const t = [...ball(20, 226, 224), ...box([0.2, 0.2, 0.2], [30, 0, 0])];
+    const m = new ModelBuilder(oc);
+    const wide = body(m, imported(t)).measure.bbox;
+    const after = body(m, addFinish(imported(t), { type: "removeLoose", part: "c", refs: [], size: 0 }, "r1"));
+    expect(after.failed).toEqual([]);
+    expect(after.measure.solids).toBe(1);
+    expect(wide.max[0] - wide.min[0]).toBeCloseTo(50.2, 1);
+    expect(after.measure.bbox.max[0] - after.measure.bbox.min[0]).toBeCloseTo(40, 1);
+  }, 300_000);
+
+  it("says what a repair found nothing to do on, and leaves the mesh drawn", () => {
+    const r = new ModelBuilder(oc).build(addFinish(imported(box([10, 10, 10])), { type: "closeHoles", part: "c", refs: [], size: 0 }, "h1"));
+    expect(new Map(r.failed).get("h1")).toMatch(/already a closed solid/);
+    expect(r.bodies.find((b) => b.id === "c")!.measure.solids).toBe(1);
+  }, 120_000);
+});

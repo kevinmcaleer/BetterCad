@@ -75,6 +75,7 @@ import { KernelError, isKernelError } from "../errors";
 import { between, describe, subShape, type MeasureResult, type TopoRef } from "./measure";
 import { importMeshes, importTriangles, meshSolid, readImport, type ImportedBody, type Progress } from "./imports";
 import { skinOf, type Skin } from "../mesh/skin";
+import { closeMeshHoles, removeMeshLoose } from "../mesh/repair";
 import { skinShape } from "./skinshape";
 import { findMates, type Mate } from "./mates";
 import { findClashes, moved, overlapsAt, type Clash } from "./clashes";
@@ -469,7 +470,8 @@ export class ModelBuilder {
     if (p.ops?.length) {
       const made = this.solid(p);
       if (made.failures.length) throw new KernelError("failed", made.failures[0]![1]);
-      const mesh = triangles(this.oc, unplace(this.oc, made.shape, place), DEFLECTION.normal);
+      // Held as triangles (#854), it is read from them: no body to build, so its size is no limit.
+      const mesh = made.light ? this.meshTriangles(p, p.ops) : triangles(this.oc, unplace(this.oc, made.shape, place), DEFLECTION.normal);
       return {
         ...move(
           find(mesh, opts),
@@ -535,6 +537,8 @@ export class ModelBuilder {
   /** A step made on a mesh's triangles: a mesh step, or a join, cut or intersection with another body. */
   private onTriangles(p: Part, o: BodyOp): boolean {
     if (MESH_STEP[o.op]) return true;
+    // Close holes and Remove loose bits (#864, #865) work on the triangles of a mesh held as triangles.
+    if (o.op === "closeHoles" || o.op === "removeLoose") return !!p.imported?.skin;
     if (!this.meshCombine || !p.imported?.skin || o.along || o.gap || o.mirror || o.by) return false;
     // Split body along a plane (#887): a closed mesh is cut and capped on its triangles; one with gaps is left to the
     // solid route, which can split it open.
@@ -557,6 +561,8 @@ export class ModelBuilder {
       if (!this.meshTools) throw new KernelError("failed", "The mesh tools are still loading. Try again in a moment.");
       return meshStep(this.meshTools, t, o);
     }
+    if (o.op === "closeHoles") return closeMeshHoles(t, o.size).triangles;
+    if (o.op === "removeLoose") return removeMeshLoose(t, o.size).triangles;
     // The mesh tidied first, as it is drawn: corners shared, faces the right way out.
     const skin = skinOf(t);
     if (o.half) {
@@ -953,7 +959,12 @@ export class ModelBuilder {
           else if (o.op === "untrim") s = untrim(oc, s, refs);
           else if (o.op === "deleteFace") s = deleteFaces(oc, s, refs);
           else if (o.op === "mergeFaces") s = mergeFaces(oc, s);
-          else if (o.op === "closeHoles") {
+          else if ((o.op === "closeHoles" || o.op === "removeLoose") && this.onTriangles(p, o) && ops.slice(0, i).every((x) => this.onTriangles(p, x))) {
+            // A mesh held as triangles is repaired on them (#854), then made a body for the step after it.
+            const made = this.meshAfter(p, ops.slice(0, i + 1), quality);
+            s = made.shape;
+            open = made.open;
+          } else if (o.op === "closeHoles") {
             s = closeHoles(oc, s, o.size).shape;
             open = isSurface(oc, s);
           } else if (o.op === "removeLoose") {

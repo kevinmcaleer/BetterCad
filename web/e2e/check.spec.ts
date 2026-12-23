@@ -109,3 +109,23 @@ test("a 100,000 triangle STL is a body in seconds @journey", async ({ page }) =>
   await expect(card.getByText(/Nothing wrong found\. Checked 100,800 triangles/)).toBeVisible({ timeout: 45_000 });
   await expect(card.getByText(/^Yes, 33,\d\d\d mm³/)).toBeVisible();
 });
+
+// A big download with a hole (#864, #854): found and closed on its triangles, where the solid route had to refuse it.
+test("close the hole in a 90,000 triangle STL @journey", async ({ page }) => {
+  test.setTimeout(150_000);
+  await page.setViewportSize({ width: 1400, height: 900 });
+  await page.addInitScript(() => localStorage.removeItem("bettercad.toolbar"));
+  await page.goto("/");
+  await expect(page.locator(".bc-view-engine")).toHaveCount(0, { timeout: 60_000 });
+  expect(await dropBall(page, 20, 226, 224, "ball.stl", 20)).toBe(92_064);
+  await expect(page.getByRole("treeitem", { name: /ball/ })).toBeVisible({ timeout: 30_000 });
+
+  await page.getByRole("tab", { name: "Surface" }).click();
+  await page.getByRole("button", { name: /^Check geometry/ }).click();
+  const card = page.getByRole("group", { name: "Check geometry options" });
+  await expect(card.getByText("No, 1 hole")).toBeVisible({ timeout: 45_000 });
+  await card.getByRole("button", { name: "Close holes", exact: true }).click();
+  await expect(card.getByText(/Nothing wrong found\./)).toBeVisible({ timeout: 45_000 });
+  await expect(card.getByText(/^Yes, 33,\d\d\d mm³/)).toBeVisible();
+  await expect(page.getByRole("button", { name: /^Close holes 1, Every hole of ball/ })).toBeVisible();
+});
