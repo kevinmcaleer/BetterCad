@@ -4,7 +4,8 @@
  */
 export { readF3d, type ReaderProgress } from "./client";
 export { convert, placeSketch, nurbsSamples, type Converted, type F3dParameter, type F3dSketch } from "./convert";
-export type { Decoded } from "./cadir";
+import type { Decoded } from "./cadir";
+export type { Decoded };
 export type { DecodeResult } from "./decoder";
 
 /** Whether a file is a Fusion design BetterCad can open. */
@@ -16,4 +17,25 @@ export function readerStage(got: number, total: number): string {
   return total
     ? `Downloading the Fusion reader, first time only: ${mb(got)} of ${mb(total)} MB`
     : `Downloading the Fusion reader, first time only: ${mb(got)} MB`;
+}
+
+/**
+ * Fusion's mesh bodies as triangles (9 numbers each, mm, Z up), named "Mesh 1" and on, for a 3MF the kernel reads as
+ * meshes. Only meshes of the design itself: one inside a component would need its place, which isn't read yet.
+ */
+export function meshesOf(d: Decoded): { name: string; triangles: Float32Array }[] {
+  const yUp = d.upAxis === "y";
+  const out: { name: string; triangles: Float32Array }[] = [];
+  for (const m of d.meshes ?? []) {
+    if (m.of?.kind === "definition" && !/#root$/.test(m.of.definition ?? "")) continue;
+    const t = new Float32Array(m.triangles.length * 3);
+    m.triangles.forEach((v, i) => {
+      const x = m.positions[v * 3]!;
+      const y = m.positions[v * 3 + 1]!;
+      const z = m.positions[v * 3 + 2]!;
+      t.set(yUp ? [x, -z, y] : [x, y, z], i * 3);
+    });
+    if (t.length) out.push({ name: `Mesh ${out.length + 1}`, triangles: t });
+  }
+  return out;
 }

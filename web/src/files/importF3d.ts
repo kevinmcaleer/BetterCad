@@ -1,5 +1,6 @@
 import { baseName, blobHash, toBase64 } from "@bettercad/kernel";
-import { convert, readF3d, readerStage } from "@bettercad/f3d";
+import { write3mf } from "@bettercad/kernel/mesh-files";
+import { convert, meshesOf, readF3d, readerStage } from "@bettercad/f3d";
 import { planSteps } from "@bettercad/f3d/timeline";
 import { tryRebuild, type Built, type Rebuilt } from "@bettercad/f3d/rebuild";
 import { addDesign, makeComponent, newDoc, newId, type ModelDoc, type Vec3 } from "../state/document";
@@ -44,24 +45,40 @@ export async function importF3d(
 
   let bodies: { id: string; name: string }[] = [];
   let imp: Parameters<typeof addDesign>[1]["import"];
-  if (read.step.length) {
-    const data = toBase64(read.step);
-    const blob = blobHash(read.step);
-    // The bodies are read as STEP; the name is the Fusion file's, so the step and its bodies say where they came from.
-    const call = ctx.call("inspect", { name: `${base}.step`, format: "step", blob, data }, (f) => show("Reading the solids", f));
+  // Solids come across as STEP; a design of mesh bodies (an STL brought into Fusion) as a 3MF of its triangles.
+  const meshes = read.step.length ? [] : meshesOf(read.decoded);
+  const solid = read.step.length
+    ? { bytes: read.step, format: "step" as const }
+    : meshes.length
+      ? { bytes: new Uint8Array(write3mf(base, meshes)), format: "3mf" as const }
+      : null;
+  if (solid) {
+    const data = toBase64(solid.bytes);
+    const blob = blobHash(solid.bytes);
+    // The bodies are read as STEP or 3MF; the name is the Fusion file's, so the step and its bodies say where they came from.
+    const call = ctx.call("inspect", { name: `${base}.${solid.format}`, format: solid.format, blob, data }, (f) => show("Reading the solids", f));
     if (!call) {
       ctx.say("The geometry engine is off, so files can't be imported.", true);
       return null;
     }
     try {
       const info = await call;
-      const named = read.decoded.bodies.filter((b) => b.name).map((b) => b.name!);
+      const named = solid.format === "step" ? read.decoded.bodies.filter((b) => b.name).map((b) => b.name!) : meshes.map((m) => m.name);
       bodies = info.bodies.map((b, i) => ({ id: newId(), name: (info.bodies.length === named.length ? named[i] : undefined) ?? (b.name || base) }));
     } catch (e) {
       ctx.say(`${file.name}: the bodies couldn't be read (${(e as Error).message}). Its sketches and parameters still came in.`, true);
     }
     if (bodies.length)
-      imp = { file: file.name, format: "step", blob, data, bodies, position: { x: 0, y: 0, z: 0 }, inPlace: true, ...(design.yUp ? { yUp: true } : {}) };
+      imp = {
+        file: file.name,
+        format: solid.format,
+        blob,
+        data,
+        bodies,
+        position: { x: 0, y: 0, z: 0 },
+        inPlace: true,
+        ...(design.yUp && solid.format === "step" ? { yUp: true } : {}),
+      };
   }
   if (!imp && !design.sketches.length && !design.params.length) {
     ctx.say(`${file.name} has no bodies, sketches or parameters that BetterCad can read yet.`, true);
@@ -114,7 +131,10 @@ export async function importF3d(
     await ctx.ready?.(steps ? steps.doc.features.at(-1)!.id : importId, ids);
   }
   void at;
-  return { ids, note: summary(file.name, bodies.length, design, steps ? { steps: steps.steps } : { why: "reason" in rebuilt ? rebuilt.reason : "" }) };
+  const note = summary(file.name, bodies.length, design, steps ? { steps: steps.steps } : { why: "reason" in rebuilt ? rebuilt.reason : "" });
+  const asMeshes = solid?.format === "3mf" && bodies.length ? " They are mesh bodies in Fusion, so they came in as meshes." : "";
+  const lost = read.bodiesLost ? ` Its bodies couldn't be read (the reader stopped: ${read.bodiesLost}), so export STEP from Fusion for them.` : "";
+  return { ids, note: note + asMeshes + lost };
 }
 
 /** One sentence of what came in, then what didn't, in plain words. */

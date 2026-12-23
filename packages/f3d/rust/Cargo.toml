@@ -12,6 +12,7 @@ publish = false
 crate-type = ["cdylib"]
 
 [dependencies]
+cadmpeg-core = { git = "https://github.com/cadmpeg/cadmpeg", rev = "f6a55b5824b1df3a395d38433f471dc6c8374b94" }
 cadmpeg-codec-f3d = { git = "https://github.com/cadmpeg/cadmpeg", rev = "f6a55b5824b1df3a395d38433f471dc6c8374b94" }
 cadmpeg-codec-step = { git = "https://github.com/cadmpeg/cadmpeg", rev = "f6a55b5824b1df3a395d38433f471dc6c8374b94" }
 cadmpeg-ir = { git = "https://github.com/cadmpeg/cadmpeg", rev = "f6a55b5824b1df3a395d38433f471dc6c8374b94" }
