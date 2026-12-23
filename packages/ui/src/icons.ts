@@ -176,6 +176,7 @@ export const boundaryFill = "M3 8l9-4 9 4v10l-9 4-9-4zM3 8l9 4 9-4M12 12v10M8 12
 export const deleteFace = "M3 9l9-4 9 4v9l-9 4-9-4zM3 9l9 4 9-4M12 13v9M9.5 1.5l5 3M14.5 1.5l-5 3";
 /** A block with leaning sides and an arrow up out of it: the pull direction. */
 export const draft = "M5 19l3-9h8l3 9zM12 10V3M9.5 5.5L12 3l2.5 2.5";
+export const curvature = "M3 18c3-12 15-12 18 0M12 9v9M12 18a1 1 0 1 0 0 .01";
 export const zebra = "M4 12a8 8 0 1 0 16 0a8 8 0 1 0-16 0M8 5c3 4 3 10 0 14M12 4c3 5 3 11 0 16M16 5c2 4 2 10 0 14";
 /** A box under a magnifying glass. */
 export const checkGeometry = "M3 8l7-3 7 3v3M3 8v8l7 3 1-.4M3 8l7 3 7-3M10 11v8M16.5 20a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7zM19 19l2.5 2.5";
@@ -409,6 +410,7 @@ export const ICONS = {
   checkGeometry,
   draft,
   zebra,
+  curvature,
   boundaryFill,
   canvas,
   drawing,

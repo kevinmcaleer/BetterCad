@@ -167,10 +167,11 @@ export const RIBBON: Record<Exclude<RibbonTab, "sketch">, Group[]> = {
           [
             { id: "tool.draft", short: "Draft" },
             { id: "tool.zebra", short: "Zebra" },
+            { id: "tool.curvature", short: "Curvature" },
           ],
         ],
       ],
-      pins: ["tool.draft", "tool.zebra"],
+      pins: ["tool.draft", "tool.zebra", "tool.curvature"],
     },
     {
       id: "show",
