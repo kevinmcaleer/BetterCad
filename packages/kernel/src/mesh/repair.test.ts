@@ -1,6 +1,6 @@
 import { beforeAll, describe, expect, it } from "vitest";
 import { loadMeshCombine, type MeshCombine } from "./combine";
-import { closeMeshHoles, removeMeshLoose, uniteMesh } from "./repair";
+import { closeMeshHoles, eraseMeshFaces, meshFaults, removeMeshLoose, uniteMesh } from "./repair";
 import { skinOf } from "./skin";
 
 /** A box as loose triangles, wound outwards, with its corner at `at`. */
@@ -155,6 +155,49 @@ describe("Close holes on triangles (#864, #854)", () => {
     const one = skinOf(closeMeshHoles(f(box([10, 10, 10]).slice(9)), undefined, true).triangles);
     expect(one.closed).toBe(true);
     expect(one.measure.volume).toBeCloseTo(1000, 4);
+  });
+
+  it("erases faces of a mesh and fills only the gaps that leaves (#891)", () => {
+    // A box with a side missing, and a whole box beside it.
+    const two = f([...box([10, 10, 10]).slice(18), ...box([10, 10, 10], [40, 0, 0])]);
+    const skin = skinOf(two);
+    const side = skin.face[skin.tris.length / 3 - 1]!;
+    const filled = eraseMeshFaces(two, [side], true);
+    // The whole box is whole again; the hole the other one had is not this step's to fill.
+    expect(filled).toMatchObject({ filled: 1, left: 1 });
+    expect(meshFaults(skinOf(filled.triangles)).holes).toBe(1);
+    expect(filled.triangles.length).toBe(two.length);
+    const opened = eraseMeshFaces(two, [side], false);
+    expect(meshFaults(skinOf(opened.triangles)).holes).toBe(2);
+    expect(opened.triangles.length).toBe(two.length - 18);
+    expect(() => eraseMeshFaces(two, [], true)).toThrow("Pick at least one face to erase.");
+    expect(() =>
+      eraseMeshFaces(
+        two,
+        Array.from({ length: skin.faceShell.length }, (_v, i) => i),
+        true,
+      ),
+    ).toThrow("That would erase every face.");
+  });
+
+  it("fills a patch erased from a ball with a cap, and the ball is one solid again", () => {
+    const whole = f(ball(20, 32, 48));
+    const skin = skinOf(whole);
+    // Every face whose triangles sit wholly above z = 15.
+    const high = new Set<number>();
+    const low = new Set<number>();
+    for (let tri = 0; tri < skin.tris.length / 3; tri++) {
+      const z = [0, 1, 2].map((k) => skin.corners[skin.tris[tri * 3 + k]! * 3 + 2]!);
+      (Math.min(...z) > 15 ? high : low).add(skin.face[tri]!);
+    }
+    const pick = [...high].filter((i) => !low.has(i));
+    expect(pick.length).toBeGreaterThan(100);
+    const made = eraseMeshFaces(whole, pick, true);
+    expect(made).toMatchObject({ filled: 1, left: 0 });
+    const after = skinOf(made.triangles);
+    expect(after.closed).toBe(true);
+    expect(after.measure.solids).toBe(1);
+    expect(after.measure.volume).toBeLessThan(skin.measure.volume - 300);
   });
 
   it("does not take a triangle on its own for a hole", () => {

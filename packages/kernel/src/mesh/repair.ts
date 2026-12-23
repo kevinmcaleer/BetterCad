@@ -135,6 +135,68 @@ function ears(p: P2[]): number[] | null {
   return out;
 }
 
+/**
+ * Fills one rim, adding its triangles to `more`: a smooth patch when asked for and one comes of it, a flat face cut
+ * into triangles where the rim lies in a plane, else a fan of triangles from its middle.
+ */
+function fillRim(c: ArrayLike<number>, tris: ArrayLike<number>, loop: number[], smooth: boolean | undefined, more: number[]): void {
+  const put = (...xyz: number[]) => more.push(...xyz);
+  // The fill runs the other way round the rim, so each of its edges pairs with the open one beside it.
+  const q = [...loop].reverse();
+  const n = q.length;
+  const at = (i: number) => [c[q[i]! * 3]!, c[q[i]! * 3 + 1]!, c[q[i]! * 3 + 2]!] as const;
+  const mid = [0, 0, 0];
+  for (let i = 0; i < n; i++) for (let k = 0; k < 3; k++) mid[k] = mid[k]! + at(i)[k]! / n;
+  // Newell's normal: the way the rim faces as a whole.
+  const nrm = [0, 0, 0];
+  for (let i = 0; i < n; i++) {
+    const a = at(i);
+    const b = at((i + 1) % n);
+    nrm[0] = nrm[0]! + (a[1] - b[1]) * (a[2] + b[2]);
+    nrm[1] = nrm[1]! + (a[2] - b[2]) * (a[0] + b[0]);
+    nrm[2] = nrm[2]! + (a[0] - b[0]) * (a[1] + b[1]);
+  }
+  const len = Math.hypot(nrm[0]!, nrm[1]!, nrm[2]!);
+  // Smooth: a patch that carries on the curve of the mesh round the hole, where one comes of it.
+  const patch = smooth && n > 3 ? smoothFill(q, c, tris) : null;
+  if (patch) {
+    for (const v of patch) more.push(v);
+    return;
+  }
+  let flat: number[] | null = null;
+  if (n === 3) flat = [0, 1, 2];
+  else if (len > 1e-12 && n <= EAR_LIMIT) {
+    const z = nrm.map((v) => v / len);
+    let level = true;
+    for (let i = 0; i < n && level; i++) {
+      const p = at(i);
+      level = Math.abs((p[0] - mid[0]!) * z[0]! + (p[1] - mid[1]!) * z[1]! + (p[2] - mid[2]!) * z[2]!) <= PLANE;
+    }
+    if (level) {
+      // Two directions in the plane with the normal towards the eye, so the rim runs anticlockwise.
+      const k = Math.abs(z[0]!) < 0.9 ? [1, 0, 0] : [0, 1, 0];
+      let u = [k[1]! * z[2]! - k[2]! * z[1]!, k[2]! * z[0]! - k[0]! * z[2]!, k[0]! * z[1]! - k[1]! * z[0]!];
+      const ul = Math.hypot(u[0]!, u[1]!, u[2]!);
+      u = u.map((v) => v / ul);
+      const v = [z[1]! * u[2]! - z[2]! * u[1]!, z[2]! * u[0]! - z[0]! * u[2]!, z[0]! * u[1]! - z[1]! * u[0]!];
+      const flatPts: P2[] = [];
+      for (let i = 0; i < n; i++) {
+        const p = at(i);
+        const d = [p[0] - mid[0]!, p[1] - mid[1]!, p[2] - mid[2]!];
+        flatPts.push([d[0]! * u[0]! + d[1]! * u[1]! + d[2]! * u[2]!, d[0]! * v[0]! + d[1]! * v[1]! + d[2]! * v[2]!]);
+      }
+      flat = ears(flatPts);
+    }
+  }
+  if (flat) for (const i of flat) put(...at(i));
+  else
+    for (let i = 0; i < n; i++) {
+      put(...at(i));
+      put(...at((i + 1) % n));
+      put(mid[0]!, mid[1]!, mid[2]!);
+    }
+}
+
 export interface MeshClosed {
   triangles: Float32Array;
   /** Holes filled, and holes left: bigger than `under`, or a run of open edges that is not a closed loop. */
@@ -177,64 +239,35 @@ export function closeMeshHoles(t: Float32Array, under?: number, smooth?: boolean
     throw new KernelError("failed", "This body has no closed rim to fill. Its open edges don't make loops.");
   }
   const more: number[] = [];
-  const put = (...xyz: number[]) => more.push(...xyz);
-  for (const loop of take) {
-    // The fill runs the other way round the rim, so each of its edges pairs with the open one beside it.
-    const q = [...loop].reverse();
-    const n = q.length;
-    const at = (i: number) => [c[q[i]! * 3]!, c[q[i]! * 3 + 1]!, c[q[i]! * 3 + 2]!] as const;
-    const mid = [0, 0, 0];
-    for (let i = 0; i < n; i++) for (let k = 0; k < 3; k++) mid[k] = mid[k]! + at(i)[k]! / n;
-    // Newell's normal: the way the rim faces as a whole.
-    const nrm = [0, 0, 0];
-    for (let i = 0; i < n; i++) {
-      const a = at(i);
-      const b = at((i + 1) % n);
-      nrm[0] = nrm[0]! + (a[1] - b[1]) * (a[2] + b[2]);
-      nrm[1] = nrm[1]! + (a[2] - b[2]) * (a[0] + b[0]);
-      nrm[2] = nrm[2]! + (a[0] - b[0]) * (a[1] + b[1]);
-    }
-    const len = Math.hypot(nrm[0]!, nrm[1]!, nrm[2]!);
-    // Smooth: a patch that carries on the curve of the mesh round the hole, where one comes of it.
-    const patch = smooth && n > 3 ? smoothFill(q, c, skin.tris) : null;
-    if (patch) {
-      for (const v of patch) more.push(v);
-      continue;
-    }
-    let flat: number[] | null = null;
-    if (n === 3) flat = [0, 1, 2];
-    else if (len > 1e-12 && n <= EAR_LIMIT) {
-      const z = nrm.map((v) => v / len);
-      let level = true;
-      for (let i = 0; i < n && level; i++) {
-        const p = at(i);
-        level = Math.abs((p[0] - mid[0]!) * z[0]! + (p[1] - mid[1]!) * z[1]! + (p[2] - mid[2]!) * z[2]!) <= PLANE;
-      }
-      if (level) {
-        // Two directions in the plane with the normal towards the eye, so the rim runs anticlockwise.
-        const k = Math.abs(z[0]!) < 0.9 ? [1, 0, 0] : [0, 1, 0];
-        let u = [k[1]! * z[2]! - k[2]! * z[1]!, k[2]! * z[0]! - k[0]! * z[2]!, k[0]! * z[1]! - k[1]! * z[0]!];
-        const ul = Math.hypot(u[0]!, u[1]!, u[2]!);
-        u = u.map((v) => v / ul);
-        const v = [z[1]! * u[2]! - z[2]! * u[1]!, z[2]! * u[0]! - z[0]! * u[2]!, z[0]! * u[1]! - z[1]! * u[0]!];
-        const flatPts: P2[] = [];
-        for (let i = 0; i < n; i++) {
-          const p = at(i);
-          const d = [p[0] - mid[0]!, p[1] - mid[1]!, p[2] - mid[2]!];
-          flatPts.push([d[0]! * u[0]! + d[1]! * u[1]! + d[2]! * u[2]!, d[0]! * v[0]! + d[1]! * v[1]! + d[2]! * v[2]!]);
-        }
-        flat = ears(flatPts);
-      }
-    }
-    if (flat) for (const i of flat) put(...at(i));
-    else
-      for (let i = 0; i < n; i++) {
-        put(...at(i));
-        put(...at((i + 1) % n));
-        put(mid[0]!, mid[1]!, mid[2]!);
-      }
-  }
+  for (const loop of take) fillRim(c, skin.tris, loop, smooth, more);
   return { triangles: soup(skin, () => true, more), filled: take.length, left: found.loops.length - take.length + found.stray };
+}
+
+/**
+ * Erase and fill (#891) on triangles: the picked faces taken off a mesh, numbered as its skin numbers them. With
+ * `fill`, the gaps they leave are filled as Close holes fills them, and holes the mesh already had stay open; a gap
+ * that runs into an old hole is filled with it. Without, the mesh is left open where the faces were.
+ */
+export function eraseMeshFaces(t: Float32Array, faces: number[], fill: boolean, smooth?: boolean): MeshClosed {
+  const skin = skinOf(t);
+  const count = skin.faceShell.length;
+  const gone = new Set(faces.filter((i) => i >= 0 && i < count));
+  if (!gone.size) throw new KernelError("failed", "Pick at least one face to erase.");
+  if (gone.size >= count) throw new KernelError("failed", "That would erase every face. Leave some of the body.");
+  const kept = (tri: number) => !gone.has(skin.face[tri]!);
+  if (!fill) return { triangles: soup(skin, kept, []), filled: 0, left: 0 };
+  const corners = skin.corners.length / 3;
+  const key = (a: number, b: number) => (a < b ? a * corners + b : b * corners + a);
+  // The open edges there were before: a rim made only of those is a hole the mesh already had.
+  const old = new Set<number>();
+  if (!skin.closed) for (const loop of rims(skin).loops) loop.forEach((a, i) => old.add(key(a, loop[(i + 1) % loop.length]!)));
+  const left: number[] = [];
+  for (let tri = 0; tri < skin.tris.length / 3; tri++) if (kept(tri)) left.push(skin.tris[tri * 3]!, skin.tris[tri * 3 + 1]!, skin.tris[tri * 3 + 2]!);
+  const after = rims({ ...skin, tris: Uint32Array.from(left) });
+  const fresh = after.loops.filter((loop) => loop.some((a, i) => !old.has(key(a, loop[(i + 1) % loop.length]!))));
+  const more: number[] = [];
+  for (const loop of fresh) fillRim(skin.corners, left, loop, smooth, more);
+  return { triangles: soup(skin, kept, more), filled: fresh.length, left: after.loops.length - fresh.length + after.stray };
 }
 
 /** Which of a mesh's separate skins are loose bits: under `under` mm across (left out: 2% of the body) and not the biggest. */

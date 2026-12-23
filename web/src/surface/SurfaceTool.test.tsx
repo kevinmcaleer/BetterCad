@@ -30,6 +30,10 @@ const session = (c: Partial<SurfaceSession>) =>
     smoothHoles: false,
     setSmoothHoles: vi.fn(),
     canSmooth: false,
+    growAngle: 30,
+    setGrowAngle: vi.fn(),
+    grow: vi.fn(),
+    isMesh: false,
     others: [],
     otherName: null,
     drop: [],
@@ -225,6 +229,23 @@ describe("Close holes panel, smooth fill (#864)", () => {
     expect(x.setSmoothHoles).toHaveBeenCalledWith(true);
     rerender(<SurfacePanel x={{ ...x, canSmooth: false }} onCancel={() => {}} />);
     expect(screen.queryByRole("group", { name: "Fill" })).toBeNull();
+  });
+});
+
+describe("Delete face panel on a mesh, Grow (#857)", () => {
+  it("offers Grow with an angle on a mesh, once a face is picked", () => {
+    const x = session({ tool: "deleteFace", part: "m", partName: "Scan", refs: [4], isMesh: true });
+    const { rerender } = render(<SurfacePanel x={x} onCancel={() => {}} />);
+    const angle = screen.getByRole("textbox", { name: /Up to/ });
+    fireEvent.change(angle, { target: { value: "45" } });
+    fireEvent.keyDown(angle, { key: "Enter" });
+    expect(x.setGrowAngle).toHaveBeenCalledWith(45);
+    fireEvent.click(screen.getByRole("button", { name: "Grow" }));
+    expect(x.grow).toHaveBeenCalled();
+    rerender(<SurfacePanel x={{ ...x, refs: [] }} onCancel={() => {}} />);
+    expect(screen.getByRole("button", { name: "Grow" })).toHaveAttribute("aria-disabled", "true");
+    rerender(<SurfacePanel x={{ ...x, isMesh: false }} onCancel={() => {}} />);
+    expect(screen.queryByRole("button", { name: "Grow" })).toBeNull();
   });
 });
 

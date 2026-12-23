@@ -427,6 +427,18 @@ test("erase a face of an imported mesh and fill the gap", async ({ page }) => {
   await click(page, 0, 0, 20);
   await expect(panel.getByText("1 selected", { exact: true })).toBeVisible();
   await expect(panel.getByRole("group", { name: "Gap" }).getByRole("button", { name: "Fill" })).toHaveAttribute("aria-pressed", "true");
+  // Grow (#857) spreads the pick over the smooth area round it. A cube's sides turn by 90°, so at 30° it stays put,
+  // and at 100° it goes right round.
+  await panel.getByRole("button", { name: "Grow" }).click();
+  await expect(page.getByText("Nothing more to take in within 30°")).toBeVisible();
+  const angle = panel.getByRole("textbox", { name: /Up to/ });
+  await angle.fill("100");
+  await angle.press("Enter");
+  await panel.getByRole("button", { name: "Grow" }).click();
+  await expect(panel.getByText("6 selected", { exact: true })).toBeVisible();
+  await panel.getByRole("button", { name: "Take every face out" }).click();
+  await click(page, 0, 0, 20);
+  await expect(panel.getByText("1 selected", { exact: true })).toBeVisible();
   await page.keyboard.press("Enter");
   await expect(page.getByText("Deleted 1 face of cube and filled the gap")).toBeVisible();
   await expect(page.getByRole("button", { name: /^Delete face 1, 1 face off cube, filled/ })).toBeVisible();
