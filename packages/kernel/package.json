@@ -34,6 +34,7 @@
     "./check": "./src/check/mesh.ts",
     "./draft": "./src/check/draft.ts",
     "./curvature": "./src/check/curvature.ts",
+    "./continuity": "./src/check/continuity.ts",
     "./track-motion": "./src/trackMotion.ts",
     "./gltf": "./src/export/gltf.ts",
     "./rigid": "./src/rigid.ts",

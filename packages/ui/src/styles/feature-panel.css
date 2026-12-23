@@ -315,3 +315,26 @@
 .bc-check-list span {
   color: var(--bc-color-muted);
 }
+
+/* Edge continuity (#905): the key to the four edge colours drawn in the view. */
+.bc-edge-key {
+  display: inline-block;
+  inline-size: 14px;
+  block-size: 4px;
+  margin-inline-end: var(--bc-space-4);
+  vertical-align: middle;
+  border-radius: 2px;
+  background: var(--bc-color-muted);
+}
+.bc-edge-key[data-rating="open"] {
+  background: var(--bc-color-danger);
+}
+.bc-edge-key[data-rating="touching"] {
+  background: var(--bc-color-warn);
+}
+.bc-edge-key[data-rating="tangent"] {
+  background: var(--bc-color-snap);
+}
+.bc-edge-key[data-rating="curvature"] {
+  background: var(--bc-color-muted);
+}

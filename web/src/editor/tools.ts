@@ -34,6 +34,7 @@ export type ToolId =
   | "draft"
   | "zebra"
   | "curvature"
+  | "continuity"
   | "closeHoles"
   | "reduce"
   | "separate"
@@ -236,6 +237,13 @@ export const TOOLS: Tool[] = [
     title: "Colour the model by how tightly it curves, and mark what is tighter than a radius",
     help: "Curves tighter than the radius are tinted strongest.",
   },
+  {
+    id: "continuity",
+    label: "Edge continuity",
+    icon: "continuity",
+    title: "Rate every edge by how its two faces meet: open, touching, tangent or curvature",
+    help: "Each edge is drawn in the colour of how its faces meet.",
+  },
   { id: "untrim", label: "Untrim", icon: "untrim", title: "Take a hole out of a surface's face", help: "Click an edge of a hole in a surface." },
   {
     id: "reduce",
@@ -345,7 +353,7 @@ export const TOOL_GROUPS: { id: string; label: string; tools: Tool[] }[] = [
   { id: "arrange", label: "Arrange", tools: byId(["select", "move", "turn"]) },
   { id: "make", label: "Make", tools: byId(["sketch", "extrude", "pushpull", "revolve", "loft", "sweep", "gear", "construct", "canvas"]) },
   { id: "change", label: "Change", tools: byId(["combine", "split", "hole", "fillet", "shell", "offsetFace", "pattern", "mount", "decal", "joint"]) },
-  { id: "check", label: "Check", tools: byId(["measure", "section", "draft", "zebra", "curvature"]) },
+  { id: "check", label: "Check", tools: byId(["measure", "section", "draft", "zebra", "curvature", "continuity"]) },
   {
     id: "surface",
     label: "Surface",
