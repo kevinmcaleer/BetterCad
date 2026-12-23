@@ -135,11 +135,25 @@ export async function f3dModel(
     if (bodies.length) imp = { file, format: "step", blob, data, bodies, position: { x: 0, y: 0, z: 0 }, inPlace: true, ...(design.yUp ? { yUp: true } : {}) };
   }
   if (!imp && !design.sketches.length) throw new Error(`${file} has no bodies or sketches that BetterCad can read yet.`);
-  const doc = addDesign(
+  let doc = addDesign(
     newDoc(base),
     { import: imp, params: design.params, sketches: design.sketches },
     { import: newId("f"), sketches: design.sketches.map(() => newId("f")) },
   );
+  // Release 2: Fusion's steps as BetterCad's when they make the same bodies (see importF3d).
+  if (imp) {
+    const { planSteps } = await import("@bettercad/f3d/timeline");
+    const planned = planSteps(read.decoded, design);
+    if ("plan" in planned) {
+      const { tryRebuild } = await import("@bettercad/f3d/rebuild");
+      try {
+        const rebuilt = await tryRebuild(design, planned.plan, doc, (d) => engine("build", { doc: d }));
+        if ("doc" in rebuilt) doc = { ...rebuilt.doc, name: base };
+      } catch {
+        // The exact bodies stay.
+      }
+    }
+  }
   return { name: base, doc, picture: { doc } };
 }
 

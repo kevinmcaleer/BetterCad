@@ -45,7 +45,7 @@ test("dropping an STL on the view adds it as a body you can measure", async ({ p
   await expect(page.getByText("1,000 mm³")).toBeVisible({ timeout: 30_000 });
 });
 
-test("dropping a Fusion file brings its bodies and sketches", async ({ page }) => {
+test("dropping a Fusion file brings its bodies, sketches and steps", async ({ page }) => {
   test.setTimeout(120_000);
   // A CC0 Fusion save from cadmpeg's sample set: a 40 × 30 × 10 mm box, a cylinder and sketches on nine planes.
   const bytes = readFileSync(join(dirname(fileURLToPath(import.meta.url)), "..", "..", "fixtures", "f3d", "sketch_origins.f3d")).toString("base64");
@@ -67,6 +67,8 @@ test("dropping a Fusion file brings its bodies and sketches", async ({ page }) =
   await expect(page.getByRole("treeitem", { name: /^Box Hide/ })).toBeVisible();
   await expect(page.getByRole("treeitem", { name: /^Cyl Hide/ })).toBeVisible();
   await expect(page.getByRole("treeitem", { name: /BoxSketch/ })).toBeVisible();
+  // Its extrudes came across as BetterCad steps (#1051, release 2), since they make the same bodies Fusion did.
+  await expect(page.getByText(/Its 2 Fusion steps came in as steps you can change/)).toBeVisible();
 });
 
 test("refuses files it can't open, and more than one model at once", async ({ page }) => {

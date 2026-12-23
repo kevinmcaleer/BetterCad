@@ -2,5 +2,5 @@
   "extends": "../../tsconfig.base.json",
   "compilerOptions": { "outDir": "dist", "rootDir": "src", "tsBuildInfoFile": "dist/.tsbuildinfo" },
   "include": ["src"],
-  "references": [{ "path": "../sketch" }, { "path": "../ui" }]
+  "references": [{ "path": "../kernel" }, { "path": "../sketch" }, { "path": "../ui" }]
 }
