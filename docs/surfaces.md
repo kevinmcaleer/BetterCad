@@ -109,6 +109,16 @@ Separate is the `separate` feature (`part`, and `bodies`: the new bodies, bigges
 
 Plane cut (#887) is Split body, not a tool of its own: a sewn mesh is a body of flat faces, so the kernel's boolean cuts it and caps it (about half a second for 5,000 triangles, less than sewing the import took). A mesh with gaps goes through `splitAlong`, as a surface does. Not built: a plane placed with a gizmo, the cut as a face group, and a cut on the triangles themselves for meshes too big to sew (#854).
 
+## Mesh to sketch
+
+### Section a body in a sketch (#898)
+
+In a sketch, choose **Project** (J), then **Section**, and click a body. The outline where the sketch plane cuts that body comes into the sketch, as construction geometry unless you turn **As construction** off. It works on any body, and it is the way to get real sketch geometry from an imported STL or 3MF: sketch on a plane through the mesh, section it, then draw and dimension against the outline.
+
+The cut is made on the body's drawn triangles (`web/src/sketch/meshSection.ts`, loaded on the first click): each triangle the plane passes through gives one piece, the pieces are chained into outlines, and each outline is split into the fewest lines and arcs that stay within a tolerance of it. A closed outline that is all one circle comes in as a circle. The tolerance is a four-hundredth of the cut's size (0.1 mm on a 40 mm part, never under 0.02 mm), which is about how far a mesh's facets sit from the round shape they stand for.
+
+Limits today: the tolerance is not yours to set; curves that are neither straight nor round come in as short lines; a cut of more than 400 curves is refused with a note to reduce the mesh first; and the outline does not follow the body when it changes later (project it again). On a modelled solid the outline is cut from the drawn mesh too, so a round hole reads a touch small, by the display's own tolerance.
+
 ## Analysis
 
 Analysis tools colour a body to show something about its shape, and change nothing. They sit in the Analysis group of the Inspect tab (#849).

@@ -293,12 +293,28 @@ export function SketchBars({ s, ribbon }: { s: SketchSession; ribbon?: boolean }
             </span>
           )}
           {s.stool === "project" && (
-            <Button
-              label="As construction"
-              title="Projected edges guide the sketch without making shapes"
-              on={s.projectGuide}
-              onClick={() => s.setProjectGuide(!s.projectGuide)}
-            />
+            <>
+              <span className="bc-sk-modes" role="group" aria-label="Bring in">
+                <Button
+                  label="Edges"
+                  title="Click a face to bring its edges into the sketch"
+                  on={!s.projectSection}
+                  onClick={() => s.setProjectSection(false)}
+                />
+                <Button
+                  label="Section"
+                  title="Click a body to bring in the outline where the sketch plane cuts it. Works on imported meshes"
+                  on={s.projectSection}
+                  onClick={() => s.setProjectSection(true)}
+                />
+              </span>
+              <Button
+                label="As construction"
+                title="Projected edges guide the sketch without making shapes"
+                on={s.projectGuide}
+                onClick={() => s.setProjectGuide(!s.projectGuide)}
+              />
+            </>
           )}
           {!s.ctool && (tool.modes ?? []).length > 1 && (
             <span className="bc-sk-modes" role="group" aria-label={`${tool.label} kind`}>

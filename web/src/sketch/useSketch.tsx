@@ -284,6 +284,8 @@ export function useSketch(d: SketchDeps) {
   const [mirrorStage, setMirrorStage] = useState<"shapes" | "line">("shapes");
   const [scaleK, setScaleK] = useState(2);
   const [projectGuide, setProjectGuide] = useState(true);
+  // Project brings in a face's edges, or (Section, #898) the outline where the sketch plane cuts a body.
+  const [projectSection, setProjectSection] = useState(false);
   /** What an editing tool would do under the pointer: the piece Trim removes (danger) or the copy Offset adds. */
   const [editPreview, setEditPreview] = useState<EditPreview | null>(null);
   const [textEdit, setTextEdit] = useState<TextEdit | null>(null);
@@ -1070,6 +1072,7 @@ export function useSketch(d: SketchDeps) {
     mirrorStage,
     scaleK,
     projectGuide,
+    projectSection,
     ctool,
     applyConstraint,
     origin,
@@ -1109,6 +1112,7 @@ export function useSketch(d: SketchDeps) {
     mirrorStage,
     scaleK,
     projectGuide,
+    projectSection,
     ctool,
     applyConstraint,
     origin,
@@ -1347,6 +1351,29 @@ export function useSketch(d: SketchDeps) {
       const tol = reach * hit.px;
       if (L.stool === "project") {
         const pick = eng.pick(p.x, p.y, "face");
+        if (pick && L.projectSection) {
+          // Where the sketch plane cuts the body clicked, mesh or solid. Its code loads the first time.
+          const placed = eng.bodyMesh(pick.body);
+          const frame = L.frame!;
+          const guide = L.projectGuide;
+          if (placed)
+            void import("./meshSection").then(({ sectionCurves, SECTION_LIMIT }) => {
+              const now = live.current.sketch;
+              if (!now) return;
+              const cut = sectionCurves({ positions: placed.mesh.positions, indices: placed.mesh.indices, matrix: placed.matrix }, frame, pick.body);
+              if (!cut) return done("The sketch plane does not pass through that body", "Section a body");
+              if (cut.curves.length > SECTION_LIMIT)
+                return done(
+                  `That cut is ${cut.curves.length.toLocaleString("en-GB")} short curves, too many to sketch with. Reduce the mesh first`,
+                  "Section a body",
+                );
+              const out = projectCurves(now, frame, cut.curves, guide).sketch;
+              const fresh = out.entities.length > now.entities.length;
+              done(fresh ? out : "That outline is already in the sketch", "Section a body");
+              if (fresh) say(cut.said);
+            });
+          return true;
+        }
         const curves = pick ? faceCurves(eng, pick.body, pick.index) : [];
         if (!pick || !curves.length) return false;
         const out = projectCurves(s, L.frame!, curves, L.projectGuide).sketch;
@@ -2322,7 +2349,11 @@ export function useSketch(d: SketchDeps) {
           ? "Fully constrained"
           : `${dof} degree${dof === 1 ? "" : "s"} of freedom`;
 
-  const toolHelp = ctool ? `${constraintToolById(ctool).hint}. Esc puts the tool down.` : toolById(stool).help;
+  const toolHelp = ctool
+    ? `${constraintToolById(ctool).hint}. Esc puts the tool down.`
+    : stool === "project" && projectSection
+      ? "Click a body to bring in the outline where the sketch plane cuts it."
+      : toolById(stool).help;
   const help = redefining
     ? `Click a face or a plane to move ${redefining.name} onto it. Esc keeps it where it is.`
     : d.picking && !editing
@@ -2382,6 +2413,8 @@ export function useSketch(d: SketchDeps) {
     patternOf: (ids: Id[]) => (sketch ? patternFor(sketch, ids) : undefined),
     projectGuide,
     setProjectGuide,
+    projectSection,
+    setProjectSection,
     gridSnap,
     showConstraints,
     options,
