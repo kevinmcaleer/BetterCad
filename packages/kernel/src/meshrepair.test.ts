@@ -53,6 +53,24 @@ const body = (m: ModelBuilder, doc: ModelDoc) => {
 };
 
 describe("repairs on a mesh held as triangles (#854, #864, #865)", () => {
+  it("erases and fills faces of a mesh too big to be built as a solid (#891)", () => {
+    // 79,600 triangles in 39,000 faces: past what the solid route can hold, so this only works on the triangles.
+    const m = new ModelBuilder(oc);
+    const base = imported(ball(20, 200, 200));
+    const whole = body(m, base);
+    expect(whole.measure.faces).toBeGreaterThan(30_000);
+    const filled = addFinish(base, { type: "deleteFace", part: "c", refs: [0, 1, 2, 3, 4, 5, 6, 7], size: 0, fill: true }, "ef");
+    const after = body(m, filled);
+    expect(after.failed).toEqual([]);
+    expect(after.measure.solids).toBe(1);
+    // The faces by the pole are all but flat, so the fill puts back what was there to within a few mm³.
+    expect(Math.abs(after.measure.volume - whole.measure.volume)).toBeLessThan(5);
+    // Left open instead, it is a mesh with one hole, which the check finds.
+    const opened = addFinish(base, { type: "deleteFace", part: "c", refs: [0, 1, 2, 3, 4, 5, 6, 7], size: 0, open: true }, "ef");
+    expect(body(m, opened).failed).toEqual([]);
+    expect(m.checkGeometry(opened, undefined, "c", checkMesh).problems.map((x) => x.kind)).toEqual(["hole"]);
+  }, 120_000);
+
   it("closes a hole smooth as a step, and says so", () => {
     const m = new ModelBuilder(oc);
     const open = ball(20, 16, 24, 3);

@@ -75,7 +75,7 @@ import { KernelError, isKernelError } from "../errors";
 import { between, describe, subShape, type MeasureResult, type TopoRef } from "./measure";
 import { importMeshes, importTriangles, meshSolid, readImport, type ImportedBody, type Progress } from "./imports";
 import { skinOf, type Skin } from "../mesh/skin";
-import { closeMeshHoles, meshFaults, removeMeshLoose, uniteMesh } from "../mesh/repair";
+import { closeMeshHoles, eraseMeshFaces, meshFaults, removeMeshLoose, uniteMesh } from "../mesh/repair";
 import { skinShape } from "./skinshape";
 import { findMates, type Mate } from "./mates";
 import { findClashes, moved, overlapsAt, type Clash } from "./clashes";
@@ -550,6 +550,8 @@ export class ModelBuilder {
     if (MESH_STEP[o.op]) return true;
     // Close holes and Remove loose bits (#864, #865) work on the triangles of a mesh held as triangles.
     if (o.op === "closeHoles" || o.op === "removeLoose" || o.op === "joinPieces") return !!p.imported?.skin;
+    // Erase and fill, or erase and leave open (#891): the picked faces are the skin's own, so they come off its triangles.
+    if (o.op === "fillFace" || o.op === "unface") return !!p.imported?.skin;
     if (!this.meshCombine || !p.imported?.skin || o.along || o.gap || o.mirror || o.by) return false;
     // Split body along a plane (#887): a closed mesh is cut and capped on its triangles; one with gaps is left to the
     // solid route, which can split it open.
@@ -600,6 +602,7 @@ export class ModelBuilder {
     }
     if (o.op === "closeHoles") return closeMeshHoles(t, o.size, o.smooth).triangles;
     if (o.op === "removeLoose") return removeMeshLoose(t, o.size).triangles;
+    if (o.op === "fillFace" || o.op === "unface") return eraseMeshFaces(t, o.refs ?? [], o.op === "fillFace").triangles;
     if (o.op === "joinPieces") {
       if (!this.meshCombine) throw new KernelError("failed", "The mesh tools are still loading. Try again in a moment.");
       return uniteMesh(this.meshCombine, t).triangles;
@@ -1003,7 +1006,7 @@ export class ModelBuilder {
           else if (o.op === "deleteFace") s = deleteFaces(oc, s, refs);
           else if (o.op === "mergeFaces") s = mergeFaces(oc, s);
           else if (
-            (o.op === "closeHoles" || o.op === "removeLoose" || o.op === "joinPieces") &&
+            (o.op === "closeHoles" || o.op === "removeLoose" || o.op === "joinPieces" || o.op === "fillFace" || o.op === "unface") &&
             this.onTriangles(p, o) &&
             ops.slice(0, i).every((x) => this.onTriangles(p, x))
           ) {

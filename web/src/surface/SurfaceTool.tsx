@@ -133,6 +133,14 @@ export function SurfacePanel({
           onClear={x.clear}
           clearTitle="Take every face out"
         />
+        {x.isMesh ? (
+          <>
+            <NumberField id="bc-surface-grow" label="Up to" unit="°" value={x.growAngle} min={0} max={180} onCommit={(v) => x.setGrowAngle(v)} />
+            <FeatureRow label="Smooth area">
+              <Button label="Grow" title="Take in every face joined to the picked ones by a turn no sharper than the angle" disabled={!n} onClick={x.grow} />
+            </FeatureRow>
+          </>
+        ) : null}
         <FeatureRow label="Gap">
           <span role="group" aria-label="Gap" className="bc-segmented">
             {GAPS.map((g) => (

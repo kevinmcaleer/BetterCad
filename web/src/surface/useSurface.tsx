@@ -1,3 +1,4 @@
+import { growFaces } from "./grow";
 import { useCallback, useEffect, useMemo, useRef, useState, type RefObject } from "react";
 import {
   addFinish,
@@ -105,6 +106,8 @@ export function useSurface(d: SurfaceDeps) {
   const [holeSize, setHoleSize] = useState(0);
   /** Close holes: a patch that follows the curve of the mesh, on an import held as triangles (#864). */
   const [smoothHoles, setSmoothHoles] = useState(false);
+  /** Delete face on a mesh: how sharp a join Grow stops at, in degrees (#857). */
+  const [growAngle, setGrowAngle] = useState(30);
   /**
    * Delete face: the faces beside grow to close the gap, a flat patch fills it (#891), or the body is left open.
    * Until you choose, a mesh is filled, since its faces can't grow, and any other body is healed.
@@ -678,6 +681,18 @@ export function useSurface(d: SurfaceDeps) {
     setHoleSize,
     smoothHoles,
     setSmoothHoles,
+    growAngle,
+    setGrowAngle,
+    /** Delete face on a mesh: spreads the pick over the smooth area round it, as far as joins sharper than the angle. */
+    grow: () => {
+      const mesh = part ? d.meshes?.get(part)?.mesh : undefined;
+      if (!mesh || !refs.length) return;
+      const next = growFaces(mesh, refs, growAngle);
+      setRefs(next);
+      d.say(next.length === refs.length ? `Nothing more to take in within ${growAngle}°` : `${next.length.toLocaleString("en-GB")} faces picked`);
+    },
+    /** Delete face: the picked body is a mesh, whose faces are small, so Grow is offered. */
+    isMesh: !!picked && !!(picked.imported?.mesh || picked.ops?.some((o) => o.op === "tessellate")),
     /** Close holes: the picked body is a mesh held as triangles, which is what a smooth fill works on. */
     canSmooth: !!picked?.imported?.skin,
     others,
