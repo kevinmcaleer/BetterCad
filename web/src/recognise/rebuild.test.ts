@@ -39,11 +39,87 @@ function plate(size = 40, thick = 6, r = 5, along: 0 | 1 | 2 = 2, taper = 1) {
   return { positions, indices: positions.map((_v, i) => i).slice(0, positions.length / 3) };
 }
 
+/** A closed box from `lo` to `hi`, as loose triangles wound outwards. */
+function box(lo: number[], hi: number[]): number[][][] {
+  const v = (i: number) => [i & 1 ? hi[0]! : lo[0]!, i & 2 ? hi[1]! : lo[1]!, i & 4 ? hi[2]! : lo[2]!];
+  const quads = [
+    [0, 2, 3, 1],
+    [4, 5, 7, 6],
+    [0, 1, 5, 4],
+    [2, 6, 7, 3],
+    [0, 4, 6, 2],
+    [1, 3, 7, 5],
+  ];
+  return quads.flatMap(([a, b, c, d]) => [
+    [v(a!), v(b!), v(c!)],
+    [v(a!), v(c!), v(d!)],
+  ]);
+}
+
+/**
+ * A stepped part as a mesh: a 40 by 30 base 5 thick with a 20 by 10 block 8 tall on it, off to one side. The base's
+ * top is one face with the block's foot cut out of it, as a slicer-ready file has it: no faces inside the part.
+ */
+function stepped(along: 0 | 1 | 2 = 2) {
+  const base = box([0, 0, 0], [40, 30, 5]).filter((t) => !t.every((c) => c[2] === 5));
+  const block = box([5, 10, 5], [25, 20, 13]).filter((t) => !t.every((c) => c[2] === 5));
+  // The base's top round the block: four strips.
+  const strip = (x0: number, y0: number, x1: number, y1: number) => [
+    [
+      [x0, y0, 5],
+      [x1, y0, 5],
+      [x1, y1, 5],
+    ],
+    [
+      [x0, y0, 5],
+      [x1, y1, 5],
+      [x0, y1, 5],
+    ],
+  ];
+  const top = [...strip(0, 0, 40, 10), ...strip(0, 20, 40, 30), ...strip(0, 10, 5, 20), ...strip(25, 10, 40, 20)];
+  const turn = (v: number[]) => (along === 2 ? v : along === 0 ? [v[2]!, v[0]!, v[1]!] : [v[1]!, v[2]!, v[0]!]);
+  const positions = [...base, ...block, ...top].flatMap((t) => t.flatMap(turn));
+  return { positions, indices: positions.map((_v, i) => i).slice(0, positions.length / 3) };
+}
+
 describe("Rebuild as a sketch and an extrude (#454)", () => {
+  it("reads a stepped part as a layer for each level", () => {
+    const flat = flatSided(stepped())!;
+    expect(flat.plane).toBe("XY");
+    expect(flat.layers.map((l) => [l.offset, l.thickness, l.what])).toEqual([
+      [0, 5, "4 lines"],
+      [5, 8, "4 lines"],
+    ]);
+    expect(flat.thickness).toBeCloseTo(13, 6);
+    expect(flat.volume).toBeCloseTo(40 * 30 * 5 + 20 * 10 * 8, 3);
+    expect(flat.meshVolume).toBeCloseTo(flat.volume, 3);
+    expect(flatSided(stepped(0))!.layers).toHaveLength(2);
+  });
+
+  it("takes the way with the fewest layers: a plate with a hole is one outline, not slices across its hole", () => {
+    expect(flatSided(plate(40, 30, 5))!.layers).toHaveLength(1);
+    expect(flatSided(plate(40, 30, 5))!.plane).toBe("XY");
+  });
+
+  it("rebuilds a stepped part as a sketch and an extrude for each layer, the second joined to the first", () => {
+    const flat = flatSided(stepped())!;
+    const made = addRebuilt(newDoc(), undefined, flat, solve, { id: "mesh", name: "bracket" });
+    if (typeof made === "string") throw new Error(made);
+    expect(made.dof).toBe(0);
+    expect(made.doc.features.map((f) => f.type)).toEqual(["sketch", "extrude", "sketch", "extrude"]);
+    const [first, second] = made.doc.features.filter((f) => f.type === "extrude");
+    if (first?.type !== "extrude" || second?.type !== "extrude") throw new Error("no extrudes");
+    expect([first.operation, first.distance, first.body.name]).toEqual(["new", 5, "bracket (rebuilt)"]);
+    expect([second.operation, second.distance, second.target]).toEqual(["join", 8, made.body]);
+    const sketches = made.doc.features.filter((f) => f.type === "sketch");
+    expect(sketches.map((f) => (f.type === "sketch" && f.sketch.plane.kind === "world" ? f.sketch.plane.offset : null))).toEqual([0, 5]);
+  });
+
   it("spots a plate with a hole, its thickness and its outline", () => {
     const flat = flatSided(plate())!;
     expect(flat.plane).toBe("XY");
-    expect(flat.offset).toBeCloseTo(0, 6);
+    expect(flat.layers).toHaveLength(1);
+    expect(flat.layers[0]!.offset).toBeCloseTo(0, 6);
     expect(flat.thickness).toBeCloseTo(6, 6);
     expect(flat.what).toBe("4 lines and 1 circle");
     // The outline's volume is the mesh's, within the half a percent the issue asks: the hole is 48 flats in the mesh.
@@ -63,7 +139,7 @@ describe("Rebuild as a sketch and an extrude (#454)", () => {
 
   it("makes a sketch that is held all the way, with sizes to change", () => {
     const flat = flatSided(plate())!;
-    const built = rebuiltSketch(newSketch(), flat, solve);
+    const built = rebuiltSketch(newSketch(), flat.layers[0]!.pieces, solve);
     expect(built.dof).toBe(0);
     expect(built.seeds).toHaveLength(1);
     const kinds = built.sketch.dimensions.map((d) => d.kind).sort();
@@ -76,7 +152,7 @@ describe("Rebuild as a sketch and an extrude (#454)", () => {
 
   it("keeps the hole in place when a side is made longer", () => {
     // The issue's test: change the sketch's width and the part rebuilds with its hole where it was.
-    const built = rebuiltSketch(newSketch(), flatSided(plate())!, solve);
+    const built = rebuiltSketch(newSketch(), flatSided(plate())!.layers[0]!.pieces, solve);
     const circle = (sk: Sketch) => {
       const c = sk.entities.find((e) => e.kind === "circle")!;
       const p = sk.entities.find((e) => e.id === (c as { c: string }).c) as { x: number; y: number };
