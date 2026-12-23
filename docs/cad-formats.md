@@ -139,9 +139,10 @@ What this means for BetterCad:
   from the same reader), each sketch with its constraints and sizes, and user parameters with their expressions.
   Release 2 rebuilds Fusion's steps as BetterCad steps driven by those sketches (`packages/f3d/src/timeline.ts` plans,
   `rebuild.ts` builds and compares): Extrude (regions, whole sketches, offsets, tapers, through all, new, join, cut),
-  round Fillet and even Chamfer (edges found again by Fusion's witness points), and Combine. It is all or nothing,
-  and kept only when the bodies match Fusion's; on cadmpeg's 168 samples 31 rebuild, the rest keep exact bodies.
-  Next by how often they block: Pattern (38 samples), thin extrudes (29), components (22).
+  round Fillet and even Chamfer (edges found again by Fusion's witness points), Combine, and Pattern (rectangular
+  along world axes, circular round any axis; a run both ways becomes two passes, back then on). It is all or nothing,
+  and kept only when the bodies match Fusion's; on cadmpeg's 168 samples 54 rebuild, the rest keep exact bodies.
+  Next by how often they block: thin extrudes (29, which need a Thin option on Extrude), components (22).
   When a file won't open, we still say to export STEP AP242 (File, Export), which keeps the most after `.f3d`.
 - **We can read FreeCAD geometry exactly.** Unzip, find the shape files of the visible objects in `Document.xml`,
   read each with OpenCascade's `BRepTools::Read` (in our WASM build today), take colours from `GuiDocument.xml`.

@@ -1,4 +1,4 @@
-import { addCombine, addDesign, addExtrude, addFinish, newDoc, newId, type ModelDoc } from "@bettercad/kernel/document";
+import { addCombine, addDesign, addExtrude, addFinish, addPattern, copyId, newDoc, newId, type ModelDoc } from "@bettercad/kernel/document";
 import type { BodyMesh } from "@bettercad/kernel";
 import type { Converted } from "./convert";
 import type { Plan, Witness } from "./timeline";
@@ -31,8 +31,50 @@ export async function rebuiltDesign(
   let i = at === undefined ? out.features.length : at + c.sketches.length;
   const names = new Map(plan.bodies.map((b) => [b.id, b.name]));
   const bodies = new Map<string, string>();
+  /** BetterCad's step ids for each Fusion step, for a pattern of features to name. */
+  const stepsOf = new Map<string, string[]>();
+  const note = (from: string | undefined, id: string) => from && stepsOf.set(from, [...(stepsOf.get(from) ?? []), id]);
   let n = 0;
   for (const s of plan.steps) {
+    if (s.kind === "pattern") {
+      const id = newId("f");
+      const features = s.of === "features" ? s.sources.flatMap((x) => stepsOf.get(x) ?? []) : undefined;
+      const parts = s.of === "bodies" ? s.sources.map((x) => bodies.get(x)) : [];
+      if (features && features.length === 0) throw new Error(`${s.name} copies a step that isn't there`);
+      if (parts.some((x) => !x)) throw new Error(`${s.name} copies a body that isn't there`);
+      const L = s.layout;
+      let shape: Parameters<typeof addPattern>[1];
+      if (L.kind === "rect")
+        shape = {
+          kind: "rect",
+          parts: parts as string[],
+          dir1: L.dir1,
+          count1: L.count1,
+          spacing1: L.spacing1,
+          dir2: L.dir2,
+          count2: L.count2,
+          spacing2: L.spacing2,
+        };
+      else {
+        // Round a world axis through the origin when it is one; otherwise round Fusion's axis, held by a body.
+        const world = (["x", "y", "z"] as const).find((_, k) => Math.abs(Math.abs(L.axis.dir[k]!) - 1) < 1e-9 && L.axis.dir[k]! > 0);
+        const atOrigin = L.axis.origin.every((v, k) => Math.abs(v) < 1e-9 || (world && ["x", "y", "z"][k] === world));
+        const holder = parts[0] ?? [...bodies.values()][0];
+        shape = { kind: "circle", parts: parts as string[], count: L.count, angle: L.angle, axis: world ?? "z" };
+        if (!(world && atOrigin)) {
+          if (!holder) throw new Error(`${s.name} has no body to hold its axis`);
+          shape.axisRef = { body: holder, kind: "edge", index: -1, geo: { t: "line", origin: L.axis.origin, dir: L.axis.dir } };
+        }
+      }
+      out = addPattern(out, { ...shape, ...(features ? { of: "features" as const, features } : {}) }, id, i++);
+      out = { ...out, features: out.features.map((f) => (f.id === id ? { ...f, name: s.name, ...(s.exprs ? { exprs: s.exprs } : {}) } : f)) };
+      note(s.from, id);
+      if (s.of === "bodies") {
+        const per = s.made.length / s.sources.length;
+        s.sources.forEach((src, j) => s.made.slice(j * per, (j + 1) * per).forEach((m, k) => bodies.set(m, copyId({ id }, bodies.get(src)!, k))));
+      }
+      continue;
+    }
     if (s.kind === "combine") {
       const target = bodies.get(s.target);
       const tools = s.tools.map((t) => bodies.get(t));
@@ -40,6 +82,7 @@ export async function rebuiltDesign(
       const id = newId("f");
       out = addCombine(out, { mode: "combine", target, tools: tools.map((t) => ({ id: t!, op: s.op })), ...(s.keepTools ? { keepTools: true } : {}) }, id, i++);
       out = { ...out, features: out.features.map((f) => (f.id === id ? { ...f, name: s.name } : f)) };
+      note(s.from, id);
       continue;
     }
     if (s.kind !== "extrude") {
@@ -49,6 +92,7 @@ export async function rebuiltDesign(
       const id = newId("f");
       out = addFinish(out, { type: s.kind, part: found.part, refs: found.refs, size: s.size, ...(found.names ? { names: found.names } : {}) }, id, i++);
       out = { ...out, features: out.features.map((f) => (f.id === id ? { ...f, name: s.name, ...(s.exprs ? { exprs: s.exprs } : {}) } : f)) };
+      note(s.from, id);
       continue;
     }
     const targets = s.targets.map((t) => bodies.get(t));
@@ -83,6 +127,7 @@ export async function rebuiltDesign(
       }),
     };
     if (s.body) bodies.set(s.body, body);
+    note(s.from, id);
   }
   return { doc: out, bodies };
 }

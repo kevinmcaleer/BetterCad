@@ -39,4 +39,6 @@ all released under CC0 1.0: `1WireRGBWController.f3d` (Alastair D'Silva, a 59-st
 206 parameters) and three small Fusion API saves by ZorbaTHut (`as_built_rigid_joint`, `extrude_sign_user_parameter`,
 `sketch_origins`). `packages/f3d/src/f3d.test.ts` opens them with the real reader (#1051). Five more Fusion API saves
 from the same CC0 set test rebuilding Fusion's steps (`packages/f3d/src/rebuild.test.ts`): `combine_cut_split`,
-`combine_join_then_fillet`, `extrude_cut_taper_one_sided`, `fillet_three_edges_at_corner` and `region_D`.
+`combine_join_then_fillet`, `extrude_cut_taper_one_sided`, `fillet_three_edges_at_corner` and `region_D`; and three for patterns:
+`sym_q3_both` (a 3 × 3 pattern run both ways), `circular_compute_optimized` (round an axis off the origin) and
+`combine_pattern_copies` (a pattern of bodies, then combined).
