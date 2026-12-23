@@ -100,6 +100,8 @@ export function CheckTool({ doc, at, parts, first, call, view, record, onHelp, o
   useEffect(() => overlay.current?.show(report?.problems ?? [], lit), [report, lit]);
 
   const found = report?.problems.length ?? 0;
+  // Pieces that are not loose bits: more than one in a closed mesh may be parts that run through each other.
+  const pieces = report ? report.shells - (report.problems.find((p) => p.kind === "loose")?.count ?? 0) : 0;
   const holes = report?.problems.find((p) => p.kind === "hole")?.count ?? 0;
   const loose = report?.problems.find((p) => p.kind === "loose")?.count ?? 0;
   // Weld works on a mesh: an import, or a body after Tessellate.
@@ -198,6 +200,21 @@ export function CheckTool({ doc, at, parts, first, call, view, record, onHelp, o
                   )}
                 </FeatureRow>
               )}
+            </>
+          )}
+          {record && body && checked?.imported?.skin && report.closed && pieces > 1 && (
+            <>
+              <PanelNote>
+                {name} is {pieces} separate pieces in one body. Where they run into each other, Join pieces makes them one solid; a piece inside another is left
+                as it is.
+              </PanelNote>
+              <FeatureRow label="Pieces">
+                <Button
+                  label="Join pieces"
+                  title="Make one skin of the pieces that run into each other, as a timeline step. Undo takes it back"
+                  onClick={() => record((d, i) => addFinish(d, { type: "joinPieces", part: body, refs: [], size: 0 }, newId("f"), i), "Join pieces")}
+                />
+              </FeatureRow>
             </>
           )}
           {report.unsewn && <PanelNote tone="error">{UNSEWN}</PanelNote>}

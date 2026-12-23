@@ -268,7 +268,14 @@ const asImported = (p: Part) =>
   !p.copy &&
   !p.ops?.some(
     (o) =>
-      o.op !== "closeHoles" && o.op !== "removeLoose" && o.op !== "reduce" && o.op !== "smooth" && o.op !== "weld" && o.op !== "remesh" && o.op !== "scale",
+      o.op !== "closeHoles" &&
+      o.op !== "removeLoose" &&
+      o.op !== "joinPieces" &&
+      o.op !== "reduce" &&
+      o.op !== "smooth" &&
+      o.op !== "weld" &&
+      o.op !== "remesh" &&
+      o.op !== "scale",
   );
 const TessellateTool = lazy(() => import("../mesh/TessellateTool").then((m) => ({ default: m.TessellateTool })));
 const ScaleTool = lazy(() => import("../mesh/ScaleTool").then((m) => ({ default: m.ScaleTool })));

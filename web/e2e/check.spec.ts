@@ -112,3 +112,54 @@ test("a 90,000 triangle STL with a hole is a body in seconds, and Close holes ma
   await expect(card.getByText(/^Yes, 33,\d\d\d mm³/)).toBeVisible();
   await expect(page.getByRole("button", { name: /^Close holes 1, Every hole of ball/ })).toBeVisible();
 });
+
+/** Two 10 mm boxes that run through each other, saved in one STL as files from some programs are. */
+function twoBoxesStl(): string {
+  const box = (at: number) => {
+    const c = (i: number) => [at + (i & 1 ? 10 : 0), at + (i & 2 ? 10 : 0), at + (i & 4 ? 10 : 0)];
+    return [
+      [0, 2, 3, 1],
+      [4, 5, 7, 6],
+      [0, 1, 5, 4],
+      [2, 6, 7, 3],
+      [0, 4, 6, 2],
+      [1, 3, 7, 5],
+    ].flatMap(([a, b, d, e]) => [
+      [c(a!), c(b!), c(d!)],
+      [c(a!), c(d!), c(e!)],
+    ]);
+  };
+  const facets = [...box(0), ...box(5)].map((t) => `facet normal 0 0 0\nouter loop\n${t.map((p) => `vertex ${p.join(" ")}`).join("\n")}\nendloop\nendfacet`);
+  return `solid pair\n${facets.join("\n")}\nendsolid pair\n`;
+}
+
+// Join pieces (#866): a download made of parts pushed through each other is not a solid until they are one skin.
+test("an STL of two boxes that run through each other becomes one solid with Join pieces", async ({ page }) => {
+  test.setTimeout(120_000);
+  await page.setViewportSize({ width: 1400, height: 900 });
+  await page.addInitScript(() => localStorage.removeItem("bettercad.toolbar"));
+  await page.goto("/");
+  await expect(page.locator(".bc-view-engine")).toHaveCount(0, { timeout: 60_000 });
+  const view = (await page.getByTestId("view-canvas").boundingBox())!;
+  await page.evaluate(
+    ({ text, x, y }) => {
+      const dt = new DataTransfer();
+      dt.items.add(new File([text], "pair.stl"));
+      const target = document.querySelector("[data-testid='view-canvas']")!;
+      for (const type of ["dragenter", "dragover", "drop"])
+        target.dispatchEvent(new DragEvent(type, { dataTransfer: dt, bubbles: true, cancelable: true, clientX: x, clientY: y }));
+    },
+    { text: twoBoxesStl(), x: view.x + view.width / 2, y: view.y + view.height / 2 },
+  );
+  await expect(page.getByRole("treeitem", { name: /pair/ })).toBeVisible({ timeout: 30_000 });
+
+  await page.getByRole("tab", { name: "Surface" }).click();
+  await page.getByRole("button", { name: /^Check geometry/ }).click();
+  const card = page.getByRole("group", { name: "Check geometry options" });
+  await expect(card.getByText(/pair is 2 separate pieces in one body/)).toBeVisible({ timeout: 45_000 });
+  await card.getByRole("button", { name: "Join pieces", exact: true }).click();
+  // One skin now: the note goes, and the volume is the two boxes less what they shared.
+  await expect(card.getByText(/^Yes, 1,875 mm³/)).toBeVisible({ timeout: 45_000 });
+  await expect(card.getByText(/separate pieces/)).toHaveCount(0);
+  await expect(page.getByRole("button", { name: /^Join pieces 1, Pieces of pair that run into each other, made one/ })).toBeVisible();
+});

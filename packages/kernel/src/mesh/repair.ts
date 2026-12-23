@@ -1,4 +1,5 @@
 import { KernelError, mm } from "../errors";
+import { cornerMesh, type CornerMesh, type MeshCombine } from "./combine";
 import { skinOf, type Skin } from "./skin";
 
 /**
@@ -277,4 +278,90 @@ export function removeMeshLoose(t: Float32Array, under?: number): { triangles: F
     throw new KernelError("failed", why);
   }
   return { triangles: soup(skin, (tri) => !gone[shellOf(tri)]), removed };
+}
+
+/** Six times the volume a closed corner mesh holds. */
+function sixVolume(m: CornerMesh): number {
+  const p = m.positions;
+  let six = 0;
+  for (let i = 0; i < m.indices.length; i += 3) {
+    const [a, b, c] = [m.indices[i]! * 3, m.indices[i + 1]! * 3, m.indices[i + 2]! * 3];
+    six +=
+      p[a]! * (p[b + 1]! * p[c + 2]! - p[b + 2]! * p[c + 1]!) -
+      p[a + 1]! * (p[b]! * p[c + 2]! - p[b + 2]! * p[c]!) +
+      p[a + 2]! * (p[b]! * p[c + 1]! - p[b + 1]! * p[c]!);
+  }
+  return six;
+}
+const boxOf = (m: CornerMesh): number[] => {
+  const b = [Infinity, Infinity, Infinity, -Infinity, -Infinity, -Infinity];
+  for (let i = 0; i < m.positions.length; i++) {
+    b[i % 3] = Math.min(b[i % 3]!, m.positions[i]!);
+    b[3 + (i % 3)] = Math.max(b[3 + (i % 3)]!, m.positions[i]!);
+  }
+  return b;
+};
+const loose = (m: CornerMesh): number[] => Array.from(m.indices, (v) => [m.positions[v * 3]!, m.positions[v * 3 + 1]!, m.positions[v * 3 + 2]!]).flat();
+
+/**
+ * Join overlapping pieces (#866): a mesh made of closed skins that run through each other becomes one closed skin, the
+ * way a slicer would read it. A skin that lies wholly inside another is left as it is, since it may be a hollow (a
+ * skin has every piece facing outwards, so the file's own way round is no longer there to tell by). Throws when the
+ * mesh is one skin, a piece has gaps, or no two pieces run into each other.
+ */
+export function uniteMesh(combine: MeshCombine, t: Float32Array): { triangles: Float32Array; joined: number } {
+  const skin = skinOf(t);
+  if (skin.shells < 2) throw new KernelError("failed", "This body is one piece already, so there is nothing to join.");
+  const count = skin.tris.length / 3;
+  const shellOf = (tri: number) => skin.faceShell[skin.face[tri]!]!;
+  const sizes = new Uint32Array(skin.shells);
+  for (let i = 0; i < count; i++) sizes[shellOf(i)]!++;
+  // Each skin by itself, with its own corners.
+  const pieces: CornerMesh[] = [];
+  for (let k = 0; k < skin.shells; k++) {
+    const renumber = new Map<number, number>();
+    const positions: number[] = [];
+    const indices = new Uint32Array(sizes[k]! * 3);
+    let at = 0;
+    for (let i = 0; i < count; i++) {
+      if (shellOf(i) !== k) continue;
+      for (let j = 0; j < 3; j++) {
+        const v = skin.tris[i * 3 + j]!;
+        let n = renumber.get(v);
+        if (n === undefined) {
+          n = positions.length / 3;
+          renumber.set(v, n);
+          positions.push(skin.corners[v * 3]!, skin.corners[v * 3 + 1]!, skin.corners[v * 3 + 2]!);
+        }
+        indices[at++] = n;
+      }
+    }
+    pieces.push({ positions: Float64Array.from(positions), indices });
+  }
+  // A piece whose box sits inside another's may be wholly inside it: it is when what they share is all of it.
+  const boxes = pieces.map(boxOf);
+  const within = (a: number[], b: number[]) => a[0]! >= b[0]! && a[1]! >= b[1]! && a[2]! >= b[2]! && a[3]! <= b[3]! && a[4]! <= b[4]! && a[5]! <= b[5]!;
+  const inner = pieces.map((piece, i) =>
+    pieces.some((other, j) => {
+      if (i === j || !within(boxes[i]!, boxes[j]!)) return false;
+      const own = sixVolume(piece);
+      try {
+        return Math.abs(sixVolume(cornerMesh(combine("intersect", piece, [other]))) - own) <= Math.abs(own) * 1e-6;
+      } catch (e) {
+        // Nothing shared: it is outside. A piece with gaps is said by the join below.
+        if (e instanceof KernelError && /overlap/.test(e.message)) return false;
+        throw e;
+      }
+    }),
+  );
+  const outer = pieces.filter((_, i) => !inner[i]);
+  if (outer.length < 2) throw new KernelError("failed", "No two pieces here run into each other. A piece inside another is left as it is.");
+  const sum = combine("join", outer[0]!, outer.slice(1));
+  const left = skinOf(sum).shells;
+  if (left >= outer.length) throw new KernelError("failed", "These pieces don't touch, so there is nothing to join. Separate makes each one a body.");
+  const kept = pieces.filter((_, i) => inner[i]).flatMap(loose);
+  const triangles = new Float32Array(sum.length + kept.length);
+  triangles.set(sum);
+  triangles.set(kept, sum.length);
+  return { triangles, joined: outer.length - left + 1 };
 }

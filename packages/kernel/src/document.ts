@@ -281,6 +281,7 @@ export interface BodyOp {
     | "mergeFaces"
     | "closeHoles"
     | "removeLoose"
+    | "joinPieces"
     | "reduce"
     | "smooth"
     | "weld"
@@ -655,6 +656,7 @@ export interface FinishFeature extends FeatureBase {
     | "mergeFaces"
     | "closeHoles"
     | "removeLoose"
+    | "joinPieces"
     | "reduce"
     | "smooth"
     | "weld"
@@ -1246,6 +1248,7 @@ export const FEATURE_LABEL: Record<FeatureType, string> = {
   mergeFaces: "Merge faces",
   closeHoles: "Close holes",
   removeLoose: "Remove loose bits",
+  joinPieces: "Join pieces",
   reduce: "Reduce",
   smooth: "Smooth",
   weld: "Weld",
@@ -1408,6 +1411,7 @@ const BUILT = new Set<string>([
   "mergeFaces",
   "closeHoles",
   "removeLoose",
+  "joinPieces",
   "reduce",
   "smooth",
   "weld",
@@ -2435,6 +2439,7 @@ export function build(doc: ModelDoc, upTo = doc.features.length): Build {
         break;
       }
       case "closeHoles":
+      case "joinPieces":
       case "removeLoose": {
         const t = parts[find(f.part)];
         if (!t) {
@@ -3128,6 +3133,7 @@ export function featureParts(f: Feature): string[] {
     case "mergeFaces":
     case "closeHoles":
     case "removeLoose":
+    case "joinPieces":
     case "reduce":
     case "smooth":
     case "weld":
@@ -3334,6 +3340,8 @@ export function featureSummary(doc: ModelDoc, f: Feature): string {
       return `${who([f.part])} smoothed, strength ${Math.round(f.size)}%`;
     case "reduce":
       return `${who([f.part])} thinned to ${Math.round(f.size)}% of its triangles`;
+    case "joinPieces":
+      return `Pieces of ${who([f.part])} that run into each other, made one`;
     case "removeLoose":
       return f.size > 0 ? `Pieces of ${who([f.part])} under ${f.size} mm across` : `Small separate pieces of ${who([f.part])}`;
     case "deleteFace": {
@@ -3490,6 +3498,7 @@ export function updateFinish(doc: ModelDoc, id: string, change: Partial<FinishPa
           f.type !== "mergeFaces" &&
           f.type !== "closeHoles" &&
           f.type !== "removeLoose" &&
+          f.type !== "joinPieces" &&
           f.type !== "reduce" &&
           f.type !== "smooth" &&
           f.type !== "weld" &&

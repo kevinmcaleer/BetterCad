@@ -41,6 +41,7 @@ const VERB: Record<Feature["type"], string> = {
   mergeFaces: "Merge faces on the same surface",
   closeHoles: "Close the holes",
   removeLoose: "Remove the loose bits",
+  joinPieces: "Join the pieces that run into each other",
   reduce: "Thin the mesh",
   smooth: "Smooth the mesh",
   weld: "Weld the mesh's seams",

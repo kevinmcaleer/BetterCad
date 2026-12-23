@@ -4,6 +4,7 @@ import { loadOCCT, type OC } from "./occt/oc";
 import { ModelBuilder } from "./occt/model";
 import { writeStl } from "./export/mesh";
 import { blobHash, toBase64 } from "./imports";
+import { loadMeshCombine } from "./mesh/combine";
 
 let oc: OC;
 beforeAll(async () => {
@@ -107,4 +108,31 @@ describe("repairs on a mesh held as triangles (#854, #864, #865)", () => {
     expect(new Map(r.failed).get("h1")).toMatch(/already a closed solid/);
     expect(r.bodies.find((b) => b.id === "c")!.measure.solids).toBe(1);
   }, 120_000);
+});
+
+describe("Join pieces on a mesh held as triangles (#866)", () => {
+  const two = () => imported([...box([10, 10, 10]), ...box([10, 10, 10], [5, 5, 5])]);
+  const join = (doc: ModelDoc) => addFinish(doc, { type: "joinPieces", part: "c", refs: [], size: 0 }, "j1");
+
+  it("makes one solid of two boxes that run through each other", async () => {
+    const m = new ModelBuilder(oc);
+    m.meshCombine = await loadMeshCombine();
+    const before = body(m, two());
+    expect(before.measure.solids).toBe(0);
+    const after = body(m, join(two()));
+    expect(after.failed).toEqual([]);
+    expect(after.measure.solids).toBe(1);
+    expect(after.measure.volume).toBeCloseTo(1875, 2);
+    expect(after.mesh.open).toBeFalsy();
+  });
+  it("says why when the pieces don't touch, and when the mesh is from before meshes were held as triangles", async () => {
+    const m = new ModelBuilder(oc);
+    m.meshCombine = await loadMeshCombine();
+    const apart = join(imported([...box([10, 10, 10]), ...box([10, 10, 10], [30, 0, 0])]));
+    expect(body(m, apart).failed).toEqual([["j1", "These pieces don't touch, so there is nothing to join. Separate makes each one a body."]]);
+    expect(body(m, old(join(two()))).failed).toEqual([["j1", "Join pieces works on an imported mesh, before any step that is not a mesh tool or a repair."]]);
+  });
+  it("asks you to wait while Manifold is still loading", () => {
+    expect(body(new ModelBuilder(oc), join(two())).failed).toEqual([["j1", "The mesh tools are still loading. Try again in a moment."]]);
+  });
 });
