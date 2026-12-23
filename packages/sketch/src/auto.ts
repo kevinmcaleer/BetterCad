@@ -172,3 +172,35 @@ export function describeAdded(added: Constraint[]): string {
   const list = [...counts].map(([k, n]) => `${n} ${k}`).join(", ");
   return `Added ${added.length} constraint${added.length === 1 ? "" : "s"}: ${list}`;
 }
+
+/** A piece of a traced outline in the sketch's own X and Y: a line, an arc from `a` to `b` by way of `mid`, or a circle. */
+export type TracePiece = { kind: "line"; a: Vec2; b: Vec2 } | { kind: "arc"; a: Vec2; mid: Vec2; b: Vec2; c: Vec2 } | { kind: "circle"; c: Vec2; r: number };
+
+/**
+ * Trace (#898): draws an outline's pieces as ordinary sketch geometry, free to move, dimension and change, unlike a
+ * projection, which is held to the body. Ends that meet share one point, so the outline is a closed profile. Nothing
+ * is constrained here: hand `ids` to `autoCandidates` and `keepUseful` for the level, upright, tangent and equal
+ * constraints that plainly hold.
+ */
+export function traceCurves(sketch: Sketch, pieces: TracePiece[]): { sketch: Sketch; ids: Id[] } {
+  const d = new Draft(sketch);
+  const pts: { id: Id; xy: Vec2 }[] = [];
+  const point = (xy: Vec2): Id => {
+    const near = pts.find((p) => Math.hypot(p.xy[0] - xy[0], p.xy[1] - xy[1]) <= 1e-4);
+    if (near) return near.id;
+    const id = d.point(xy);
+    pts.push({ id, xy });
+    return id;
+  };
+  const ids: Id[] = [];
+  for (const f of pieces) {
+    if (f.kind === "line") ids.push(d.line(point(f.a), point(f.b), { auto: false }));
+    else if (f.kind === "circle") ids.push(d.circle(f.c, f.r));
+    else {
+      // A sketch arc runs anticlockwise from a to b: turn it round when the outline ran the other way.
+      const ccw = (f.mid[0] - f.a[0]) * (f.b[1] - f.a[1]) - (f.mid[1] - f.a[1]) * (f.b[0] - f.a[0]) > 0;
+      ids.push(d.arc(f.c, point(ccw ? f.a : f.b), point(ccw ? f.b : f.a)));
+    }
+  }
+  return { sketch: d.done().sketch, ids };
+}

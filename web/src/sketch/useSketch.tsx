@@ -286,6 +286,8 @@ export function useSketch(d: SketchDeps) {
   const [projectGuide, setProjectGuide] = useState(true);
   // Project brings in a face's edges, or (Section, #898) the outline where the sketch plane cuts a body.
   const [projectSection, setProjectSection] = useState(false);
+  // A section comes in held to the body, or (Trace) as free geometry with the constraints that plainly hold.
+  const [projectTrace, setProjectTrace] = useState(false);
   /** What an editing tool would do under the pointer: the piece Trim removes (danger) or the copy Offset adds. */
   const [editPreview, setEditPreview] = useState<EditPreview | null>(null);
   const [textEdit, setTextEdit] = useState<TextEdit | null>(null);
@@ -1073,6 +1075,7 @@ export function useSketch(d: SketchDeps) {
     scaleK,
     projectGuide,
     projectSection,
+    projectTrace,
     ctool,
     applyConstraint,
     origin,
@@ -1113,6 +1116,7 @@ export function useSketch(d: SketchDeps) {
     scaleK,
     projectGuide,
     projectSection,
+    projectTrace,
     ctool,
     applyConstraint,
     origin,
@@ -1356,11 +1360,32 @@ export function useSketch(d: SketchDeps) {
           const placed = eng.bodyMesh(pick.body);
           const frame = L.frame!;
           const guide = L.projectGuide;
-          if (placed)
+          const mesh = placed && { positions: placed.mesh.positions, indices: placed.mesh.indices, matrix: placed.matrix };
+          if (mesh && L.projectTrace)
+            // Trace: the outline as free geometry, with the constraints that plainly hold, as one undo step.
+            void Promise.all([import("./meshSection"), import("@bettercad/sketch/auto")]).then(([{ sectionFit, SECTION_LIMIT }, auto]) => {
+              const now = live.current.sketch;
+              if (!now) return;
+              const cut = sectionFit(mesh, frame);
+              if (!cut) return done("The sketch plane does not pass through that body", "Trace a body");
+              if (cut.pieces.length > SECTION_LIMIT)
+                return done(
+                  `That cut is ${cut.pieces.length.toLocaleString("en-GB")} short curves, too many to sketch with. Reduce the mesh first`,
+                  "Trace a body",
+                );
+              const traced = auto.traceCurves(now, cut.pieces);
+              const held = live.current.solver
+                ? auto.keepUseful((x) => live.current.solver!.solve(x), traced.sketch, auto.autoCandidates(traced.sketch, traced.ids))
+                : null;
+              done(held?.sketch ?? traced.sketch, "Trace a body");
+              const n = held?.added.length ?? 0;
+              say(`Traced ${cut.what}${n ? `, with ${n} constraint${n === 1 ? "" : "s"}` : ""}`);
+            });
+          else if (mesh)
             void import("./meshSection").then(({ sectionCurves, SECTION_LIMIT }) => {
               const now = live.current.sketch;
               if (!now) return;
-              const cut = sectionCurves({ positions: placed.mesh.positions, indices: placed.mesh.indices, matrix: placed.matrix }, frame, pick.body);
+              const cut = sectionCurves(mesh, frame, pick.body);
               if (!cut) return done("The sketch plane does not pass through that body", "Section a body");
               if (cut.curves.length > SECTION_LIMIT)
                 return done(
@@ -2352,7 +2377,9 @@ export function useSketch(d: SketchDeps) {
   const toolHelp = ctool
     ? `${constraintToolById(ctool).hint}. Esc puts the tool down.`
     : stool === "project" && projectSection
-      ? "Click a body to bring in the outline where the sketch plane cuts it."
+      ? projectTrace
+        ? "Click a body to trace the outline where the sketch plane cuts it, as lines and arcs you can change."
+        : "Click a body to bring in the outline where the sketch plane cuts it."
       : toolById(stool).help;
   const help = redefining
     ? `Click a face or a plane to move ${redefining.name} onto it. Esc keeps it where it is.`
@@ -2415,6 +2442,8 @@ export function useSketch(d: SketchDeps) {
     setProjectGuide,
     projectSection,
     setProjectSection,
+    projectTrace,
+    setProjectTrace,
     gridSnap,
     showConstraints,
     options,
