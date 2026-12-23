@@ -285,6 +285,7 @@ const SmoothTool = lazy(() => import("../mesh/SmoothTool").then((m) => ({ defaul
 const SeparateTool = lazy(() => import("../mesh/SeparateTool").then((m) => ({ default: m.SeparateTool })));
 const ReduceTool = lazy(() => import("../mesh/ReduceTool").then((m) => ({ default: m.ReduceTool })));
 const CheckTool = lazy(() => import("../check/CheckTool").then((m) => ({ default: m.CheckTool })));
+const DraftTool = lazy(() => import("../draft/DraftTool").then((m) => ({ default: m.DraftTool })));
 const RecogniseTool = lazy(() => import("../recognise/RecogniseTool").then((m) => ({ default: m.RecogniseTool })));
 const GearTool = lazy(() => import("../gear/GearBar").then((m) => ({ default: m.GearTool })));
 const gearKey = (id: string) => `gear:${id}`;
@@ -3850,6 +3851,8 @@ export function Editor({ active = true, model, share: shareToken, sample, frame 
     };
   }, [check, printBodies, thinLimit, kernelCall]);
   const checkResult = check === "overhang" ? overhangResult : check === "thin" ? thinResult : null;
+  // Draft analysis (#903) tints the same way, while its tool is open.
+  const [draftTint, setDraftTint] = useState<Map<string, Float32Array> | null>(null);
 
   // Orientation suggestions (#103): worked out in the kernel while the Print panel is open, once per build.
   const [orientWeights, setOrientWeightsState] = useState<OrientWeights>(readOrientWeights);
@@ -5592,6 +5595,11 @@ export function Editor({ active = true, model, share: shareToken, sample, frame 
                   />
                 </Suspense>
               )}
+              {tool === "draft" && (
+                <Suspense fallback={null}>
+                  <DraftTool bodies={printBodies} onValues={setDraftTint} onClose={() => setTool("select")} />
+                </Suspense>
+              )}
               {tool === "checkGeometry" && (
                 <Suspense fallback={null}>
                   <CheckTool
@@ -5748,7 +5756,7 @@ export function Editor({ active = true, model, share: shareToken, sample, frame 
             bed={showBed && !share ? { ...printer, label: bedLabel(printer) } : null}
             warn={offBed}
             clash={clashView}
-            check={checkResult?.values ?? null}
+            check={(tool === "draft" ? draftTint : null) ?? checkResult?.values ?? null}
             originPlanes={{
               shown: sketch.editing ? [] : originShown.filter((x): x is WorldPlaneName => x.length === 2),
               chosen: sketch.editing ? null : planeOf(browserPicked ?? ""),

@@ -33,7 +33,7 @@ function vert(m: CheckMesh, i: number): V3 {
 }
 
 /** A triangle's corners, unit normal and area. */
-function tri(m: CheckMesh, t: number) {
+export function tri(m: CheckMesh, t: number) {
   const a = vert(m, m.indices[t * 3]!);
   const b = vert(m, m.indices[t * 3 + 1]!);
   const c = vert(m, m.indices[t * 3 + 2]!);
@@ -43,7 +43,7 @@ function tri(m: CheckMesh, t: number) {
 }
 
 /** Groups flagged triangles that touch (share a corner position) into areas. */
-function group(m: CheckMesh, flagged: number[], extra?: (t: number) => number, gap = 0): CheckArea[] {
+export function group(m: CheckMesh, flagged: number[], extra?: (t: number) => number, gap = 0): CheckArea[] {
   const key = (i: number) =>
     `${Math.round(m.positions[i * 3]! * 1e4)},${Math.round(m.positions[i * 3 + 1]! * 1e4)},${Math.round(m.positions[i * 3 + 2]! * 1e4)}`;
   const parent = flagged.map((_, i) => i);

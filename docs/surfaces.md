@@ -105,6 +105,14 @@ Separate is the `separate` feature (`part`, and `bodies`: the new bodies, bigges
 
 Plane cut (#887) is Split body, not a tool of its own: a sewn mesh is a body of flat faces, so the kernel's boolean cuts it and caps it (about half a second for 5,000 triangles, less than sewing the import took). A mesh with gaps goes through `splitAlong`, as a surface does. Not built: a plane placed with a gizmo, the cut as a face group, and a cut on the triangles themselves for meshes too big to sew (#854).
 
+## Analysis
+
+Analysis tools colour a body to show something about its shape, and change nothing. They sit in the Analysis group of the Inspect tab (#849).
+
+### Draft analysis
+
+Draft analysis (#903) tints every face on show that has less than a set angle of draft to a pull direction: the lean of a wall away from the way a part comes out of a mould. Pull along X, Y or Z, and set the least draft in degrees (3° to start). The panel says how much of the surface is under it, or the least draft found when every face passes. The maths is the overhang check's, on the drawn mesh (`draft` in `packages/kernel/src/check/draft.ts`, the tool in `web/src/draft/`, loaded when opened). Not built: picking the direction from an edge or a face, bands of several angles, and telling an undercut from a steep wall, which needs a parting line.
+
 ## How it's built
 
 - Combine on a mesh held as triangles (#892) is made on the triangles with Manifold (`packages/kernel/src/mesh/combine.ts`, Apache 2.0, loaded by the worker the first time a model combines such a mesh): the body it is combined with is meshed for the job, and the answer is a mesh too. The mesh must be the body kept (the first one picked). A cut with a fit gap, a mirrored or patterned combine, and a solid kept with a mesh as the tool still go through OpenCascade, so they are held to its 30,000 faces. Split body along a plane takes the same route for a mesh with no gaps (`half` on the combine: Manifold trims by the plane and caps the cut); one with gaps is still split open by OpenCascade. STL, 3MF, GLB and URDF export write a mesh's own triangles, and its weight comes from its volume and area when it is too big for a solid body.
