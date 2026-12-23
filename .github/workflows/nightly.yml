@@ -6,9 +6,10 @@ name: Nightly
 on:
   schedule:
     - cron: "0 3 * * *"
-  # A change to this file runs it on its pull request, so a fix to the nightly is seen working before it merges.
+  # A change to this file or to a fixture runs it on its pull request, so a fix to the nightly, or a fixture made again,
+  # is seen working in the full run before it merges.
   pull_request:
-    paths: [.github/workflows/nightly.yml]
+    paths: [.github/workflows/nightly.yml, "fixtures/**"]
   workflow_dispatch:
     inputs:
       grep:
