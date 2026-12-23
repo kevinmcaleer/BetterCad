@@ -80,6 +80,7 @@ export class Exporter {
 
   private pick(r: ExportRequest): { parts: Part[]; skipped: number; moves: Map<string, Mat4> } {
     const built = build(r.doc, r.upTo);
+    this.model.useBlobs(r.doc);
     const { parts, joints, links, drives } = built;
     const components = poseNesting(built);
     // Each body's move from home, when posed: its link's.
@@ -133,11 +134,16 @@ export class Exporter {
   }
 
   private mesh(p: Part, deflection: number): MeshBody & { look: ReturnType<typeof pbrOf> } {
-    const shape = this.model.solid(p).shape;
+    const solid = this.model.solid(p);
     const k = `${partKey(p, "fine")}@${deflection}`;
     let t = this.tris.get(k);
     if (!t) {
-      t = triangles(this.oc, shape, deflection);
+      // A mesh held as triangles (#854) goes out as those triangles, whatever its size: it has no curves to refine.
+      if (solid.light) {
+        const { positions, indices } = solid.body.mesh;
+        t = new Float32Array(indices.length * 3);
+        for (let i = 0; i < indices.length; i++) t.set(positions.subarray(indices[i]! * 3, indices[i]! * 3 + 3), i * 3);
+      } else t = triangles(this.oc, solid.shape, deflection);
       if (this.tris.size > 200) this.tris.clear();
       this.tris.set(k, t);
     }

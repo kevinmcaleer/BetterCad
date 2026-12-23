@@ -1,5 +1,5 @@
 import { beforeAll, describe, expect, it } from "vitest";
-import { addCombine, addFinish, addImport, addPart, changeParts, newDoc, type ModelDoc } from "./document";
+import { addCombine, addFinish, addImport, addPart, addSplit, changeParts, newDoc, type ModelDoc } from "./document";
 import { loadOCCT, type OC } from "./occt/oc";
 import { ModelBuilder } from "./occt/model";
 import { box as boxShape, place, sphere, valid } from "./occt/shapes";
@@ -119,6 +119,39 @@ describe("Combine on a mesh held as triangles (#892)", () => {
       expect(cut.open).toBe(false);
       expect(valid(oc, cut.shape), `cut ball at ${fine}`).toBe(true);
     }
+  }, 120_000);
+
+  it("splits a mesh too big for the solid route along a plane, into two capped halves", () => {
+    const t = triangles(oc, sphere(oc, { x: 40, y: 40, z: 40 }), 0.003);
+    const whole = withImport(newDoc("M"), "c", t);
+    const all = built(builder(), whole).measure.volume;
+    const doc = addSplit(whole, { part: "c", plane: "XY", offset: 12, keep: "both" }, "s", "top");
+    const m = builder();
+    const t0 = performance.now();
+    const r = m.build(doc);
+    expect(performance.now() - t0).toBeLessThan(10_000);
+    expect(r.failed).toEqual([]);
+    const [low, high] = ["c", "top"].map((id) => r.bodies.find((b) => b.id === id)!);
+    expect(low!.measure.solids).toBe(1);
+    expect(high!.measure.solids).toBe(1);
+    expect(low!.measure.volume + high!.measure.volume).toBeCloseTo(all, 1);
+    expect(low!.measure.bbox.max[2]).toBeCloseTo(12, 3);
+    expect(high!.measure.bbox.min[2]).toBeCloseTo(12, 3);
+    // The cap is one flat face.
+    expect(low!.measure.volume).toBeLessThan(high!.measure.volume);
+  }, 300_000);
+
+  it("splits a small mesh to the same halves as the solid route, and leaves one with a gap to that route", () => {
+    const cube = withImport(newDoc("M"), "c", box([0, 0, 0], [20, 20, 20]));
+    const doc = addSplit(cube, { part: "c", plane: "YZ", offset: 5, keep: "both" }, "s", "other");
+    const now = builder().build(doc);
+    const was = builder(false).build(doc);
+    expect(now.failed).toEqual([]);
+    for (const id of ["c", "other"])
+      expect(now.bodies.find((b) => b.id === id)!.measure.volume).toBeCloseTo(was.bodies.find((b) => b.id === id)!.measure.volume, 3);
+    const open = withImport(newDoc("M"), "c", box([0, 0, 0], [20, 20, 20]).slice(18));
+    const gapped = addSplit(open, { part: "c", plane: "YZ", offset: 5, keep: "both" }, "s", "other");
+    expect(builder().build(gapped).failed).toEqual(builder(false).build(gapped).failed);
   }, 120_000);
 
   it("refuses a mesh with a gap, pointing to Check geometry, and leaves it drawn", () => {

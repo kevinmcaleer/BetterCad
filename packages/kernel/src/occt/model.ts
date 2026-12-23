@@ -344,7 +344,7 @@ function primitive(oc: OC, p: Part): TopoDS_Shape {
 }
 
 /** A part's solid as built, with what its steps left to report. */
-interface Solid {
+export interface Solid {
   shape: TopoDS_Shape;
   bytes: number;
   body: Omit<BuiltBody, "id">;
@@ -535,17 +535,20 @@ export class ModelBuilder {
   /** A step made on a mesh's triangles: a mesh step, or a join, cut or intersection with another body. */
   private onTriangles(p: Part, o: BodyOp): boolean {
     if (MESH_STEP[o.op]) return true;
-    return (
-      !!this.meshCombine &&
-      !!p.imported?.skin &&
-      (o.op === "join" || o.op === "cut" || o.op === "intersect") &&
-      !!o.body &&
-      !o.along &&
-      !o.half &&
-      !o.gap &&
-      !o.mirror &&
-      !o.by
-    );
+    if (!this.meshCombine || !p.imported?.skin || o.along || o.gap || o.mirror || o.by) return false;
+    // Split body along a plane (#887): a closed mesh is cut and capped on its triangles; one with gaps is left to the
+    // solid route, which can split it open.
+    if (o.half) return (o.op === "cut" || o.op === "intersect") && !o.body && this.closedFile(p);
+    return (o.op === "join" || o.op === "cut" || o.op === "intersect") && !!o.body;
+  }
+
+  /** Whether an imported mesh came in with no gaps. */
+  private closedFile(p: Part): boolean {
+    try {
+      return this.skinEntry(p).skin.closed;
+    } catch {
+      return false;
+    }
   }
 
   /** One such step. */
@@ -556,6 +559,15 @@ export class ModelBuilder {
     }
     // The mesh tidied first, as it is drawn: corners shared, faces the right way out.
     const skin = skinOf(t);
+    if (o.half) {
+      const { origin, normal } = o.half;
+      return this.meshCombine!.half(
+        { positions: skin.corners, indices: skin.tris },
+        [origin.x, origin.y, origin.z],
+        [normal.x, normal.y, normal.z],
+        o.op === "intersect" ? "front" : "back",
+      );
+    }
     return this.meshCombine!(o.op as "join" | "cut" | "intersect", { positions: skin.corners, indices: skin.tris }, [this.toolMesh(p, o, quality)]);
   }
 
@@ -1380,12 +1392,17 @@ export class ModelBuilder {
     for (const p of parts) {
       const datasheet = p.mass ?? p.catalogue?.mass;
       if (p.hole || (p.reference && datasheet === undefined)) continue;
-      let shape: TopoDS_Shape;
+      let shape: TopoDS_Shape | null = null;
       let m: Measure;
       try {
         const s = this.solid(p);
-        shape = s.shape;
         m = s.body.measure;
+        try {
+          shape = s.shape;
+        } catch (e) {
+          // A mesh too big for a solid body (#854) is still weighed, from its volume and area.
+          if (!s.light) throw e;
+        }
       } catch {
         continue;
       }
@@ -1394,7 +1411,7 @@ export class ModelBuilder {
         out.push({ id: p.id, ...scaledTo(full, datasheet), method: "datasheet" });
         continue;
       }
-      const core = this.core(p, shape, m);
+      const core = shape ? this.core(p, shape, m) : null;
       if (core) out.push({ id: p.id, ...shellAndInfill(full, core, material.density, infill), method: "shell" });
       else {
         const estimate = estimateWeight({ volume: m.volume, area: m.area, density: material.density, infill });

@@ -10,7 +10,14 @@ export interface CornerMesh {
  * Join, cut and intersect on triangles (#892), with Manifold. Each mesh must be closed; the answer is closed too, as
  * loose triangles (nine numbers each), with the faces the tools left in it wound outwards.
  */
-export type MeshCombine = (op: "join" | "cut" | "intersect", target: CornerMesh, tools: CornerMesh[]) => Float32Array;
+export interface MeshCombine {
+  (op: "join" | "cut" | "intersect", target: CornerMesh, tools: CornerMesh[]): Float32Array;
+  /**
+   * What is left of a closed mesh on one side of a plane (#887), capped flat where it was cut: `front` is the side the
+   * normal points to. `origin` is a point on the plane.
+   */
+  half(target: CornerMesh, origin: readonly number[], normal: readonly number[], keep: "front" | "back"): Float32Array;
+}
 
 /** Corners in exactly the same place made one, so the triangles share edges. */
 export function cornerMesh(t: Float32Array): CornerMesh {
@@ -47,18 +54,49 @@ export async function loadMeshCombine(wasm?: string): Promise<MeshCombine> {
   const lib = await Module(wasm ? { locateFile: () => wasm } : undefined);
   lib.setup();
   const { Manifold, Mesh } = lib;
-  return (op, target, tools) => {
+  type Solid = InstanceType<typeof Manifold>;
+  const soupOf = (out: Solid): Float32Array => {
+    const mesh = out.getMesh();
+    const p = mesh.vertProperties;
+    const n = mesh.numProp;
+    const tri = mesh.triVerts;
+    const soup = new Float32Array(tri.length * 3);
+    for (let i = 0; i < tri.length; i++) {
+      const v = tri[i]! * n;
+      soup[i * 3] = p[v]!;
+      soup[i * 3 + 1] = p[v + 1]!;
+      soup[i * 3 + 2] = p[v + 2]!;
+    }
+    return soup;
+  };
+  const maker = (made: { delete(): void }[]) => (m: CornerMesh, what: string) => {
+    try {
+      const s = new Manifold(new Mesh({ numProp: 3, vertProperties: Float32Array.from(m.positions), triVerts: m.indices }));
+      made.push(s);
+      if (s.status() !== "NoError" || s.isEmpty()) throw new Error(String(s.status()));
+      return s;
+    } catch {
+      throw new KernelError("failed", `${what} ${GAPS}`);
+    }
+  };
+  const half: MeshCombine["half"] = (target, origin, normal, keep) => {
     const made: { delete(): void }[] = [];
-    const solid = (m: CornerMesh, what: string) => {
-      try {
-        const s = new Manifold(new Mesh({ numProp: 3, vertProperties: Float32Array.from(m.positions), triVerts: m.indices }));
-        made.push(s);
-        if (s.status() !== "NoError" || s.isEmpty()) throw new Error(String(s.status()));
-        return s;
-      } catch {
-        throw new KernelError("failed", `${what} ${GAPS}`);
-      }
-    };
+    try {
+      const len = Math.hypot(normal[0]!, normal[1]!, normal[2]!);
+      if (len < 1e-9) throw new KernelError("failed", "The plane has no direction");
+      const side = keep === "front" ? 1 : -1;
+      const n = [(normal[0]! / len) * side, (normal[1]! / len) * side, (normal[2]! / len) * side] as [number, number, number];
+      const out = maker(made)(target, "This mesh").trimByPlane(n, n[0] * origin[0]! + n[1] * origin[1]! + n[2] * origin[2]!);
+      made.push(out);
+      if (out.isEmpty()) throw new KernelError("failed", "The plane misses the body, so there is nothing on one side of it");
+      return soupOf(out);
+    } finally {
+      for (const m of made) m.delete();
+    }
+  };
+  const combine = (op: "join" | "cut" | "intersect", target: CornerMesh, tools: CornerMesh[]): Float32Array => {
+    const made: { delete(): void }[] = [];
+    const solid = maker(made);
     try {
       let out = solid(target, "This mesh");
       for (const t of tools) {
@@ -68,20 +106,10 @@ export async function loadMeshCombine(wasm?: string): Promise<MeshCombine> {
       }
       if (out.isEmpty())
         throw new KernelError("failed", op === "intersect" ? "These bodies don't overlap, so nothing would be left." : "Nothing would be left of this body.");
-      const mesh = out.getMesh();
-      const p = mesh.vertProperties;
-      const n = mesh.numProp;
-      const tri = mesh.triVerts;
-      const soup = new Float32Array(tri.length * 3);
-      for (let i = 0; i < tri.length; i++) {
-        const v = tri[i]! * n;
-        soup[i * 3] = p[v]!;
-        soup[i * 3 + 1] = p[v + 1]!;
-        soup[i * 3 + 2] = p[v + 2]!;
-      }
-      return soup;
+      return soupOf(out);
     } finally {
       for (const m of made) m.delete();
     }
   };
+  return Object.assign(combine, { half });
 }
