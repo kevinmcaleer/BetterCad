@@ -25,6 +25,7 @@ import { quickKey, quickMeshes } from "./quickMeshes";
 // The performance overlay (#42) is for developers: it loads only when it's turned on.
 const PerfOverlay = lazy(() => import("./PerfOverlay").then((m) => ({ default: m.PerfOverlay })));
 import type { Pick, SelectFilter } from "./ids";
+import { rebuildNote } from "./rebuildNote";
 
 export type ViewMode = "select" | "move" | "turn" | "section" | "none";
 
@@ -396,7 +397,7 @@ export const View3D = forwardRef<View3DHandle, View3DProps>(function View3D(prop
       ) : (
         props.rebuilding && (
           <div className="bc-view-engine" role="status">
-            Rebuilding {props.rebuilding[0]} of {props.rebuilding[1]} steps
+            {rebuildNote(props.rebuilding)}
           </div>
         )
       )}
