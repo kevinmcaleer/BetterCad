@@ -10,9 +10,8 @@ import { sectionFit, sectionOutlines, type Fitted, type Outline, type SectionMes
  * triangles and the sketch; the solver is handed in.
  */
 
-/** A mesh that is one outline pushed straight along a world axis. */
-export interface FlatSided {
-  plane: WorldPlane;
+/** One layer of a flat-sided part: an outline pushed straight up from `offset` by `thickness`. */
+export interface Layer {
   /** Where its base sits along the plane's normal, mm. */
   offset: number;
   thickness: number;
@@ -20,10 +19,27 @@ export interface FlatSided {
   pieces: Fitted[];
   /** What the outline is made of, for a message: "4 lines and 2 circles". */
   what: string;
-  /** The outline's area times the thickness, and the mesh's own volume, mm³. */
+}
+
+/**
+ * A mesh that is flat outlines pushed straight along a world axis: one for a plate, several stacked for a stepped
+ * part or one with pockets and blind holes, each layer between two of its level faces.
+ */
+export interface FlatSided {
+  plane: WorldPlane;
+  /** Bottom first. */
+  layers: Layer[];
+  /** The whole height, mm. */
+  thickness: number;
+  /** The first layer's outline, for a message. */
+  what: string;
+  /** The layers' outlines times their thicknesses, and the mesh's own volume, mm³. */
   volume: number;
   meshVolume: number;
 }
+
+/** More layers than this is not a part someone drew as a few extrudes. */
+const MAX_LAYERS = 8;
 
 /** The area inside a set of outlines, counting a loop inside another as a hole, and their length round. */
 function measure(outlines: Outline[]): { area: number; length: number } | null {
@@ -52,10 +68,12 @@ const SAME = 0.005;
 const VOLUME = 0.02;
 
 /**
- * Whether a mesh is flat-sided, and how: along one of the world's axes its cut is the same outline at a fifth, a half
- * and four fifths of the way up, and that outline times the thickness is the mesh's volume (so rims with small
- * chamfers or fillets pass, and anything stepped, tapered or sculpted does not). When more than one axis fits, as on a
- * plain block, the thinnest way wins: a plate is sketched on its face. Null when it is not.
+ * Whether a mesh is flat-sided, and how. Along one of the world's axes its level faces (the flat ones square to the
+ * axis) split it into layers, and in each layer its cut is the same outline at a fifth, a half and four fifths of the
+ * way up; and the outlines times their thicknesses add up to the mesh's volume (so rims with small chamfers or
+ * fillets pass, and anything tapered or sculpted does not). A plate is one layer; a stepped part, or one with a pocket
+ * or a blind hole, is a few. When more than one axis fits, the one with the fewest layers wins, then the thinnest: a
+ * plate is sketched on its face. Null when it is not.
  */
 export function flatSided(mesh: SectionMesh): FlatSided | null {
   const { positions: p, indices, matrix: m } = mesh;
@@ -65,34 +83,66 @@ export function flatSided(mesh: SectionMesh): FlatSided | null {
       ? [m[0]! * x + m[4]! * y + m[8]! * z + m[12]!, m[1]! * x + m[5]! * y + m[9]! * z + m[13]!, m[2]! * x + m[6]! * y + m[10]! * z + m[14]!]
       : [x, y, z];
   };
-  // The mesh's volume, by the tetrahedra its triangles make with the origin.
+  // Each triangle's corners and its area vector (its normal, as long as twice its area), and the mesh's volume by
+  // the tetrahedra its triangles make with the origin.
+  const tris: { c: [number, number, number][]; n: [number, number, number] }[] = [];
   let six = 0;
   for (let t = 0; t < indices.length; t += 3) {
     const [a, b, c] = [at(indices[t]!), at(indices[t + 1]!), at(indices[t + 2]!)];
     six += a[0] * (b[1] * c[2] - b[2] * c[1]) - a[1] * (b[0] * c[2] - b[2] * c[0]) + a[2] * (b[0] * c[1] - b[1] * c[0]);
+    const [u, v] = [
+      [b[0] - a[0], b[1] - a[1], b[2] - a[2]],
+      [c[0] - a[0], c[1] - a[1], c[2] - a[2]],
+    ];
+    tris.push({ c: [a, b, c], n: [u[1]! * v[2]! - u[2]! * v[1]!, u[2]! * v[0]! - u[0]! * v[2]!, u[0]! * v[1]! - u[1]! * v[0]!] });
   }
   const meshVolume = Math.abs(six) / 6;
   if (!(meshVolume > 1e-9)) return null;
   let best: FlatSided | null = null;
   for (const plane of ["XY", "XZ", "YZ"] as WorldPlane[]) {
     const n = planeFrame({ kind: "world", plane, offset: 0 }).normal;
+    const along = (v: [number, number, number]) => v[0] * n[0] + v[1] * n[1] + v[2] * n[2];
     let [lo, hi] = [Infinity, -Infinity];
-    for (let i = 0; i < p.length / 3; i++) {
-      const v = at(i);
-      const h = v[0] * n[0] + v[1] * n[1] + v[2] * n[2];
-      [lo, hi] = [Math.min(lo, h), Math.max(hi, h)];
+    // The level faces: triangles square to the axis, gathered by height with their area.
+    const level: { h: number; area: number }[] = [];
+    let flatArea = 0;
+    for (const t of tris) {
+      for (const c of t.c) [lo, hi] = [Math.min(lo, along(c)), Math.max(hi, along(c))];
+      const twice = Math.hypot(...t.n);
+      if (twice > 1e-12 && Math.abs(along(t.n)) > 0.99999 * twice) {
+        level.push({ h: (along(t.c[0]) + along(t.c[1]) + along(t.c[2])) / 3, area: twice / 2 });
+        flatArea += twice / 2;
+      }
     }
     const thickness = hi - lo;
-    if (!(thickness > 1e-6) || (best && thickness >= best.thickness)) continue;
-    const frame = (f: number): Frame => planeFrame({ kind: "world", plane, offset: lo + thickness * f });
-    const cuts = [0.2, 0.5, 0.8].map((f) => measure(sectionOutlines(mesh, frame(f))));
-    const mid = cuts[1];
-    if (!mid || cuts.some((c) => !c || Math.abs(c.area - mid.area) > SAME * mid.area || Math.abs(c.length - mid.length) > SAME * mid.length)) continue;
-    const volume = mid.area * thickness;
-    if (Math.abs(volume - meshVolume) > VOLUME * meshVolume) continue;
-    const fit = sectionFit(mesh, frame(0.5));
-    if (!fit) continue;
-    best = { plane, offset: lo, thickness, pieces: fit.pieces, what: fit.what, volume, meshVolume };
+    if (!(thickness > 1e-6)) continue;
+    const near = Math.max(1e-6, thickness * 1e-4);
+    level.sort((a, b) => a.h - b.h);
+    const heights: { h: number; area: number }[] = [];
+    for (const l of level) {
+      const last = heights[heights.length - 1];
+      if (last && l.h - last.h <= near) last.area += l.area;
+      else heights.push({ ...l });
+    }
+    // A level counts when it is a real face, not a sliver: a thousandth of all the level area. The ends always count.
+    const cuts = [lo, ...heights.filter((l) => l.area > flatArea * 1e-3 && l.h - lo > near && hi - l.h > near).map((l) => l.h), hi];
+    if (cuts.length - 1 > MAX_LAYERS) continue;
+    if (best && (cuts.length - 1 > best.layers.length || (cuts.length - 1 === best.layers.length && thickness >= best.thickness))) continue;
+    const layers: Layer[] = [];
+    let volume = 0;
+    for (let k = 0; k + 1 < cuts.length; k++) {
+      const [from, deep] = [cuts[k]!, cuts[k + 1]! - cuts[k]!];
+      const frame = (f: number): Frame => planeFrame({ kind: "world", plane, offset: from + deep * f });
+      const three = [0.2, 0.5, 0.8].map((f) => measure(sectionOutlines(mesh, frame(f))));
+      const mid = three[1];
+      if (!mid || three.some((c) => !c || Math.abs(c.area - mid.area) > SAME * mid.area || Math.abs(c.length - mid.length) > SAME * mid.length)) break;
+      const fit = sectionFit(mesh, frame(0.5));
+      if (!fit) break;
+      volume += mid.area * deep;
+      layers.push({ offset: from, thickness: deep, pieces: fit.pieces, what: fit.what });
+    }
+    if (layers.length !== cuts.length - 1 || Math.abs(volume - meshVolume) > VOLUME * meshVolume) continue;
+    best = { plane, layers, thickness, what: layers[0]!.what, volume, meshVolume };
   }
   return best;
 }
@@ -105,8 +155,8 @@ const tidy = (v: number) => Math.round(v * 1000) / 1000 + 0;
  * (each circle's diameter, each arc's radius, each line's length) and one fixed corner, each kept only where it takes
  * away a degree of freedom, so the sketch ends as constrained as its shape allows and nothing is said twice.
  */
-export function rebuiltSketch(base: Sketch, flat: FlatSided, solve: (s: Sketch) => Solved): { sketch: Sketch; seeds: Vec2[]; dof: number } {
-  const traced = traceCurves(base, flat.pieces);
+export function rebuiltSketch(base: Sketch, pieces: Fitted[], solve: (s: Sketch) => Solved): { sketch: Sketch; seeds: Vec2[]; dof: number } {
+  const traced = traceCurves(base, pieces);
   let sketch = keepUseful(solve, traced.sketch, autoCandidates(traced.sketch, traced.ids)).sketch;
   let dof = solve(sketch).dof;
   const keep = (next: Sketch) => {
@@ -161,8 +211,9 @@ export function rebuiltSketch(base: Sketch, flat: FlatSided, solve: (s: Sketch) 
 }
 
 /**
- * Adds the two steps: a sketch on the part's base and an Extrude of it to the part's thickness, as a new body. The
- * mesh stays in the model with its eye off, as Convert leaves it, so the two can be compared.
+ * Adds the steps: for each layer a sketch on its base and an Extrude of it to its thickness, the first as a new body
+ * and the rest joined to it. The mesh stays in the model with its eye off, as Convert leaves it, so the two can be
+ * compared.
  */
 export function addRebuilt(
   doc: ModelDoc,
@@ -171,25 +222,44 @@ export function addRebuilt(
   solve: (s: Sketch) => Solved,
   part: { id: string; name: string },
 ): { doc: ModelDoc; body: string; dof: number } | string {
-  const sketchId = newId("f");
-  let d = addSketch(doc, { kind: "world", plane: flat.plane, offset: tidy(flat.offset) }, sketchId, at);
-  const step = d.features.find((f) => f.id === sketchId);
-  if (step?.type !== "sketch") return "The sketch could not be made";
-  const built = rebuiltSketch(step.sketch, flat, solve);
-  if (!built.seeds.length) return "The outline did not close, so there is nothing to extrude";
-  d = updateSketch(d, sketchId, () => built.sketch);
   const body = newId();
-  d = addExtrude(
-    d,
-    { sketch: sketchId, seeds: built.seeds, split: true, distance: tidy(flat.thickness), direction: "one", operation: "new" },
-    newId("f"),
-    body,
-    at === undefined ? undefined : at + 1,
-  );
+  let d = doc;
+  let next = at;
+  let dof = 0;
+  const step = () => {
+    const i = next;
+    if (next !== undefined) next++;
+    return i;
+  };
+  for (const [k, layer] of flat.layers.entries()) {
+    const sketchId = newId("f");
+    d = addSketch(d, { kind: "world", plane: flat.plane, offset: tidy(layer.offset) }, sketchId, step());
+    const made = d.features.find((f) => f.id === sketchId);
+    if (made?.type !== "sketch") return "The sketch could not be made";
+    const built = rebuiltSketch(made.sketch, layer.pieces, solve);
+    if (!built.seeds.length) return "The outline did not close, so there is nothing to extrude";
+    dof += built.dof;
+    d = updateSketch(d, sketchId, () => built.sketch);
+    d = addExtrude(
+      d,
+      {
+        sketch: sketchId,
+        seeds: built.seeds,
+        split: true,
+        distance: tidy(layer.thickness),
+        direction: "one",
+        operation: k ? "join" : "new",
+        ...(k ? { target: body, targets: [body] } : {}),
+      },
+      newId("f"),
+      k ? newId() : body,
+      step(),
+    );
+  }
   d = {
     ...d,
     features: d.features.map((f) => (f.type === "extrude" && f.body.id === body ? { ...f, body: { ...f.body, name: `${part.name} (rebuilt)` } } : f)),
   };
   d = setLook(d, [part.id], () => ({ hidden: true }));
-  return { doc: d, body, dof: built.dof };
+  return { doc: d, body, dof };
 }

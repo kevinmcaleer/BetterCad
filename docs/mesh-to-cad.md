@@ -43,7 +43,13 @@ Use it when you want to change the outline itself: open the sketch and change a 
 
 How it decides (`web/src/recognise/rebuild.ts`, loaded when the panel opens): along each of the world's three axes the mesh is cut at a fifth, a half and four fifths of the way up. It is flat-sided along an axis when the three cuts have the same area and length round (within 0.5%) and that outline times the thickness is the mesh's own volume (within 2%, so small chamfers and fillets on the rims pass and are left off, and the message says by how much the rebuilt part differs). When more than one axis fits, the thinnest wins. The outline is fitted as Section does it (docs/surfaces.md). The sketch gets the constraints that plainly hold, then a diameter for each circle, a radius for each arc, one fixed corner, each hole's place across and up from that corner, and line lengths, each kept only where it takes away a degree of freedom. A square plate with a hole comes out fully constrained.
 
-Not done yet: parts that lie at an angle to the world's axes, stepped parts (two or three thicknesses), chamfered or filleted rims as their own steps, and round holes as Hole steps instead of circles in the sketch.
+### Stepped parts
+
+A part with more than one thickness, such as a base with a block on it, or a plate with a pocket or a blind hole, is rebuilt as a sketch and an extrude for each level. The panel says "This part is 2 flat outlines stacked, 13 mm tall" and the button reads **Rebuild as 2 sketches and extrudes**. The first extrude makes the body and each later one joins it, so the result is one body, and each level has its own sketch to change.
+
+The levels are the part's flat faces square to the axis (those with at least a thousandth of all its level area, so a sliver does not count). Between each pair the three cuts must agree as above, and the layers' volumes must add up to the mesh's. Up to eight layers. When more than one axis fits, the one with the fewest layers wins, then the thinnest: an L-shaped bar is one outline pushed along its length, not two blocks stacked.
+
+Not done yet: parts that lie at an angle to the world's axes, parts with features on more than one side (a stepped part with a hole through its side is turned away), chamfered or filleted rims as their own steps, and round holes as Hole steps instead of circles in the sketch.
 
 ## How it works
 
