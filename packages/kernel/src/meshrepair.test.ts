@@ -65,6 +65,14 @@ describe("repairs on a mesh held as triangles (#854, #864, #865)", () => {
     expect(after.measure.solids).toBe(1);
     // The faces by the pole are all but flat, so the fill puts back what was there to within a few mm³.
     expect(Math.abs(after.measure.volume - whole.measure.volume)).toBeLessThan(5);
+    const smooth = addFinish(base, { type: "deleteFace", part: "c", refs: [0, 1, 2, 3, 4, 5, 6, 7], size: 0, fill: true, smooth: true }, "ef");
+    expect(body(m, smooth)).toMatchObject({ failed: [], measure: { solids: 1 } });
+    expect(
+      featureSummary(
+        smooth,
+        smooth.features.find((f) => f.id === "ef")!,
+      ),
+    ).toBe("8 faces off part, filled smooth");
     // Left open instead, it is a mesh with one hole, which the check finds.
     const opened = addFinish(base, { type: "deleteFace", part: "c", refs: [0, 1, 2, 3, 4, 5, 6, 7], size: 0, open: true }, "ef");
     expect(body(m, opened).failed).toEqual([]);

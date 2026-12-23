@@ -249,6 +249,19 @@ describe("Delete face panel on a mesh, Grow (#857)", () => {
   });
 });
 
+describe("Delete face panel on a mesh, Smooth gap (#891)", () => {
+  it("offers Smooth beside Fill only for a mesh held as triangles", () => {
+    const x = session({ tool: "deleteFace", part: "m", partName: "Scan", refs: [4], isMesh: true, canSmooth: true, gap: "fill" });
+    const { rerender } = render(<SurfacePanel x={x} onCancel={() => {}} />);
+    fireEvent.click(within(screen.getByRole("group", { name: "Gap" })).getByRole("button", { name: "Smooth" }));
+    expect(x.setGap).toHaveBeenCalledWith("smooth");
+    rerender(<SurfacePanel x={{ ...x, gap: "smooth" }} onCancel={() => {}} />);
+    expect(screen.getByText(/follows the curve round it/)).toBeInTheDocument();
+    rerender(<SurfacePanel x={{ ...x, canSmooth: false }} onCancel={() => {}} />);
+    expect(within(screen.getByRole("group", { name: "Gap" })).queryByRole("button", { name: "Smooth" })).toBeNull();
+  });
+});
+
 describe("Ruled surface panel (#872)", () => {
   it("takes a distance, a type and an angle", () => {
     const x = session({ tool: "ruled", part: "b", partName: "Box 1", refs: [3] });

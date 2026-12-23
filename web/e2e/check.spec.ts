@@ -273,3 +273,32 @@ test("Close holes fills the top of a ball smooth, and the ball has its volume ba
   await expect(page.getByRole("group", { name: "Check geometry options" }).getByText(/^Yes, 33,4\d\d mm³/)).toBeVisible({ timeout: 45_000 });
   if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/close-smooth-done.png` });
 });
+
+// Erase and fill, smooth (#891): a face taken off a ball and the gap filled with a patch that follows the ball.
+test("erase a face of a ball and fill the gap smooth", async ({ page }) => {
+  test.setTimeout(120_000);
+  await page.setViewportSize({ width: 1400, height: 900 });
+  await page.addInitScript(() => localStorage.removeItem("bettercad.toolbar"));
+  await page.goto("/");
+  await expect(page.locator(".bc-view-engine")).toHaveCount(0, { timeout: 60_000 });
+  // A 40 mm ball of 3,000 triangles: 33,334 mm³.
+  await dropBall(page, 20, 32, 48, "ball.stl");
+  await expect(page.getByRole("treeitem", { name: /ball/ })).toBeVisible({ timeout: 30_000 });
+
+  await page.getByRole("tab", { name: "Surface" }).click();
+  await page.getByRole("button", { name: "Modify", exact: true }).click();
+  await page.getByRole("menuitem", { name: /^Delete face/ }).click();
+  await expect(page.getByText("Click the faces to delete.").first()).toBeVisible({ timeout: 20_000 });
+  const view = (await page.getByTestId("view-canvas").boundingBox())!;
+  await page.mouse.move(view.x + view.width / 2, view.y + view.height / 2, { steps: 3 });
+  await page.mouse.down();
+  await page.mouse.up();
+  const panel = page.getByRole("group", { name: "Delete face options" });
+  await expect(panel.getByText("1 selected", { exact: true })).toBeVisible();
+  await panel.getByRole("group", { name: "Gap" }).getByRole("button", { name: "Smooth" }).click();
+  await panel.getByRole("button", { name: "OK" }).click();
+  await expect(page.getByText("Deleted 1 face of ball and filled the gap smooth")).toBeVisible();
+  await expect(page.getByRole("button", { name: /^Delete face 1, 1 face off ball, filled smooth/ })).toBeVisible();
+  await page.getByRole("button", { name: /^Check geometry/ }).click();
+  await expect(page.getByRole("group", { name: "Check geometry options" }).getByText(/^Yes, 33,3\d\d mm³/)).toBeVisible({ timeout: 45_000 });
+});

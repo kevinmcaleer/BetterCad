@@ -16,6 +16,7 @@ const SIDES: { id: ThickenSide; label: string; title: string }[] = [
 const GAPS: { id: Gap; label: string; title: string }[] = [
   { id: "heal", label: "Heal", title: "The faces beside them grow to close the gap" },
   { id: "fill", label: "Fill", title: "A flat patch covers the gap. Use this on a mesh" },
+  { id: "smooth", label: "Smooth", title: "A patch that carries on the curve of the mesh covers the gap" },
   { id: "open", label: "Open", title: "The body is left open there and becomes a surface" },
 ];
 
@@ -143,15 +144,17 @@ export function SurfacePanel({
         ) : null}
         <FeatureRow label="Gap">
           <span role="group" aria-label="Gap" className="bc-segmented">
-            {GAPS.map((g) => (
+            {GAPS.filter((g) => g.id !== "smooth" || x.canSmooth).map((g) => (
               <Button key={g.id} label={g.label} title={g.title} on={x.gap === g.id} onClick={() => x.setGap(g.id)} />
             ))}
           </span>
         </FeatureRow>
         <PanelNote>
-          {x.gap === "fill"
-            ? "Erases the faces and covers the gap with a flat patch. The way to take a bump or a logo off a mesh."
-            : "Takes a fillet, a chamfer, a boss or a hole off a body. Pick every face of the feature."}
+          {x.gap === "smooth"
+            ? "Erases the faces and covers the gap with a patch that follows the curve round it. For a bump on a rounded mesh."
+            : x.gap === "fill"
+              ? "Erases the faces and covers the gap with a flat patch. The way to take a bump or a logo off a mesh."
+              : "Takes a fillet, a chamfer, a boss or a hole off a body. Pick every face of the feature."}
         </PanelNote>
         {error}
       </FeaturePanel>
