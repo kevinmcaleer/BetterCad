@@ -87,6 +87,69 @@ test("a flat-sided STL is rebuilt as a sketch and an extrude", async ({ page }) 
   if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/rebuilt.png` });
 });
 
+/** An STL of a stepped part: a 40 by 30 base 5 mm thick with a 20 by 10 block 8 mm tall on it. */
+function steppedStl(): string {
+  const tris: number[][][] = [];
+  const quad = (a: number[], b: number[], c: number[], d: number[]) => tris.push([a, b, c], [a, c, d]);
+  // On a grid, so every edge is shared by exactly two triangles and the file is a closed solid.
+  const [xs, ys] = [
+    [0, 5, 25, 40],
+    [0, 10, 20, 30],
+  ];
+  for (let i = 0; i < 3; i++)
+    for (let j = 0; j < 3; j++) {
+      const [x0, x1, y0, y1] = [xs[i]!, xs[i + 1]!, ys[j]!, ys[j + 1]!];
+      const z = i === 1 && j === 1 ? 13 : 5;
+      quad([x0, y0, 0], [x0, y1, 0], [x1, y1, 0], [x1, y0, 0]);
+      quad([x0, y0, z], [x1, y0, z], [x1, y1, z], [x0, y1, z]);
+    }
+  for (let i = 0; i < 3; i++) {
+    quad([xs[i]!, 0, 0], [xs[i + 1]!, 0, 0], [xs[i + 1]!, 0, 5], [xs[i]!, 0, 5]);
+    quad([xs[i + 1]!, 30, 0], [xs[i]!, 30, 0], [xs[i]!, 30, 5], [xs[i + 1]!, 30, 5]);
+    quad([40, ys[i]!, 0], [40, ys[i + 1]!, 0], [40, ys[i + 1]!, 5], [40, ys[i]!, 5]);
+    quad([0, ys[i + 1]!, 0], [0, ys[i]!, 0], [0, ys[i]!, 5], [0, ys[i + 1]!, 5]);
+  }
+  // The block's four sides.
+  quad([5, 10, 5], [25, 10, 5], [25, 10, 13], [5, 10, 13]);
+  quad([25, 10, 5], [25, 20, 5], [25, 20, 13], [25, 10, 13]);
+  quad([25, 20, 5], [5, 20, 5], [5, 20, 13], [25, 20, 13]);
+  quad([5, 20, 5], [5, 10, 5], [5, 10, 13], [5, 20, 13]);
+  const tri = (t: number[][]) => `facet normal 0 0 0\n outer loop\n${t.map((v) => `  vertex ${v.join(" ")}`).join("\n")}\n endloop\nendfacet\n`;
+  return `solid step\n${tris.map(tri).join("")}endsolid step\n`;
+}
+
+test("a stepped STL is rebuilt as a sketch and an extrude for each level", async ({ page }) => {
+  test.setTimeout(120_000);
+  await page.goto("/");
+  await expect(page.locator(".bc-view-engine")).toHaveCount(0, { timeout: 60_000 });
+  const box = (await page.getByTestId("view-canvas").boundingBox())!;
+  await page.evaluate(
+    ({ text, x, y }) => {
+      const dt = new DataTransfer();
+      dt.items.add(new File([text], "step.stl"));
+      const target = document.querySelector("[data-testid='view-canvas']")!;
+      for (const type of ["dragenter", "dragover", "drop"])
+        target.dispatchEvent(new DragEvent(type, { dataTransfer: dt, bubbles: true, cancelable: true, clientX: x, clientY: y }));
+    },
+    { text: steppedStl(), x: box.x + box.width / 2, y: box.y + box.height / 2 },
+  );
+  await expect(page.getByText(/Imported 1 body from step\.stl/)).toBeVisible({ timeout: 30_000 });
+  await page.getByRole("treeitem", { name: /step/ }).click({ button: "right" });
+  await page.getByRole("menuitem", { name: "Recognise features…" }).click();
+  const panel = page.getByRole("group", { name: "Recognise features options" });
+  await expect(panel.getByText("This part is 2 flat outlines stacked, 13 mm tall.", { exact: false })).toBeVisible({ timeout: 30_000 });
+  await panel.getByRole("button", { name: "Rebuild as 2 sketches and extrudes" }).click();
+  await expect(page.getByText(/step is now 2 sketches and extrudes, 13 mm tall\. Open a sketch to change its outline\. The mesh is hidden\.$/)).toBeVisible({
+    timeout: 30_000,
+  });
+  await expect(page.getByRole("button", { name: /^Sketch 2/ }).first()).toBeVisible();
+  await expect(page.getByRole("button", { name: /^Extrude 2/ }).first()).toBeVisible();
+  await expect(page.getByRole("treeitem", { name: /step \(rebuilt\)/ }).first()).toBeVisible();
+  // One body: the base and the block joined, 40 × 30 × 5 + 20 × 10 × 8.
+  await expect(page.getByText("7,600 mm³")).toBeVisible({ timeout: 30_000 });
+  if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/rebuilt-stepped.png` });
+});
+
 // Repair, then recognise (#864, #869): a plate whose file has a triangle missing is flagged on import, closed from
 // Check geometry, and then converted like a sound one.
 test("an STL with a gap is closed from Check geometry, then made editable", async ({ page }) => {

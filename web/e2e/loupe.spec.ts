@@ -83,10 +83,22 @@ test("the loupe shows the sketch's lines at full width, on a view turned upside 
   await page.waitForTimeout(800);
   // Turned half way round with the view cube, as when a sketch is seen from underneath.
   const turn = page.getByRole("group", { name: "View cube" }).getByRole("button", { name: "Turn clockwise 90°" });
+  // Each turn is animated. Wait for where the sketch's X points on screen, not for a set time: on a slow runner a
+  // click made part way through a turn lands the line somewhere else, and the loupe then opens over the points alone.
+  const xAxis = async () => {
+    const [o, x] = [await at(page, 0, 0), await at(page, 10, 0)];
+    return [Math.sign(Math.round(x.x - o.x)), Math.sign(Math.round(x.y - o.y))];
+  };
+  const before = await xAxis();
   for (let i = 0; i < 2; i++) {
+    const was = await xAxis();
     await turn.click();
-    await page.waitForTimeout(700);
+    // A quarter turn swaps which way X runs on screen: across becomes up or down, and back again.
+    await expect.poll(async () => ((await xAxis())[0] === 0) !== (was[0] === 0), { timeout: 15_000 }).toBe(true);
+    await page.waitForTimeout(300);
   }
+  // Half way round: X runs the other way, level.
+  await expect.poll(xAxis, { timeout: 15_000 }).toEqual([-before[0]!, 0]);
 
   // A line across, with two points almost on top of each other in its middle: a crowd the loupe opens over.
   await ed.view.click(-20, 5);
