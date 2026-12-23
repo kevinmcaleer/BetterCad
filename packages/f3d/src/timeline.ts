@@ -10,7 +10,28 @@ import type { Converted } from "./convert";
  * stay as they were in release 1, so nothing comes in wrong.
  */
 
-export type PlannedStep = PlannedExtrude | PlannedFinish | PlannedCombine;
+export type PlannedStep = (PlannedExtrude | PlannedFinish | PlannedCombine | PlannedPattern) & {
+  /** Fusion's id for the step it came from, so a later pattern can name it. */
+  from?: string;
+};
+
+/**
+ * Fusion's rectangular or circular pattern of features (their cuts and joins made again) or of bodies (copied whole).
+ * Only one-sided runs along the world's axes, and circles round a fixed axis, with no copies left out.
+ */
+export interface PlannedPattern {
+  kind: "pattern";
+  name: string;
+  of: "features" | "bodies";
+  /** Fusion step ids (features) or body ids (bodies). */
+  sources: string[];
+  layout:
+    | { kind: "rect"; dir1: "x" | "y" | "z"; count1: number; spacing1: number; dir2: "x" | "y" | "z"; count2: number; spacing2: number }
+    | { kind: "circle"; count: number; angle: number; axis: { origin: [number, number, number]; dir: [number, number, number] } };
+  /** Fusion's ids for the bodies a pattern of bodies makes, copy by copy. */
+  made: string[];
+  exprs?: Record<string, string>;
+}
 
 export interface PlannedCombine {
   kind: "combine";
@@ -92,19 +113,25 @@ export function planSteps(d: Decoded, c: Converted): Planned {
     if (kind === "fillet" || kind === "chamfer") {
       const e = finishesOf(f, kind, c, params);
       if (typeof e === "string") return { reason: `${f.name ?? kind}: ${e}` };
-      steps.push(...e);
+      steps.push(...e.map((s) => ({ ...s, from: f.id })));
       continue;
     }
     if (kind === "combine") {
       const e = combineOf(f);
       if (typeof e === "string") return { reason: `${f.name ?? "a combine"}: ${e}` };
-      steps.push(e);
+      steps.push({ ...e, from: f.id });
+      continue;
+    }
+    if (kind === "pattern") {
+      const e = patternOf(f, c, params, () => `f3d:brep:entity#${++made}`);
+      if (typeof e === "string") return { reason: `${f.name ?? "a pattern"}: ${e}` };
+      steps.push(...e.map((s) => ({ ...s, from: f.id })));
       continue;
     }
     if (kind !== "extrude") return { reason: `BetterCad can't rebuild Fusion's ${kind.replace(/_/g, " ")} steps yet` };
     const e = extrudeOf(f, c, sketchIndex, params, () => `f3d:brep:entity#${++made}`);
     if (typeof e === "string") return { reason: `${f.name ?? "an extrude"}: ${e}` };
-    steps.push(...e);
+    steps.push(...e.map((s) => ({ ...s, from: f.id })));
   }
   if (!steps.length) return { reason: "it has no steps to rebuild" };
   const bodies = d.bodies.filter((b) => (b.kind as string | undefined) === "solid" || b.kind === undefined).map((b) => ({ id: b.id, name: b.name ?? "" }));
@@ -404,4 +431,146 @@ function combineOf(f: Feature): PlannedCombine | string {
   if (!target || more.length || !tools.length) return "its bodies didn't come across";
   if (v.tools_after !== "consumed" && v.tools_after !== "kept") return "it isn't clear whether it keeps its tools";
   return { kind: "combine", name: f.name ?? "Combine", target, tools, op, keepTools: v.tools_after === "kept" };
+}
+
+/** A whole number a parameter holds (a pattern's count). */
+function countOf(x: CadDimension | undefined, params: Map<string, CadParameter>): number | null {
+  if (!x) return null;
+  if (x.kind === "literal") return Math.round(Number(x.value));
+  const p = params.get(x.value as string);
+  const v = p?.value as { kind?: string; value?: unknown } | undefined;
+  const n = Number(v?.value);
+  return Number.isFinite(n) ? Math.round(n) : null;
+}
+
+/** A world axis and which way along it, from a direction Fusion resolved, or null when it isn't along one. */
+function worldAxis(v: P3 | undefined, yUp: boolean): { axis: "x" | "y" | "z"; sign: number } | null {
+  if (!v) return null;
+  const [x, y, z] = yUp ? [v.x, -v.z, v.y] : [v.x, v.y, v.z];
+  const all: ["x" | "y" | "z", number][] = [
+    ["x", x],
+    ["y", y],
+    ["z", z],
+  ];
+  const big = all.find(([, n]) => Math.abs(Math.abs(n) - 1) < 1e-9);
+  if (!big || all.some(([a, n]) => a !== big[0] && Math.abs(n) > 1e-9)) return null;
+  return { axis: big[0], sign: Math.sign(big[1]) };
+}
+
+interface Run {
+  sides?: { kind?: string };
+  spacing?: { kind?: string; value?: { count?: CadDimension; pitch?: CadDimension; span?: CadDimension } };
+  increments?: unknown[];
+}
+
+/** A run of copies: how many and how far apart, or why it can't be rebuilt. */
+function runOf(r: Run | undefined, params: Map<string, CadParameter>, c: Converted): { count: number; step: number; both: boolean; expr?: string } | string {
+  if (!r) return "it has no run of copies";
+  const both = r.sides?.kind === "symmetric";
+  if (!both && r.sides?.kind !== "one") return "its copies run a way BetterCad can't rebuild yet";
+  if (r.increments?.length) return "its copies are spaced unevenly";
+  const count = countOf(r.spacing?.value?.count, params);
+  if (count === null || count < 1) return "its count didn't come across";
+  if (r.spacing?.kind === "pitch") {
+    const d = dimension(r.spacing.value?.pitch, params, c);
+    if (!d) return "its spacing didn't come across";
+    return { count, step: d.value, both, ...(d.expr && !both ? { expr: d.expr } : {}) };
+  }
+  if (r.spacing?.kind === "span") {
+    const d = dimension(r.spacing.value?.span, params, c);
+    if (!d) return "its extent didn't come across";
+    // An extent runs from the first copy to the last; both ways, from the middle to each end.
+    return { count, step: count > 1 ? d.value / (both ? Math.ceil((count - 1) / 2) : count - 1) : 0, both };
+  }
+  return "its spacing is set a way BetterCad can't rebuild";
+}
+
+function patternOf(f: Feature, c: Converted, params: Map<string, CadParameter>, newBody: () => string): PlannedPattern[] | string {
+  const v = (f.definition?.operation?.value ?? {}) as Record<string, any>; // eslint-disable-line @typescript-eslint/no-explicit-any
+  if ((v.instances?.value ?? []).length) return "some of its copies are left out, which BetterCad can't rebuild yet";
+  const seeds = v.seeds ?? {};
+  let of: PlannedPattern["of"];
+  let sources: string[];
+  if (seeds.kind === "features") {
+    of = "features";
+    sources = ((seeds.features?.picks?.value ?? []) as { target?: { kind?: string; value?: string } }[]).map((p) =>
+      p.target?.kind === "feature_result" ? (p.target.value ?? "") : "",
+    );
+  } else if (seeds.kind === "bodies") {
+    of = "bodies";
+    sources = bodiesIn(seeds.bodies);
+  } else return "it copies faces, which BetterCad can't rebuild yet";
+  if (!sources.length || sources.some((s) => !s)) return "what it copies didn't come across";
+
+  const lay = v.layout ?? {};
+  let layout: PlannedPattern["layout"];
+  let copies: number;
+  let exprs: Record<string, string> | undefined;
+  if (lay.kind === "linear") {
+    const first = runOf(lay.value?.first?.run, params, c);
+    if (typeof first === "string") return first;
+    const d1 = worldAxis(lay.value?.first?.direction?.resolved, c.yUp);
+    if (!d1) return "it runs along a direction other than X, Y or Z";
+    const second = runOf(lay.value?.second?.run, params, c);
+    const runs = [{ ...first, ...d1 }];
+    if (typeof second !== "string" && second.count > 1 && Math.abs(second.step) > 1e-9) {
+      const d2 = worldAxis(lay.value?.second?.direction?.resolved, c.yUp);
+      if (!d2) return "its second direction is other than X, Y or Z";
+      runs.push({ ...second, ...d2 });
+    } else if (typeof second === "string" && lay.value?.second?.direction?.resolved) return second;
+    if (runs.some((r) => r.both)) {
+      // Both ways from the original: BetterCad's patterns run one way, so each run is two passes, back then on, and
+      // each pass copies the original and the passes before it. Copies that land twice change nothing.
+      if (of !== "features") return "it copies bodies both ways, which BetterCad can't rebuild yet";
+      const passes: PlannedPattern[] = [];
+      for (const r of runs) {
+        const back = r.both ? Math.floor((r.count - 1) / 2) : 0;
+        const on = r.count - 1 - back;
+        for (const [n, sign] of [
+          [back, -1],
+          [on, 1],
+        ] as const) {
+          if (!n) continue;
+          const other = r.axis === "x" ? "y" : "x";
+          passes.push({
+            kind: "pattern",
+            name: f.name ?? "Pattern",
+            of,
+            sources: [...sources, ...(passes.length ? [f.id] : [])],
+            layout: { kind: "rect", dir1: r.axis, count1: n + 1, spacing1: sign * r.sign * r.step, dir2: other, count2: 1, spacing2: 0 },
+            made: [],
+          });
+        }
+      }
+      return passes;
+    }
+    const two = runs[1];
+    layout = {
+      kind: "rect",
+      dir1: d1.axis,
+      count1: first.count,
+      spacing1: d1.sign * first.step,
+      dir2: two?.axis ?? (d1.axis === "x" ? "y" : "x"),
+      count2: two?.count ?? 1,
+      spacing2: two ? two.sign * two.step : 0,
+    };
+    if (first.expr && d1.sign > 0) exprs = { spacing1: first.expr };
+    copies = first.count * (two?.count ?? 1);
+  } else if (lay.kind === "circular") {
+    const a = lay.value?.angular as Run | undefined;
+    if (a?.sides?.kind !== "one") return "its copies go both ways round, which BetterCad can't rebuild yet";
+    const count = countOf(a.spacing?.value?.count, params);
+    const span = dimension(a.spacing?.value?.span, params, c);
+    if (a.spacing?.kind !== "span" || count === null || !span) return "its count or angle didn't come across";
+    const ax = lay.value?.axis?.resolved as { origin?: P3; direction?: P3 } | undefined;
+    if (!ax?.origin || !ax.direction) return "its axis didn't come across";
+    const up = (p: P3): [number, number, number] => (c.yUp ? [p.x, -p.z, p.y] : [p.x, p.y, p.z]);
+    const angle = Math.abs(span.value) * DEG;
+    layout = { kind: "circle", count, angle: Math.min(360, angle), axis: { origin: up(ax.origin), dir: up(ax.direction) } };
+    if (span.value < 0) layout.axis.dir = layout.axis.dir.map((n) => -n) as [number, number, number];
+    copies = count;
+  } else return "it is a kind of pattern BetterCad can't rebuild yet";
+
+  const made = of === "bodies" ? sources.flatMap(() => Array.from({ length: copies - 1 }, newBody)) : [];
+  return [{ kind: "pattern", name: f.name ?? "Pattern", of, sources, layout, made, ...(exprs ? { exprs } : {}) }];
 }

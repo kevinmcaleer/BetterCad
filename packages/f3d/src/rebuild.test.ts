@@ -70,7 +70,16 @@ describe("rebuilding Fusion's steps", () => {
     expect(cut?.exprs?.distance).toMatch(/\bneg\b/);
   }, 120_000);
 
-  it.each(["fillet_three_edges_at_corner", "combine_join_then_fillet", "region_D", "extrude_cut_taper_one_sided", "sketch_origins"])(
+  it.each([
+    "fillet_three_edges_at_corner",
+    "combine_join_then_fillet",
+    "region_D",
+    "extrude_cut_taper_one_sided",
+    "sketch_origins",
+    "sym_q3_both",
+    "circular_compute_optimized",
+    "combine_pattern_copies",
+  ])(
     "rebuilds %s with Fusion's bodies",
     async (name) => {
       const { raw, c, exact, build } = await open(name);
@@ -92,6 +101,15 @@ describe("rebuilding Fusion's steps", () => {
     if (!("doc" in out)) throw new Error(out.reason);
     const fillet = out.doc.features.find((f) => f.type === "fillet");
     expect(fillet && "refs" in fillet ? fillet.refs.length : 0).toBe(3);
+  }, 120_000);
+
+  it("makes a pattern run both ways as two passes, back then on", async () => {
+    const { raw, c } = await open("sym_q3_both");
+    const planned = planSteps(raw.decoded, c);
+    if (!("plan" in planned)) throw new Error(planned.reason);
+    const passes = planned.plan.steps.filter((s) => s.kind === "pattern");
+    expect(passes).toHaveLength(4);
+    expect(passes.map((s) => (s.kind === "pattern" && s.layout.kind === "rect" ? Math.sign(s.layout.spacing1) : 0))).toEqual([-1, 1, -1, 1]);
   }, 120_000);
 
   it("keeps the exact bodies when the rebuild makes different ones", async () => {
