@@ -4,6 +4,9 @@ import { fileURLToPath } from "node:url";
 import { beforeAll, describe, expect, it } from "vitest";
 import { loadOCCT, type OC } from "./occt/oc";
 import { loadMeshTools, type MeshTools } from "./mesh/reduce";
+import { cornerMesh, loadMeshCombine, type MeshCombine } from "./mesh/combine";
+import { skinOf } from "./mesh/skin";
+import { skinShape } from "./occt/skinshape";
 import {
   boolean,
   boundingBox,
@@ -237,9 +240,11 @@ const UPDATE = !!process.env.UPDATE_GOLDEN;
 
 let oc: OC;
 let meshTools: MeshTools;
+let meshCombine: MeshCombine;
 beforeAll(async () => {
   oc = await loadOCCT();
   meshTools = await loadMeshTools();
+  meshCombine = await loadMeshCombine();
 }, 60_000);
 
 const XY = { origin: [0, 0, 0], x: [1, 0, 0], normal: [0, 0, 1] } as PrismSpec["frame"];
@@ -787,6 +792,14 @@ const cases: Record<string, (oc: OC) => TopoDS_Shape> = {
   },
   // Reduce (#888): a 20 mm ball's mesh thinned to a quarter of its triangles and sewn back into a solid.
   "reduce-ball": (oc) => meshSolid(oc, meshTools.reduce(triangles(oc, sphere(oc, { x: 20, y: 20, z: 20 }), 0.05), 0.25)).shape,
+  // Combine on triangles (#892): a 20 mm ball's mesh with the corner of a box's mesh cut out of it, built into a solid
+  // of flat faces without sewing.
+  "mesh-cut-ball": (oc) => {
+    const snap = (t: Float32Array) => t.map((v) => Math.round(v * 1e4) / 1e4);
+    const ball = cornerMesh(snap(triangles(oc, sphere(oc, { x: 20, y: 20, z: 20 }), 0.05)));
+    const corner = cornerMesh(snap(triangles(oc, place(oc, box(oc, { x: 20, y: 20, z: 20 }), { position: { x: 10, y: 10, z: 10 } }), 0.05)));
+    return skinShape(oc, skinOf(meshCombine("cut", ball, [corner]))).shape;
+  },
   // Tessellate (#896): a 20 mm can as a mesh within 0.1 mm of it, sewn into a solid of flat faces.
   "tessellate-can": (oc) =>
     meshSolid(

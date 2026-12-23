@@ -63,6 +63,7 @@ import {
 import { fromPartLocal } from "../extrude";
 import type { checkMesh, MeshProblemKind, MeshReport } from "../check/mesh";
 import type { MeshTools } from "../mesh/reduce";
+import { cornerMesh, type CornerMesh, type MeshCombine } from "../mesh/combine";
 import type { Recognition, RecogniseOptions, V3 } from "../recognise";
 import { build, poseNesting, printed, type BodyOp, type ModelDoc, type Part } from "../document";
 import { opMoves, undoMove } from "../pattern";
@@ -351,6 +352,8 @@ interface Solid {
   faces: string[] | null;
   failures: [string, string][];
   recovered: [string, string][];
+  /** A mesh held as triangles: `body.mesh` is every triangle of it, and `shape` is built only when asked for. */
+  light?: true;
 }
 
 export class ModelBuilder {
@@ -526,24 +529,72 @@ export class ModelBuilder {
 
   /** The mesh steps' code (#854), handed over by whoever loads it: the worker, when a model has such a step. */
   meshTools: MeshTools | null = null;
+  /** Join, cut and intersect on triangles (#892), loaded on demand like the mesh tools. Without it a mesh is combined as a solid. */
+  meshCombine: MeshCombine | null = null;
+
+  /** A step made on a mesh's triangles: a mesh step, or a join, cut or intersection with another body. */
+  private onTriangles(p: Part, o: BodyOp): boolean {
+    if (MESH_STEP[o.op]) return true;
+    return (
+      !!this.meshCombine &&
+      !!p.imported?.skin &&
+      (o.op === "join" || o.op === "cut" || o.op === "intersect") &&
+      !!o.body &&
+      !o.along &&
+      !o.half &&
+      !o.gap &&
+      !o.mirror &&
+      !o.by
+    );
+  }
+
+  /** One such step. */
+  private meshOp(p: Part, t: Float32Array, o: BodyOp, quality: Quality): Float32Array {
+    if (MESH_STEP[o.op]) {
+      if (!this.meshTools) throw new KernelError("failed", "The mesh tools are still loading. Try again in a moment.");
+      return meshStep(this.meshTools, t, o);
+    }
+    // The mesh tidied first, as it is drawn: corners shared, faces the right way out.
+    const skin = skinOf(t);
+    return this.meshCombine!(o.op as "join" | "cut" | "intersect", { positions: skin.corners, indices: skin.tris }, [this.toolMesh(p, o, quality)]);
+  }
+
+  /** The body a mesh is combined with, as triangles in the mesh's own coordinates. A solid is meshed for the job. */
+  private toolMesh(p: Part, o: BodyOp, quality: Quality): CornerMesh {
+    const b = this.solid(o.body!, quality);
+    const at = o.at ?? { position: p.position, rotation: p.rotation };
+    if (!b.light) return cornerMesh(welded(triangles(this.oc, unplace(this.oc, b.shape, at), 0.01)));
+    const r = at.rotation ?? { x: 0, y: 0, z: 0 };
+    const back = mat4InvertRigid(placeMatrix([at.position.x, at.position.y, at.position.z], [r.x, r.y, r.z]));
+    const { positions, indices } = b.body.mesh;
+    const moved = new Float32Array(positions.length);
+    for (let i = 0; i < positions.length; i += 3) {
+      const x = positions[i]!;
+      const y = positions[i + 1]!;
+      const z = positions[i + 2]!;
+      for (let k = 0; k < 3; k++) moved[i + k] = Math.round((back[k]! * x + back[4 + k]! * y + back[8 + k]! * z + back[12 + k]!) * 1e4) / 1e4;
+    }
+    const t = new Float32Array(indices.length * 3);
+    for (let i = 0; i < indices.length; i++) t.set(moved.subarray(indices[i]! * 3, indices[i]! * 3 + 3), i * 3);
+    return cornerMesh(t);
+  }
 
   /**
    * An imported mesh after its mesh steps (#854): the file's triangles, where the body stands in its own coordinates,
    * put through each step in turn and sewn again. Mesh steps work on the triangles, so they come before any step on
    * the sewn body.
    */
-  private meshAfter(p: Part, ops: BodyOp[]): { shape: TopoDS_Shape; open: boolean } {
-    const t = this.meshTriangles(p, ops);
+  private meshAfter(p: Part, ops: BodyOp[], quality: Quality = "fast"): { shape: TopoDS_Shape; open: boolean } {
+    const t = this.meshTriangles(p, ops, quality);
     return p.imported!.skin ? skinShape(this.oc, skinOf(t)) : meshSolid(this.oc, t);
   }
 
   /** The triangles of an imported mesh after its mesh steps, in the body's own coordinates. */
-  private meshTriangles(p: Part, ops: BodyOp[]): Float32Array {
+  private meshTriangles(p: Part, ops: BodyOp[], quality: Quality = "fast"): Float32Array {
     const im = p.imported!.skin ? this.skinEntry(p) : this.importedShape(p);
     const data = this.blobs[p.imported!.blob];
     const file = data ? importTriangles(p.imported!.format, fromBase64(data), p.imported!.index) : null;
     if (!file) throw new KernelError("failed", "The imported file is missing from this model.");
-    if (ops.length && !this.meshTools) throw new KernelError("failed", "The mesh tools are still loading. Try again in a moment.");
     const at = im.at ?? { x: 0, y: 0, z: 0 };
     let t = new Float32Array(file.length);
     for (let i = 0; i < file.length; i += 3) {
@@ -551,7 +602,7 @@ export class ModelBuilder {
       t[i + 1] = file[i + 1]! + at.y;
       t[i + 2] = file[i + 2]! + at.z;
     }
-    for (const o of ops) t = meshStep(this.meshTools!, t, o);
+    for (const o of ops) t = this.meshOp(p, t, o, quality);
     return t;
   }
 
@@ -618,11 +669,11 @@ export class ModelBuilder {
    * A mesh held as triangles with nothing but mesh steps on it (#854): drawn and measured from the triangles alone.
    * Its OpenCascade body is built the first time something asks for `shape`, and not before. Null for any other part.
    */
-  private light(p: Part, why?: string): Solid | null {
+  private light(p: Part, quality: Quality, why?: string): Solid | null {
     const all = p.ops ?? [];
     if (!p.imported?.skin || !p.imported.mesh || p.copy || p.pcb) return null;
     // `why`: the mesh is too big for the step after its mesh steps. It is drawn as it stood, and that step says why.
-    const stop = all.findIndex((o) => !MESH_STEP[o.op]);
+    const stop = all.findIndex((o) => !this.onTriangles(p, o));
     if (stop >= 0 && why === undefined) return null;
     const ops = stop >= 0 ? all.slice(0, stop) : all;
     const failures: [string, string][] = [];
@@ -635,8 +686,7 @@ export class ModelBuilder {
       let t = this.meshTriangles(p, []);
       for (const o of ops) {
         try {
-          if (!this.meshTools) throw new KernelError("failed", "The mesh tools are still loading. Try again in a moment.");
-          t = meshStep(this.meshTools, t, o);
+          t = this.meshOp(p, t, o, quality);
         } catch (e) {
           failures.push([o.feature, isKernelError(e) ? e.message : "That step could not be made."]);
         }
@@ -661,6 +711,7 @@ export class ModelBuilder {
       faces: null,
       failures: stop >= 0 ? [...failures, [all[stop]!.feature, why!]] : failures,
       recovered: [],
+      light: true,
     };
   }
 
@@ -698,7 +749,7 @@ export class ModelBuilder {
       this.cache.delete(k);
       this.cache.set(k, hit);
       this.times.push({ feature: base, ms: 0, cached: true }, ...(p.ops ?? []).map((o) => ({ feature: o.feature, ms: 0, cached: true })));
-    } else if ((hit = this.light(p) ?? undefined)) {
+    } else if ((hit = this.light(p, quality) ?? undefined)) {
       this.cache.set(k, hit);
       this.times.push({ feature: p.ops?.at(-1)?.feature ?? base, ms: 0, cached: false });
     } else {
@@ -751,7 +802,7 @@ export class ModelBuilder {
         try {
           im = this.importedShape(p);
         } catch (e) {
-          const light = isKernelError(e) ? this.light(p, e.message) : null;
+          const light = isKernelError(e) ? this.light(p, quality, e.message) : null;
           if (!light) throw e;
           this.cache.set(k, light);
           this.opFailures.push(...light.failures);
@@ -919,7 +970,7 @@ export class ModelBuilder {
             if ((!p.imported?.mesh && !before.some((x) => x.op === "tessellate")) || p.copy)
               throw new KernelError("failed", `${name} works on a mesh: an imported STL or 3MF, or a body after Tessellate. This body is not one.`);
             let made: { shape: TopoDS_Shape; open: boolean };
-            if (p.imported?.mesh && before.every((x) => MESH_STEP[x.op])) made = this.meshAfter(p, ops.slice(0, i + 1));
+            if (p.imported?.mesh && before.every((x) => this.onTriangles(p, x))) made = this.meshAfter(p, ops.slice(0, i + 1), quality);
             else {
               // After other steps, or on a tessellated body: the triangles the body is made of now.
               if (!this.meshTools) throw new KernelError("failed", "The mesh tools are still loading. Try again in a moment.");
@@ -937,6 +988,11 @@ export class ModelBuilder {
               namer.off = false;
               namer.namesOf(s);
             }
+          } else if (this.onTriangles(p, o) && ops.slice(0, i).every((x) => this.onTriangles(p, x))) {
+            // A mesh joined or cut on its triangles (#892), then made a body for the step after it.
+            const made = this.meshAfter(p, ops.slice(0, i + 1), quality);
+            s = made.shape;
+            open = made.open;
           } else {
             // A body is built where it stood, then taken into this part's coordinates as they were then.
             let tool: TopoDS_Shape;

@@ -58,6 +58,7 @@ export function skinShape(oc: OC, skin: Skin): { shape: TopoDS_Shape; open: bool
     const builder = new oc.TopoDS_Builder();
     // A shell per skin, in the skins' order.
     const shells: InstanceType<OC["TopoDS_Shell"]>[] = [];
+    const uneven: ReturnType<InstanceType<OC["BRepBuilderAPI_MakeFace"]>["Face"]>[] = [];
     for (let f = 0; f < faces; f++) {
       let shell = shells[skin.faceShell[f]!];
       if (!shell) {
@@ -85,10 +86,49 @@ export function skinShape(oc: OC, skin: Skin): { shape: TopoDS_Shape; open: bool
       const mf = new oc.BRepBuilderAPI_MakeFace(plane, wires[0]!, true);
       for (const hole of wires.slice(1)) mf.Add(hole);
       if (!mf.IsDone()) throw new KernelError("failed", "This mesh could not be made into a body.");
-      builder.Add(shell, mf.Face());
+      const face = mf.Face();
+      // A flat run of triangles is only as flat as the file's numbers: a corner can sit a ten-millionth of a millimetre
+      // off its face's plane, which OpenCascade calls invalid until the corner's tolerance is made to cover it.
+      const n = skin.normals;
+      let off = 0;
+      for (const loop of skin.rims[f]!)
+        for (const r of loop)
+          for (let end = 0; end < 2; end++) {
+            const q = skin.edgeEnds[(r >= 0 ? r : -r - 1) * 2 + end]! * 3;
+            off = Math.max(
+              off,
+              Math.abs((c[q]! - c[at * 3]!) * n[f * 3]! + (c[q + 1]! - c[at * 3 + 1]!) * n[f * 3 + 1]! + (c[q + 2]! - c[at * 3 + 2]!) * n[f * 3 + 2]!),
+            );
+          }
+      if (off > 1e-9) uneven.push(face);
+      builder.Add(shell, face);
       for (const x of [p, d, plane, mf]) x.delete();
     }
     const skins = shells.filter(Boolean);
+    // A flat run of triangles is only as flat as the file's numbers: a corner can sit a ten-millionth of a millimetre
+    // off its face's plane, which OpenCascade calls invalid until the tolerances of its edges and corners cover it.
+    for (const s of skins) {
+      oc.BRepLib.SameParameter(s, 1e-7, true);
+      oc.BRepLib.UpdateTolerances(s, true);
+    }
+    // That leaves a few corners just short; each face still out is put right by itself, and again if a neighbour's
+    // fix undid it.
+    for (let pass = 0, left = uneven; pass < 4 && left.length; pass++) {
+      left = left.filter((face) => {
+        const check = new oc.BRepCheck_Analyzer(face, true, false);
+        const ok = check.IsValid();
+        check.delete();
+        if (ok) return false;
+        const ex = new oc.TopExp_Explorer(face, oc.TopAbs_ShapeEnum.TopAbs_WIRE as never, oc.TopAbs_ShapeEnum.TopAbs_SHAPE as never);
+        for (; ex.More(); ex.Next()) {
+          const fix = new oc.ShapeFix_Wire(oc.TopoDS.Wire(ex.Current()), face, 1e-7);
+          fix.FixEdgeCurves();
+          fix.delete();
+        }
+        ex.delete();
+        return true;
+      });
+    }
     if (skins.length !== 1) {
       // Several skins, closed or not: kept side by side, as sewing left them.
       const all = new oc.TopoDS_Compound();
