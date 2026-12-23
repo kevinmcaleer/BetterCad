@@ -140,9 +140,14 @@ What this means for BetterCad:
   Release 2 rebuilds Fusion's steps as BetterCad steps driven by those sketches (`packages/f3d/src/timeline.ts` plans,
   `rebuild.ts` builds and compares): Extrude (regions, whole sketches, offsets, tapers, through all, new, join, cut),
   round Fillet and even Chamfer (edges found again by Fusion's witness points), Combine, and Pattern (rectangular
-  along world axes, circular round any axis; a run both ways becomes two passes, back then on). It is all or nothing,
-  and kept only when the bodies match Fusion's; on cadmpeg's 168 samples 54 rebuild, the rest keep exact bodies.
-  Next by how often they block: thin extrudes (29, which need a Thin option on Extrude), components (22).
+  along world axes, circular round any axis; a run both ways becomes two passes, back then on). Components
+  (`components.ts`): each component's sketches and step geometry are in its own coordinates, so they are moved by its
+  occurrence (and its parents') first, body ids are counted per component, and the rebuilt bodies go into BetterCad
+  components named and nested as Fusion's. Joints and rigid groups are left out, since the bodies already stand where
+  they put them; a component placed more than once, or a rolled-back timeline marker, keeps the exact bodies. It is
+  all or nothing, and kept only when the bodies match Fusion's (count, volume within 0.1%, centre within 0.01 mm); on
+  cadmpeg's 168 samples 58 rebuild, the rest keep exact bodies. Next by how often they block: thin extrudes (29, which
+  need a Thin option on Extrude).
   When a file won't open, we still say to export STEP AP242 (File, Export), which keeps the most after `.f3d`.
 - **We can read FreeCAD geometry exactly.** Unzip, find the shape files of the visible objects in `Document.xml`,
   read each with OpenCascade's `BRepTools::Read` (in our WASM build today), take colours from `GuiDocument.xml`.

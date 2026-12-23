@@ -122,8 +122,21 @@ describe("rebuilding Fusion's steps", () => {
   }, 120_000);
 
   it("says why when a step has no match", async () => {
-    const { raw, c } = await open("as_built_rigid_joint");
-    expect(planSteps(raw.decoded, c)).toEqual({ reason: expect.stringMatching(/can't rebuild Fusion's/) });
+    const { raw, c } = await open("timeline_marker_after_occurrence");
+    expect(planSteps(raw.decoded, c)).toEqual({ reason: expect.stringMatching(/timeline marker/) });
+  }, 120_000);
+
+  it("rebuilds each component's steps where Fusion placed it, in components named as Fusion's", async () => {
+    const { raw, c, exact, build } = await open("occurrence_creation_placements");
+    const planned = planSteps(raw.decoded, c);
+    if (!("plan" in planned)) throw new Error(planned.reason);
+    const out = await tryRebuild(c, planned.plan, exact, build);
+    if (!("doc" in out)) throw new Error(out.reason);
+    const links = out.doc.features.filter((f) => f.type === "link") as { id: string; name?: string; parent?: string; parts: string[] }[];
+    expect(links.map((l) => l.name)).toEqual(["PCB", "R1", "C1", "U1"]);
+    // All four sit straight in the design in this file, so none has a parent.
+    expect(links.map((l) => l.parent)).toEqual([undefined, undefined, undefined, undefined]);
+    expect(links.every((l) => l.parts.length === 1)).toBe(true);
   }, 120_000);
 
   it("matches bodies by count and volume", () => {

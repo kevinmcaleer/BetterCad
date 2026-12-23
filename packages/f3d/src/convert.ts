@@ -1,3 +1,4 @@
+import { placeComponents } from "./components";
 import {
   Draft,
   WORLD_FRAMES,
@@ -65,7 +66,9 @@ export interface Converted {
 
 const DEG = 180 / Math.PI;
 
-export function convert(d: Decoded): Converted {
+export function convert(raw: Decoded): Converted {
+  // Each component's sketches in the design's coordinates, where its bodies are.
+  const d = placeComponents(raw).decoded;
   const yUp = d.upAxis === "y";
   const dropped = new Counter();
   const params = d.design.parameters ?? [];

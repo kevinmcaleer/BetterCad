@@ -2,6 +2,7 @@ import type { Id, Sketch, Vec2 } from "@bettercad/sketch";
 import { regions, type Profile } from "@bettercad/sketch";
 import type { CadDimension, CadParameter, Decoded, Feature } from "./cadir";
 import type { Converted } from "./convert";
+import { placeComponents } from "./components";
 
 /**
  * Release 2 of Fusion files (#1051): Fusion's own steps as BetterCad steps, driven by the sketches that came across, so
@@ -85,6 +86,8 @@ export interface Plan {
   steps: PlannedStep[];
   /** Fusion's id for every body that is left at the end, with its name. */
   bodies: { id: string; name: string }[];
+  /** Fusion's components below the top one, parents first: their names and the bodies they hold. */
+  components?: { id: string; name: string; parent?: string; bodies: string[] }[];
 }
 
 /** Why the steps can't be rebuilt, in plain words, or the plan. */
@@ -92,7 +95,8 @@ export type Planned = { plan: Plan } | { reason: string };
 
 const DEG = 180 / Math.PI;
 
-export function planSteps(d: Decoded, c: Converted): Planned {
+export function planSteps(raw: Decoded, c: Converted): Planned {
+  const { decoded: d, repeated, bodyPrefix } = placeComponents(raw);
   const params = new Map((d.design.parameters ?? []).map((p) => [p.id, p]));
   const sketchIndex = new Map(c.links.map((l, i) => [l.fusion, i]));
   const sketchOwner = new Map((d.design.sketches ?? []).map((s) => [s.owner, s.id]));
@@ -101,11 +105,24 @@ export function planSteps(d: Decoded, c: Converted): Planned {
     if (t.value?.kind === "timeline") (t.value.members ?? []).forEach((m, i) => m.kind === "feature" && order.set(m.value ?? "", i));
   const features = [...(d.design.features ?? [])].sort((a, b) => (order.get(a.id) ?? Infinity) - (order.get(b.id) ?? Infinity));
 
+  const marker = (d.design.containers ?? []).find((k) => k.value?.kind === "timeline")?.value?.rollback;
+  if (marker && marker.kind !== "end") return { reason: "its timeline marker isn't at the end, so some steps aren't in its bodies" };
   const steps: PlannedStep[] = [];
-  let made = 0;
+  // Fusion numbers each component's new bodies on its own: entity#1, #2… after the component's prefix.
+  const counts = new Map<string, number>();
+  const bodyIn = (f: Feature) => () => {
+    const prefix = (f.component && bodyPrefix.get(f.component)) || "f3d:brep:entity#";
+    const n = (counts.get(prefix) ?? 0) + 1;
+    counts.set(prefix, n);
+    return `${prefix}${n}`;
+  };
   for (const f of features) {
     if (isSuppressed(f)) continue;
     const kind = f.definition?.operation?.kind ?? "step";
+    if (f.component && repeated.has(f.component))
+      return { reason: `${f.name ?? "a step"} is in a component placed more than once, which BetterCad can't rebuild yet` };
+    // A new component, or joints and rigid groups: the bodies stand where Fusion's occurrences put them already.
+    if (kind === "place" || kind === "joint" || kind === "rigid_group") continue;
     if (kind === "sketch" || kind === "datum") {
       if (kind === "sketch" && !sketchIndex.has(sketchOwner.get(f.id) ?? "")) return { reason: `${f.name ?? "a sketch"} didn't come across` };
       continue;
@@ -123,19 +140,40 @@ export function planSteps(d: Decoded, c: Converted): Planned {
       continue;
     }
     if (kind === "pattern") {
-      const e = patternOf(f, c, params, () => `f3d:brep:entity#${++made}`);
+      const e = patternOf(f, c, params, bodyIn(f));
       if (typeof e === "string") return { reason: `${f.name ?? "a pattern"}: ${e}` };
       steps.push(...e.map((s) => ({ ...s, from: f.id })));
       continue;
     }
     if (kind !== "extrude") return { reason: `BetterCad can't rebuild Fusion's ${kind.replace(/_/g, " ")} steps yet` };
-    const e = extrudeOf(f, c, sketchIndex, params, () => `f3d:brep:entity#${++made}`);
+    const e = extrudeOf(f, c, sketchIndex, params, bodyIn(f));
     if (typeof e === "string") return { reason: `${f.name ?? "an extrude"}: ${e}` };
     steps.push(...e.map((s) => ({ ...s, from: f.id })));
   }
   if (!steps.length) return { reason: "it has no steps to rebuild" };
   const bodies = d.bodies.filter((b) => (b.kind as string | undefined) === "solid" || b.kind === undefined).map((b) => ({ id: b.id, name: b.name ?? "" }));
-  return { plan: { steps, bodies } };
+  const components = componentsOf(d);
+  return { plan: { steps, bodies, ...(components.length ? { components } : {}) } };
+}
+
+/** Fusion's components below the top one, parents first, each with the bodies it holds. */
+function componentsOf(d: Decoded): NonNullable<Plan["components"]> {
+  const products = d.products ?? [];
+  const proto = new Map((d.occurrences ?? []).map((o) => [o.id, o.prototype]));
+  const children = new Map(products.map((p) => [p.id, (p.occurrences ?? []).map((o) => proto.get(o)).filter((x): x is string => !!x)]));
+  const placed = new Set([...children.values()].flat());
+  const byId = new Map(products.map((p) => [p.id, p]));
+  const out: NonNullable<Plan["components"]> = [];
+  const walk = (id: string, parent?: string) => {
+    for (const k of children.get(id) ?? []) {
+      const p = byId.get(k);
+      if (!p || out.some((o) => o.id === k)) continue;
+      out.push({ id: k, name: p.source_name || `Component ${out.length + 1}`, ...(parent ? { parent } : {}), bodies: p.bodies ?? [] });
+      walk(k, k);
+    }
+  };
+  for (const p of products) if (!placed.has(p.id)) walk(p.id);
+  return out;
 }
 
 function isSuppressed(f: Feature): boolean {
