@@ -1,5 +1,5 @@
 import { beforeAll, describe, expect, it } from "vitest";
-import { autoCandidates, describeAdded, keepUseful, polygonCandidates } from "./auto";
+import { autoCandidates, describeAdded, keepUseful, polygonCandidates, traceCurves, type TracePiece } from "./auto";
 import { Draft, drawPolyline, drawRectangle } from "./draw";
 import { SketchIndex, newSketch, type Line, type Sketch, type Vec2 } from "./model";
 import { Solver } from "./solver";
@@ -106,5 +106,44 @@ describe("AutoConstrain", () => {
     const first = s.entities.find((e) => e.kind === "line")!.id;
     const out = autoCandidates(s, [first]);
     expect(out).toEqual([{ type: "horizontal", e: first }]);
+  });
+});
+
+describe("Trace (#898)", () => {
+  // A slot 28 by 8: two level sides and two half-round ends, as a mesh's cut is fitted.
+  const slot: TracePiece[] = [
+    { kind: "line", a: [-10, -4], b: [10, -4] },
+    { kind: "arc", a: [10, -4], mid: [14, 0], b: [10, 4], c: [10, 0] },
+    { kind: "line", a: [10, 4], b: [-10, 4] },
+    { kind: "arc", a: [-10, 4], mid: [-14, 0], b: [-10, -4], c: [-10, 0] },
+  ];
+
+  it("draws an outline as free geometry whose ends share points", () => {
+    const { sketch, ids } = traceCurves(newSketch(), [...slot, { kind: "circle", c: [0, 0], r: 2 }]);
+    expect(ids).toHaveLength(5);
+    // Four shared ends, two arc centres and the circle's centre.
+    expect(sketch.entities.filter((e) => e.kind === "point")).toHaveLength(7);
+    expect(sketch.entities.some((e) => e.projectedFrom || e.construction)).toBe(false);
+    expect(sketch.constraints).toHaveLength(0);
+    // Each arc bulges away from the middle, whichever way the outline ran.
+    const idx = new SketchIndex(sketch);
+    for (const e of sketch.entities)
+      if (e.kind === "arc") {
+        const [c, a, b] = [idx.xy(e.c), idx.xy(e.a), idx.xy(e.b)];
+        const [ta, tb] = [Math.atan2(a[1] - c[1], a[0] - c[0]), Math.atan2(b[1] - c[1], b[0] - c[0])];
+        const mid = ta + ((((tb - ta) % (2 * Math.PI)) + 2 * Math.PI) % (2 * Math.PI)) / 2;
+        expect(Math.abs(c[0] + 4 * Math.cos(mid))).toBeCloseTo(14, 6);
+      }
+  });
+
+  it("takes the constraints that plainly hold and still solves", () => {
+    const traced = traceCurves(newSketch(), slot);
+    const r = keepUseful(solve, traced.sketch, autoCandidates(traced.sketch, traced.ids));
+    const types = r.added.map((c) => c.type);
+    expect(types.filter((t) => t === "horizontal").length).toBeGreaterThanOrEqual(1);
+    expect(types).toContain("tangent");
+    const after = solve(r.sketch);
+    expect(["ok", "redundant"]).toContain(after.status);
+    expect(after.dof).toBeLessThan(solve(traced.sketch).dof);
   });
 });
