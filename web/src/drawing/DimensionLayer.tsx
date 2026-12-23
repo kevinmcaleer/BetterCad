@@ -101,7 +101,8 @@ export function DimensionLayer({
   const mid: V2 = [(model.box.min[0] + model.box.max[0]) / 2, (model.box.min[1] + model.box.max[1]) / 2];
   const P = (q: V2): V2 => [(q[0] - mid[0]) * scale, (mid[1] - q[1]) * scale];
   const [drag, setDrag] = useState<{ id: string; at: V2 } | null>(null);
-  const press = useRef<{ dim: DrawingDimension; x: number; y: number; moved: boolean } | null>(null);
+  // The press keeps the latest spot too: the release can come before React has drawn the last move.
+  const press = useRef<{ dim: DrawingDimension; x: number; y: number; moved: boolean; last?: { id: string; at: V2 } } | null>(null);
   const down = (e: PointerEvent<SVGGElement>, d: DrawingDimension) => {
     // A press on a size is its own: the sheet under it must not start to move.
     e.stopPropagation();
@@ -116,13 +117,14 @@ export function DimensionLayer({
     if (!p.moved && Math.hypot(dx, dy) < 3) return;
     p.moved = true;
     const at: V2 = [p.dim.at[0] + dx / zoom, p.dim.at[1] - dy / zoom];
-    setDrag({ id: p.dim.id, at: snap ? snap(p.dim, at) : at });
+    p.last = { id: p.dim.id, at: snap ? snap(p.dim, at) : at };
+    setDrag(p.last);
   };
   const up = (e: PointerEvent<SVGGElement>) => {
     const p = press.current;
     press.current = null;
     e.stopPropagation();
-    if (p?.moved && drag && e.type !== "pointercancel") onMove?.(drag.id, drag.at);
+    if (p?.moved && p.last && e.type !== "pointercancel") onMove?.(p.last.id, p.last.at);
     setDrag(null);
   };
   const key = (e: KeyboardEvent, d: DrawingDimension) => {

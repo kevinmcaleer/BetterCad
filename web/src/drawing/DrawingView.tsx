@@ -386,7 +386,14 @@ function Paper({
   const [selected, setSelected] = useState<string | null>(null);
   useEffect(() => onSelectView?.(selected), [onSelectView, selected]);
   useEffect(() => () => onSelectView?.(null), [onSelectView]);
-  const [moving, setMoving] = useState<{ id: string; at: V2 } | null>(null);
+  const [moving, setMovingState] = useState<{ id: string; at: V2 } | null>(null);
+  // The latest drag spot, read on release: the pointer can let go before React has drawn the last move, and the view
+  // must land where the pointer did, not one move short of it.
+  const movingNow = useRef<{ id: string; at: V2 } | null>(null);
+  const setMoving = useCallback((m: { id: string; at: V2 } | null) => {
+    movingNow.current = m;
+    setMovingState(m);
+  }, []);
   /** Where the pointer is on the sheet, for the view being placed. */
   const [pointer, setPointer] = useState<V2 | null>(null);
   const placing = tool === "base" && !readOnly;
@@ -1036,8 +1043,9 @@ function Paper({
     press.current = null;
     if (!had || !p || e.type === "pointercancel") return setMoving(null);
     if (p.dragging) {
-      if (moving) {
-        const { id, at } = moving;
+      const last = movingNow.current;
+      if (last) {
+        const { id, at } = last;
         onSheet?.((s) => moveView(s, id, at), "Move view");
       }
       return setMoving(null);

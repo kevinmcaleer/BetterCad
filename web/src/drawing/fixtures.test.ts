@@ -240,8 +240,16 @@ describe.each(FIXTURES.map((f) => [f.file, f] as const))("fixture drawing: %s", 
       const pdf = new TextDecoder("latin1").decode(scenePdf(scene, []));
       expect(pdf.startsWith("%PDF-")).toBe(true);
       expect(pdf.trimEnd().endsWith("%%EOF")).toBe(true);
-      // Every arrowhead is a filled path.
-      expect(content.match(/ h f\n/g)?.length ?? 0).toBeGreaterThanOrEqual(scene.fills?.length ?? 0);
+      // Every arrowhead is a closed shape in a filled path (one path for each colour since #1005, so count shapes).
+      const mm = (v: number) => {
+        const r = Math.round(v * 1000) / 1000;
+        return Object.is(r, -0) ? "0" : String(r);
+      };
+      const filled = content.split("\n").filter((line) => / rg .* h f$/.test(line));
+      for (const f of scene.fills ?? []) {
+        const shape = `${f.pts.map((q, i) => `${mm(q[0])} ${mm(q[1])} ${i ? "l" : "m"}`).join(" ")} h`;
+        expect(filled.some((line) => line.includes(shape))).toBe(true);
+      }
     },
     60_000,
   );

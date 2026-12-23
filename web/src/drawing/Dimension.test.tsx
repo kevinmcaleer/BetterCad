@@ -220,6 +220,21 @@ describe("a dimension on the sheet", () => {
     expect(sheetNow().views[0]!.at).toEqual([150, 150]);
   });
 
+  it("lands where the pointer let go, even when the release comes before the last move is drawn", async () => {
+    render(<Harness dimensions={[length]} />);
+    const dim = await screen.findByRole("button", { name: "Dimension, 60 mm" });
+    const each = () => {
+      fireEvent.pointerDown(dim, { pointerId: 1, button: 0, clientX: 100, clientY: 100 });
+      fireEvent.pointerMove(dim, { pointerId: 1, clientX: 100, clientY: 115 });
+      fireEvent.pointerMove(dim, { pointerId: 1, clientX: 100, clientY: 130 });
+      fireEvent.pointerUp(dim, { pointerId: 1, clientX: 100, clientY: 130 });
+    };
+    // One act: React draws nothing between the events, as when a quick drag lets go straight after its last move.
+    act(each);
+    const quick = sheetNow().dimensions[0]!.at;
+    expect(quick[1]).toBeLessThan(-40);
+  });
+
   it("takes its own decimal places from its right-click menu, or goes back to the drawing's", async () => {
     const pair: DrawingDimension = { id: "d2", view: "v1", kind: "linear", refs: [e(1, "start"), e(2, "end")], across: "aligned", at: [35, 5] };
     render(<Harness dimensions={[pair]} />);

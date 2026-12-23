@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { useState } from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
@@ -147,6 +147,20 @@ describe("a note on the sheet", () => {
     screen.getByRole("button", { name: "Note, Sand smooth" }).focus();
     await userEvent.keyboard("{Delete}");
     expect(notesNow()).toHaveLength(0);
+  });
+
+  it("is dragged by its text to where the pointer let go, even when the release comes before the last move is drawn", async () => {
+    render(<Harness notes={notes} />);
+    const note = await screen.findByRole("button", { name: "Note, Deburr" });
+    // One act: React draws nothing between the events, as when a quick drag lets go straight after its last move.
+    act(() => {
+      fireEvent.pointerDown(note, { pointerId: 1, button: 0, clientX: 100, clientY: 100 });
+      fireEvent.pointerMove(note, { pointerId: 1, clientX: 100, clientY: 115 });
+      fireEvent.pointerMove(note, { pointerId: 1, clientX: 100, clientY: 130 });
+      fireEvent.pointerUp(note, { pointerId: 1, clientX: 100, clientY: 130 });
+    });
+    expect(notesNow()[0]!.at[0]).toBe(notes[0]!.at[0]);
+    expect(notesNow()[0]!.at[1]).toBeLessThan(notes[0]!.at[1]);
   });
 
   it("is only drawn in a model you cannot change", async () => {

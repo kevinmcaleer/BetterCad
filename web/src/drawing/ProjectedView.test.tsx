@@ -155,6 +155,19 @@ describe("a projected view on the sheet", () => {
     ]);
   });
 
+  it("lands where the pointer let go, even when the release comes before the last move is drawn", async () => {
+    render(<Harness tool={null} start={{ views: [front, top] }} />);
+    const child = await screen.findByRole("button", { name: "Top view, 1:1" });
+    // One act: React draws nothing between the events, as when a quick drag lets go straight after its last move.
+    act(() => {
+      fireEvent.pointerDown(child, { pointerId: 1, clientX: 400, clientY: 300 });
+      fireEvent.pointerMove(region(), { pointerId: 1, clientX: 400, clientY: 300 + 5 * k });
+      fireEvent.pointerMove(region(), { pointerId: 1, clientX: 400, clientY: 300 + 20 * k });
+      fireEvent.pointerUp(region(), { pointerId: 1, clientX: 400, clientY: 300 + 20 * k });
+    });
+    expect(sheetNow().views[1]!.at.map(Math.round)).toEqual([150, 200]);
+  });
+
   it("opens a card with only its scale and lines; its own scale is written under it", async () => {
     render(<Harness tool={null} start={{ views: [front, top] }} />);
     await userEvent.dblClick(await screen.findByRole("button", { name: "Top view, 1:1" }));

@@ -30,7 +30,8 @@ export interface NoteLayerProps {
  */
 export function NoteLayer({ notes, ctx, zoom, selected, onSelect, onMove, onDelete, onEdit }: NoteLayerProps) {
   const [drag, setDrag] = useState<{ id: string; at: V2 } | null>(null);
-  const press = useRef<{ note: DrawingNote; x: number; y: number; moved: boolean } | null>(null);
+  // The press keeps the latest spot too: the release can come before React has drawn the last move.
+  const press = useRef<{ note: DrawingNote; x: number; y: number; moved: boolean; last?: { id: string; at: V2 } } | null>(null);
   const down = (e: PointerEvent<SVGGElement>, note: DrawingNote) => {
     // A press on a note is its own: the view or sheet under it must not start to move.
     e.stopPropagation();
@@ -44,13 +45,14 @@ export function NoteLayer({ notes, ctx, zoom, selected, onSelect, onMove, onDele
     const [dx, dy] = [e.clientX - p.x, e.clientY - p.y];
     if (!p.moved && Math.hypot(dx, dy) < 3) return;
     p.moved = true;
-    setDrag({ id: p.note.id, at: [p.note.at[0] + dx / zoom, p.note.at[1] - dy / zoom] });
+    p.last = { id: p.note.id, at: [p.note.at[0] + dx / zoom, p.note.at[1] - dy / zoom] };
+    setDrag(p.last);
   };
   const up = (e: PointerEvent<SVGGElement>) => {
     const p = press.current;
     press.current = null;
     e.stopPropagation();
-    if (p?.moved && drag && e.type !== "pointercancel") onMove?.(drag.id, [Math.round(drag.at[0] * 100) / 100, Math.round(drag.at[1] * 100) / 100]);
+    if (p?.moved && p.last && e.type !== "pointercancel") onMove?.(p.last.id, [Math.round(p.last.at[0] * 100) / 100, Math.round(p.last.at[1] * 100) / 100]);
     setDrag(null);
   };
   const key = (e: KeyboardEvent, note: DrawingNote) => {
