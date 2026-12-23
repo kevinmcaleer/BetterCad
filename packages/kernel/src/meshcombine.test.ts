@@ -141,6 +141,34 @@ describe("Combine on a mesh held as triangles (#892)", () => {
     expect(low!.measure.volume).toBeLessThan(high!.measure.volume);
   }, 300_000);
 
+  it("splits a big mesh that came in with a hole, once Close holes has closed it", () => {
+    // A ball too big for the solid route with its top left off.
+    const p = (i: number, j: number) => {
+      const a = (Math.PI * i) / 200;
+      const b = (2 * Math.PI * (j % 200)) / 200;
+      return [20 * Math.sin(a) * Math.cos(b), 20 * Math.sin(a) * Math.sin(b), 20 * Math.cos(a)];
+    };
+    const t: number[] = [];
+    for (let i = 16; i < 200; i++)
+      for (let j = 0; j < 200; j++) {
+        t.push(...p(i, j), ...p(i + 1, j + 1), ...p(i, j + 1));
+        if (i < 199) t.push(...p(i, j), ...p(i + 1, j), ...p(i + 1, j + 1));
+      }
+    expect(t.length / 9).toBeGreaterThan(70_000);
+    const open = withImport(newDoc("M"), "c", t);
+    // With the hole it is left to the solid route, which a mesh this size is too big for.
+    const refused = builder().build(addSplit(open, { part: "c", plane: "XY", offset: 20, keep: "both" }, "s", "top"));
+    expect(new Map(refused.failed).get("s")).toMatch(/Reduce it first/);
+    const closed = addFinish(open, { type: "closeHoles", part: "c", refs: [], size: 0 }, "h");
+    const r = builder().build(addSplit(closed, { part: "c", plane: "XY", offset: 20, keep: "both" }, "s", "top"));
+    expect(r.failed).toEqual([]);
+    const [low, high] = ["c", "top"].map((id) => r.bodies.find((x) => x.id === id)!);
+    expect(low!.measure.solids).toBe(1);
+    expect(high!.measure.solids).toBe(1);
+    expect(low!.measure.bbox.max[2]).toBeCloseTo(20, 3);
+    expect(high!.measure.bbox.min[2]).toBeCloseTo(20, 3);
+  }, 300_000);
+
   it("splits a small mesh to the same halves as the solid route, and leaves one with a gap to that route", () => {
     const cube = withImport(newDoc("M"), "c", box([0, 0, 0], [20, 20, 20]));
     const doc = addSplit(cube, { part: "c", plane: "YZ", offset: 5, keep: "both" }, "s", "other");

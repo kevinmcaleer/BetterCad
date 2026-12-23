@@ -542,8 +542,33 @@ export class ModelBuilder {
     if (!this.meshCombine || !p.imported?.skin || o.along || o.gap || o.mirror || o.by) return false;
     // Split body along a plane (#887): a closed mesh is cut and capped on its triangles; one with gaps is left to the
     // solid route, which can split it open.
-    if (o.half) return (o.op === "cut" || o.op === "intersect") && !o.body && this.closedFile(p);
+    if (o.half) return (o.op === "cut" || o.op === "intersect") && !o.body && this.closedAt(p, o);
     return (o.op === "join" || o.op === "cut" || o.op === "intersect") && !!o.body;
+  }
+
+  private closedAfter = new Map<string, boolean>();
+  /**
+   * Whether a mesh has no gaps where step `o` meets it: as it came in, or once Close holes or Weld before `o` has
+   * closed it. Found by running those steps on the triangles, once for each run of steps.
+   */
+  private closedAt(p: Part, o: BodyOp): boolean {
+    if (this.closedFile(p)) return true;
+    const all = p.ops ?? [];
+    const i = all.indexOf(o);
+    const before = i < 0 ? [] : all.slice(0, i);
+    if (!before.some((x) => x.op === "closeHoles" || x.op === "weld") || !before.every((x) => this.onTriangles(p, x))) return false;
+    const key = `${p.imported!.blob}|${p.imported!.index ?? 0}|${JSON.stringify(before)}`;
+    let closed = this.closedAfter.get(key);
+    if (closed === undefined) {
+      try {
+        closed = skinOf(this.meshTriangles(p, before)).closed;
+      } catch {
+        closed = false;
+      }
+      if (this.closedAfter.size > 50) this.closedAfter.clear();
+      this.closedAfter.set(key, closed);
+    }
+    return closed;
   }
 
   /** Whether an imported mesh came in with no gaps. */
@@ -1046,6 +1071,12 @@ export class ModelBuilder {
               else if (o.half && open) s = splitAlong(oc, s, o.half, o.op === "intersect" ? "front" : "back");
               else s = boolean(oc, o.op, s, [o.op === "cut" && o.gap ? grow(oc, tool, o.gap) : tool], namer);
             } catch (e) {
+              // A mesh with gaps that the solid route could not cut: closed, it is split on its triangles instead.
+              if (o.half && isKernelError(e) && p.imported?.mesh && isSurface(oc, s))
+                throw new KernelError(
+                  "failed",
+                  "This mesh has gaps and could not be split here. Close them first: Check geometry finds them and offers Close holes.",
+                );
               // A split whose plane misses the body leaves one half empty.
               if (o.half && isKernelError(e)) throw new KernelError("failed", "The plane misses the body, so there is nothing on one side of it");
               throw e;

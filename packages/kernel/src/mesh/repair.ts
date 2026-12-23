@@ -161,6 +161,13 @@ export function closeMeshHoles(t: Float32Array, under?: number): MeshClosed {
       }
     return Math.hypot(hi[0]! - lo[0]!, hi[1]! - lo[1]!, hi[2]! - lo[2]!);
   };
+  // A triangle with nothing on any side has a rim too, but filling it would only lay the same triangle on its back.
+  const own = new Set<string>();
+  const name = (a: number, b: number, d: number) => [a, b, d].sort((x, y) => x - y).join(",");
+  if (found.loops.some((l) => l.length === 3)) for (let k = 0; k < skin.tris.length; k += 3) own.add(name(skin.tris[k]!, skin.tris[k + 1]!, skin.tris[k + 2]!));
+  const lone = found.loops.filter((l) => l.length === 3 && own.has(name(l[0]!, l[1]!, l[2]!))).length;
+  found.loops = found.loops.filter((l) => !(l.length === 3 && own.has(name(l[0]!, l[1]!, l[2]!))));
+  found.stray += lone;
   const sizes = found.loops.map(size);
   const take = found.loops.filter((_l, i) => under === undefined || sizes[i]! <= under);
   if (!take.length) {

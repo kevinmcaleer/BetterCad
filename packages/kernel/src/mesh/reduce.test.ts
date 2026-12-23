@@ -7,7 +7,7 @@ import { triangles } from "../occt/export";
 import { writeStl } from "../export/mesh";
 import { blobHash, toBase64 } from "../imports";
 import { checkMesh } from "../check/mesh";
-import { loadMeshTools, type MeshTools } from "./reduce";
+import { loadMeshTools, withoutFins, type MeshTools } from "./reduce";
 
 let oc: OC;
 let tools: MeshTools;
@@ -163,4 +163,20 @@ describe("Tessellate as a timeline step (#896)", () => {
       "Set how close the mesh keeps to the body between 0.01 mm and 5 mm",
     ]);
   }, 120_000);
+});
+
+describe("withoutFins: what the simplifier can leave behind (#888)", () => {
+  it("takes away two triangles laid back to back on the same corners, and nothing else", () => {
+    // A tetrahedron (corners 0 to 3) with a fin on corners 1, 2, 4 given both ways round.
+    const tetra = [0, 2, 1, 0, 1, 3, 1, 2, 3, 0, 3, 2];
+    expect([...withoutFins(Uint32Array.from([...tetra, 1, 2, 4, 4, 2, 1]))]).toEqual(tetra);
+    expect([...withoutFins(Uint32Array.from([1, 2, 4, ...tetra, 2, 1, 4]))]).toEqual(tetra);
+  });
+
+  it("leaves a triangle given twice the same way round, and a clean mesh, as they are", () => {
+    const twice = Uint32Array.from([0, 1, 2, 1, 2, 0]);
+    expect(withoutFins(twice)).toBe(twice);
+    const tetra = Uint32Array.from([0, 2, 1, 0, 1, 3, 1, 2, 3, 0, 3, 2]);
+    expect(withoutFins(tetra)).toBe(tetra);
+  });
 });

@@ -91,27 +91,10 @@ test("the Inspect tab's Print group opens Check geometry", async ({ page }) => {
   await expect(page.getByRole("group", { name: "Check geometry options" })).toBeVisible({ timeout: 20_000 });
 });
 
-// Meshes held as triangles (#854): a 100,000 triangle STL used to take about three minutes to become a body. Now it
-// is a body in seconds, and Check geometry reads it whole.
-test("a 100,000 triangle STL is a body in seconds @journey", async ({ page }) => {
-  test.setTimeout(120_000);
-  await page.setViewportSize({ width: 1400, height: 900 });
-  await page.addInitScript(() => localStorage.removeItem("bettercad.toolbar"));
-  await page.goto("/");
-  await expect(page.locator(".bc-view-engine")).toHaveCount(0, { timeout: 60_000 });
-  const triangles = await dropBall(page);
-  expect(triangles).toBe(100_800);
-  await expect(page.getByRole("treeitem", { name: /ball/ })).toBeVisible({ timeout: 30_000 });
-
-  await page.getByRole("tab", { name: "Surface" }).click();
-  await page.getByRole("button", { name: /^Check geometry/ }).click();
-  const card = page.getByRole("group", { name: "Check geometry options" });
-  await expect(card.getByText(/Nothing wrong found\. Checked 100,800 triangles/)).toBeVisible({ timeout: 45_000 });
-  await expect(card.getByText(/^Yes, 33,\d\d\d mm³/)).toBeVisible();
-});
-
-// A big download with a hole (#864, #854): found and closed on its triangles, where the solid route had to refuse it.
-test("close the hole in a 90,000 triangle STL @journey", async ({ page }) => {
+// A big download with a hole (#854, #864): a body in seconds, held as its triangles, and its hole found and closed
+// on them, where sewing took minutes and the solid route had to refuse the repair. One journey, not two: drawing
+// 90,000 triangles without a graphics card keeps a CI runner busy, and the tests beside it then run out of time.
+test("a 90,000 triangle STL with a hole is a body in seconds, and Close holes makes it solid @journey", async ({ page }) => {
   test.setTimeout(150_000);
   await page.setViewportSize({ width: 1400, height: 900 });
   await page.addInitScript(() => localStorage.removeItem("bettercad.toolbar"));
@@ -125,7 +108,7 @@ test("close the hole in a 90,000 triangle STL @journey", async ({ page }) => {
   const card = page.getByRole("group", { name: "Check geometry options" });
   await expect(card.getByText("No, 1 hole")).toBeVisible({ timeout: 45_000 });
   await card.getByRole("button", { name: "Close holes", exact: true }).click();
-  await expect(card.getByText(/Nothing wrong found\./)).toBeVisible({ timeout: 45_000 });
+  await expect(card.getByText(/Nothing wrong found\. Checked 92,\d\d\d triangles/)).toBeVisible({ timeout: 45_000 });
   await expect(card.getByText(/^Yes, 33,\d\d\d mm³/)).toBeVisible();
   await expect(page.getByRole("button", { name: /^Close holes 1, Every hole of ball/ })).toBeVisible();
 });
