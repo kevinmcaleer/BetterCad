@@ -60,7 +60,12 @@ test("unstitch a box's top, patch the gap and stitch it solid", async ({ page })
   await page.getByRole("tab", { name: "Surface" }).click();
   await page.getByRole("button", { name: /^Unstitch/ }).click();
   await expect(page.getByText("Click the faces to take off their body.").first()).toBeVisible({ timeout: 20_000 });
+  // The hint shows as soon as the tool is chosen; the tool itself loads a moment later, and a click before its panel
+  // is up picks nothing. So wait for the panel, then for the pick to show in it.
+  const unstitch = page.getByRole("group", { name: "Unstitch options" });
+  await expect(unstitch).toBeVisible({ timeout: 20_000 });
   await click(page, 0, 0, 20);
+  await expect(unstitch.getByText("1 selected", { exact: true })).toBeVisible();
   await page.keyboard.press("Enter");
   await expect(page.getByText("Took 1 face off Box 1 as a surface")).toBeVisible();
   // The lid is in the way of the gap: delete it.

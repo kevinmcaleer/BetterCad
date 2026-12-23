@@ -174,6 +174,8 @@ export const mergeFaces = "M3 12l9-5 9 5-9 5zM7.5 9.5l9 5M9 13h2M13 11h2";
 export const boundaryFill = "M3 8l9-4 9 4v10l-9 4-9-4zM3 8l9 4 9-4M12 12v10M8 12.5l4 1.8 4-1.8v3.4l-4 1.8-4-1.8z";
 /** A box with one face lifted away, crossed out. */
 export const deleteFace = "M3 9l9-4 9 4v9l-9 4-9-4zM3 9l9 4 9-4M12 13v9M9.5 1.5l5 3M14.5 1.5l-5 3";
+/** A block with leaning sides and an arrow up out of it: the pull direction. */
+export const draft = "M5 19l3-9h8l3 9zM12 10V3M9.5 5.5L12 3l2.5 2.5";
 /** A box under a magnifying glass. */
 export const checkGeometry = "M3 8l7-3 7 3v3M3 8v8l7 3 1-.4M3 8l7 3 7-3M10 11v8M16.5 20a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7zM19 19l2.5 2.5";
 /** A box whose top has given way to a curved surface. */
@@ -404,6 +406,7 @@ export const ICONS = {
   deleteFace,
   replaceFace,
   checkGeometry,
+  draft,
   boundaryFill,
   canvas,
   drawing,

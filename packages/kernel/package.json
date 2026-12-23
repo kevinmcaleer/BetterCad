@@ -32,6 +32,7 @@
     "./track-fit": "./src/trackFit.ts",
     "./recognise": "./src/recognise/steps.ts",
     "./check": "./src/check/mesh.ts",
+    "./draft": "./src/check/draft.ts",
     "./track-motion": "./src/trackMotion.ts",
     "./gltf": "./src/export/gltf.ts",
     "./rigid": "./src/rigid.ts",

@@ -213,6 +213,11 @@ const DRAW: Record<string, () => string> = {
     `<path d="${path([P(-6, -6, 2), P(6, -6, 2), P(6, 6, 2), P(-6, 6, 2)], true)}" fill="none" stroke="${HI}" stroke-width="1.4"${dashed}/>`,
   // A body with one edge marked as a problem.
   checkGeometry: () => box(-6, -6, -6, 12, 12, 10) + `<path d="${path([P(-6, -6, 4), P(6, -6, 4)], false)}" fill="none" stroke="${HI}" stroke-width="2.2"/>`,
+  // A body with one wall marked, and the pull direction up out of it.
+  draft: () =>
+    box(-6, -6, -6, 12, 12, 8) +
+    `<path d="${path([P(6, -6, -6), P(6, 6, -6), P(6, 6, 2), P(6, -6, 2)], true)}" fill="${HI}" opacity="0.55"/>` +
+    `<path d="${path([P(0, 0, 2), P(0, 0, 11)], false)}" fill="none" stroke="${HI}" stroke-width="1.8"/>`,
   // A body with a surface set down in place of its top.
   replaceFace: () => box(-6, -6, -6, 12, 12, 7) + sheet([P(-8, -8, 3), P(8, -8, 5), P(8, 8, 3), P(-8, 8, 5)]),
   // A strip standing up from a body's edge.
