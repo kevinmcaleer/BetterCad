@@ -5,6 +5,9 @@ import type { GeometryReport } from "@bettercad/kernel";
 import { addFinish, newId, type ModelDoc, type Part } from "../state/document";
 import type { KernelView } from "../kernel/useKernel";
 import type { View3DHandle } from "../viewport/View3D";
+import type { Material } from "three";
+import { readPalette } from "../viewport/colours";
+import { normalsMaterial } from "./normalsMaterial";
 import { CheckOverlay } from "./overlay";
 import { answers, CHECKED, PROBLEMS, tidiedNote, UNSEWN } from "./problems";
 
@@ -18,6 +21,8 @@ export interface CheckToolProps {
   view: RefObject<View3DHandle>;
   /** Records a repair as a timeline step. Without it the card only reports. */
   record?: (fn: (d: ModelDoc, at: number | undefined) => ModelDoc, label: string) => void;
+  /** Hands the view a material to draw every body with (the normals view, #862); null takes it off. */
+  onSkin?: (skin: Material | null) => void;
   onHelp: (help: string | null) => void;
   onClose: () => void;
 }
@@ -26,7 +31,19 @@ export interface CheckToolProps {
  * Check geometry (#861): says what is wrong with a body's skin, draws each problem on the model, and steps the view
  * through them. It changes nothing. Loaded the first time it is opened; the checks themselves run in the kernel worker.
  */
-export function CheckTool({ doc, at, parts, first, call, view, record, onHelp, onClose }: CheckToolProps) {
+export function CheckTool({ doc, at, parts, first, call, view, record, onSkin, onHelp, onClose }: CheckToolProps) {
+  // The normals view: every body drawn by which way its faces point, for as long as it is switched on.
+  const [normals, setNormals] = useState(false);
+  useEffect(() => {
+    if (!normals || !onSkin) return;
+    const p = readPalette();
+    const m = normalsMaterial({ outside: p["part-fill"], inside: p.danger, line: p.ink });
+    onSkin(m);
+    return () => {
+      onSkin(null);
+      m.dispose();
+    };
+  }, [normals, onSkin]);
   const [body, setBody] = useState<string | null>(first);
   const [report, setReport] = useState<GeometryReport | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -135,6 +152,16 @@ export function CheckTool({ doc, at, parts, first, call, view, record, onHelp, o
       <FeatureRow label="Body">
         <span>{name ?? "Click a body"}</span>
       </FeatureRow>
+      {onSkin && (
+        <FeatureRow label="Normals">
+          <Button
+            label={normals ? "Hide" : "Show"}
+            title="Draw every face by which way it points: its outside plain, its inside hatched. A hatched face among plain ones points the wrong way"
+            on={normals}
+            onClick={() => setNormals((v) => !v)}
+          />
+        </FeatureRow>
+      )}
       {error && <PanelNote tone="error">{error}</PanelNote>}
       {body && !report && !error && <PanelNote live>Checking {name}. A big mesh takes a few seconds.</PanelNote>}
       {report && (

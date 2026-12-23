@@ -113,6 +113,50 @@ test("a 90,000 triangle STL with a hole is a body in seconds, and Close holes ma
   await expect(page.getByRole("button", { name: /^Close holes 1, Every hole of ball/ })).toBeVisible();
 });
 
+/** How many pixels in the middle of the view are plainly red: the inside colour of the normals view. */
+async function reds(page: import("@playwright/test").Page): Promise<number> {
+  const shot = await page.screenshot({ clip: { x: 450, y: 250, width: 500, height: 400 } });
+  return page.evaluate(async (b64) => {
+    const img = new Image();
+    img.src = `data:image/png;base64,${b64}`;
+    await img.decode();
+    const c = document.createElement("canvas");
+    c.width = img.width;
+    c.height = img.height;
+    const g = c.getContext("2d")!;
+    g.drawImage(img, 0, 0);
+    const d = g.getImageData(0, 0, c.width, c.height).data;
+    let n = 0;
+    for (let i = 0; i < d.length; i += 4) if (d[i]! > 120 && d[i + 1]! < 80 && d[i + 2]! < 80) n++;
+    return n;
+  }, shot.toString("base64"));
+}
+
+// The normals view (#862): a ball with its top left off shows its inside through the hole, hatched in the danger
+// colour, while Normals is on; its outside stays plain.
+test("the normals view hatches the inside of an open ball @journey", async ({ page }) => {
+  await page.setViewportSize({ width: 1400, height: 900 });
+  await page.addInitScript(() => localStorage.removeItem("bettercad.toolbar"));
+  await page.emulateMedia({ colorScheme: "light" });
+  await page.goto("/");
+  await expect(page.locator(".bc-view-engine")).toHaveCount(0, { timeout: 60_000 });
+  await dropBall(page, 20, 24, 48, "cup.stl", 8);
+  await expect(page.getByRole("treeitem", { name: /cup/ })).toBeVisible({ timeout: 30_000 });
+  await page.getByRole("tab", { name: "Surface" }).click();
+  await page.getByRole("button", { name: /^Check geometry/ }).click();
+  const card = page.getByRole("group", { name: "Check geometry options" });
+  await expect(card.getByText("No, 1 hole")).toBeVisible({ timeout: 45_000 });
+  await page.waitForTimeout(400);
+  const before = await reds(page);
+  await card.getByRole("button", { name: "Show", exact: true }).click();
+  await page.waitForTimeout(400);
+  if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/normals.png` });
+  expect(await reds(page)).toBeGreaterThan(before + 3000);
+  await card.getByRole("button", { name: "Hide", exact: true }).click();
+  await page.waitForTimeout(400);
+  expect(await reds(page)).toBeLessThan(before + 300);
+});
+
 /** Boxes saved in one ASCII STL: each a cube of `size` mm with its low corner at `at` on every axis, facing inwards when `inwards`, its floor left off when `open`. */
 function boxesStl(boxes: { at: number; size: number; inwards?: boolean; open?: boolean }[]): string {
   const box = ({ at, size, inwards, open }: { at: number; size: number; inwards?: boolean; open?: boolean }) => {
