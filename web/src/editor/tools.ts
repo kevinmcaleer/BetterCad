@@ -32,6 +32,7 @@ export type ToolId =
   | "replaceFace"
   | "checkGeometry"
   | "draft"
+  | "zebra"
   | "closeHoles"
   | "reduce"
   | "separate"
@@ -220,6 +221,13 @@ export const TOOLS: Tool[] = [
     title: "Colour the faces too steep to a pull direction to come out of a mould",
     help: "Faces with too little draft are tinted.",
   },
+  {
+    id: "zebra",
+    label: "Zebra stripes",
+    icon: "zebra",
+    title: "Reflect stripes on the model to see how smoothly its faces meet",
+    help: "Turn the view and watch the stripes where faces meet.",
+  },
   { id: "untrim", label: "Untrim", icon: "untrim", title: "Take a hole out of a surface's face", help: "Click an edge of a hole in a surface." },
   {
     id: "reduce",
@@ -329,7 +337,7 @@ export const TOOL_GROUPS: { id: string; label: string; tools: Tool[] }[] = [
   { id: "arrange", label: "Arrange", tools: byId(["select", "move", "turn"]) },
   { id: "make", label: "Make", tools: byId(["sketch", "extrude", "pushpull", "revolve", "loft", "sweep", "gear", "construct", "canvas"]) },
   { id: "change", label: "Change", tools: byId(["combine", "split", "hole", "fillet", "shell", "offsetFace", "pattern", "mount", "decal", "joint"]) },
-  { id: "check", label: "Check", tools: byId(["measure", "section", "draft"]) },
+  { id: "check", label: "Check", tools: byId(["measure", "section", "draft", "zebra"]) },
   {
     id: "surface",
     label: "Surface",

@@ -734,6 +734,17 @@ export class Engine {
   private check: Map<string, Float32Array> | null = null;
 
   /**
+   * Draws every body's skin with this material in place of its own (an analysis such as zebra stripes, #901), whatever
+   * the style; null puts the usual one back. The material is the caller's: it is neither kept nor disposed of here.
+   */
+  setSkin(material: Material | null): void {
+    this.skin = material;
+    for (const b of [...this.order, ...this.previews]) this.applyStyle(b);
+    this.invalidate();
+  }
+  private skin: Material | null = null;
+
+  /**
    * Frames the given bodies (all when empty) as tightly as their shape allows in the part of the view the panels leave
    * clear, keeping the view's direction and roll. `loose` frames a new model's first part as it always has, with room
    * round it for the next.
@@ -1940,6 +1951,13 @@ export class Engine {
     const ghost = !!o.body.ghost || !!preview?.dim;
     const faded = !!o.body.faded;
     const seeThrough = ghost || faded || !!o.body.reference || !!o.body.clash;
+    // An analysis skin takes the place of the body's own, on the bodies drawn solid.
+    const skin = seeThrough ? null : this.skin;
+    o.shaded.material = skin ?? o.shadedMaterial;
+    if (skin && o.flat.visible) {
+      o.shaded.visible = true;
+      o.flat.visible = false;
+    }
     for (const m of [o.shadedMaterial, o.flatMaterial]) {
       m.transparent = seeThrough;
       m.opacity = ghost || faded ? 0.3 : seeThrough ? 0.55 : 1;

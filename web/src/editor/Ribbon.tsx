@@ -158,7 +158,20 @@ export const RIBBON: Record<Exclude<RibbonTab, "sketch">, Group[]> = {
       pins: ["check.clashes"],
     },
     // Analysis (#849): tools that colour a body to show something about its shape.
-    { id: "analysis", label: "Analysis", sections: [["", [{ id: "tool.draft", short: "Draft" }]]], pins: ["tool.draft"] },
+    {
+      id: "analysis",
+      label: "Analysis",
+      sections: [
+        [
+          "",
+          [
+            { id: "tool.draft", short: "Draft" },
+            { id: "tool.zebra", short: "Zebra" },
+          ],
+        ],
+      ],
+      pins: ["tool.draft", "tool.zebra"],
+    },
     {
       id: "show",
       label: "Show",

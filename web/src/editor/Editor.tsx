@@ -183,7 +183,7 @@ import { STAGE, useStageNotice } from "../stage/useStageNotice";
 import { useWelcome, welcomeOff } from "../welcome/useWelcome";
 import { saveBcad } from "@bettercad/kernel/bcad";
 import { importFormat, type BodyMass, type Clash, type ExportFormat, type Mate } from "@bettercad/kernel";
-import { Matrix4 } from "three";
+import { Matrix4, type Material } from "three";
 import type { RenderSession, RenderStyle, SaveSize } from "../render/session";
 import type { RenderBody } from "../render/pathRender";
 import type { StripController, StripDeps } from "../render/strip";
@@ -286,6 +286,7 @@ const SeparateTool = lazy(() => import("../mesh/SeparateTool").then((m) => ({ de
 const ReduceTool = lazy(() => import("../mesh/ReduceTool").then((m) => ({ default: m.ReduceTool })));
 const CheckTool = lazy(() => import("../check/CheckTool").then((m) => ({ default: m.CheckTool })));
 const DraftTool = lazy(() => import("../draft/DraftTool").then((m) => ({ default: m.DraftTool })));
+const ZebraTool = lazy(() => import("../zebra/ZebraTool").then((m) => ({ default: m.ZebraTool })));
 const RecogniseTool = lazy(() => import("../recognise/RecogniseTool").then((m) => ({ default: m.RecogniseTool })));
 const GearTool = lazy(() => import("../gear/GearBar").then((m) => ({ default: m.GearTool })));
 const gearKey = (id: string) => `gear:${id}`;
@@ -3853,6 +3854,8 @@ export function Editor({ active = true, model, share: shareToken, sample, frame 
   const checkResult = check === "overhang" ? overhangResult : check === "thin" ? thinResult : null;
   // Draft analysis (#903) tints the same way, while its tool is open.
   const [draftTint, setDraftTint] = useState<Map<string, Float32Array> | null>(null);
+  // Zebra stripes (#901) are a material its tool hands to the view while it is open.
+  const [zebraSkin, setZebraSkin] = useState<Material | null>(null);
 
   // Orientation suggestions (#103): worked out in the kernel while the Print panel is open, once per build.
   const [orientWeights, setOrientWeightsState] = useState<OrientWeights>(readOrientWeights);
@@ -5595,6 +5598,11 @@ export function Editor({ active = true, model, share: shareToken, sample, frame 
                   />
                 </Suspense>
               )}
+              {tool === "zebra" && (
+                <Suspense fallback={null}>
+                  <ZebraTool onSkin={setZebraSkin} onClose={() => setTool("select")} />
+                </Suspense>
+              )}
               {tool === "draft" && (
                 <Suspense fallback={null}>
                   <DraftTool bodies={printBodies} onValues={setDraftTint} onClose={() => setTool("select")} />
@@ -5757,6 +5765,7 @@ export function Editor({ active = true, model, share: shareToken, sample, frame 
             warn={offBed}
             clash={clashView}
             check={(tool === "draft" ? draftTint : null) ?? checkResult?.values ?? null}
+            skin={tool === "zebra" ? zebraSkin : null}
             originPlanes={{
               shown: sketch.editing ? [] : originShown.filter((x): x is WorldPlaneName => x.length === 2),
               chosen: sketch.editing ? null : planeOf(browserPicked ?? ""),
