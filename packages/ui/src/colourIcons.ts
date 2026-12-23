@@ -218,6 +218,8 @@ const DRAW: Record<string, () => string> = {
     box(-6, -6, -6, 12, 12, 8) +
     `<path d="${path([P(6, -6, -6), P(6, 6, -6), P(6, 6, 2), P(6, -6, 2)], true)}" fill="${HI}" opacity="0.55"/>` +
     `<path d="${path([P(0, 0, 2), P(0, 0, 11)], false)}" fill="none" stroke="${HI}" stroke-width="1.8"/>`,
+  // A body with the tight curve along its front marked.
+  curvature: () => box(-6, -6, -6, 12, 12, 9) + `<path d="${path([P(-6, -6, 0), P(-6, -6, 3), P(6, -6, 3), P(6, -6, 0)], true)}" fill="${HI}" opacity="0.6"/>`,
   // A body with stripes running over its top and down its front.
   zebra: () =>
     box(-6, -6, -6, 12, 12, 9) +

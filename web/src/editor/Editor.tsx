@@ -286,6 +286,7 @@ const SeparateTool = lazy(() => import("../mesh/SeparateTool").then((m) => ({ de
 const ReduceTool = lazy(() => import("../mesh/ReduceTool").then((m) => ({ default: m.ReduceTool })));
 const CheckTool = lazy(() => import("../check/CheckTool").then((m) => ({ default: m.CheckTool })));
 const DraftTool = lazy(() => import("../draft/DraftTool").then((m) => ({ default: m.DraftTool })));
+const CurvatureTool = lazy(() => import("../curvature/CurvatureTool").then((m) => ({ default: m.CurvatureTool })));
 const ZebraTool = lazy(() => import("../zebra/ZebraTool").then((m) => ({ default: m.ZebraTool })));
 const RecogniseTool = lazy(() => import("../recognise/RecogniseTool").then((m) => ({ default: m.RecogniseTool })));
 const GearTool = lazy(() => import("../gear/GearBar").then((m) => ({ default: m.GearTool })));
@@ -5603,6 +5604,11 @@ export function Editor({ active = true, model, share: shareToken, sample, frame 
                   <ZebraTool onSkin={setZebraSkin} onClose={() => setTool("select")} />
                 </Suspense>
               )}
+              {tool === "curvature" && (
+                <Suspense fallback={null}>
+                  <CurvatureTool bodies={printBodies} onValues={setDraftTint} onClose={() => setTool("select")} />
+                </Suspense>
+              )}
               {tool === "draft" && (
                 <Suspense fallback={null}>
                   <DraftTool bodies={printBodies} onValues={setDraftTint} onClose={() => setTool("select")} />
@@ -5764,7 +5770,7 @@ export function Editor({ active = true, model, share: shareToken, sample, frame 
             bed={showBed && !share ? { ...printer, label: bedLabel(printer) } : null}
             warn={offBed}
             clash={clashView}
-            check={(tool === "draft" ? draftTint : null) ?? checkResult?.values ?? null}
+            check={(tool === "draft" || tool === "curvature" ? draftTint : null) ?? checkResult?.values ?? null}
             skin={tool === "zebra" ? zebraSkin : null}
             originPlanes={{
               shown: sketch.editing ? [] : originShown.filter((x): x is WorldPlaneName => x.length === 2),
