@@ -259,6 +259,15 @@ const SURFACE_REFUSAL: Partial<Record<string, string>> = {
   plug: "Convert needs a solid.",
 };
 
+/** The same steps on a mesh that came in with gaps (#869): what they need, then where the fix is. */
+const GAPS_REFUSAL: Partial<Record<string, string>> = {
+  shell: "Shell needs a solid, and this mesh has gaps.",
+  hole: "A hole needs a solid to cut, and this mesh has gaps.",
+  pushpull: "Push/pull needs a solid, and this mesh has gaps.",
+  offsetFace: "Offset face needs a solid, and this mesh has gaps.",
+};
+const GAPS_FIX = "Close them first: Check geometry finds them and offers Close holes.";
+
 /**
  * Triangles read off a body's faces, with corners that should be one corner made exactly one: each face is meshed on
  * its own, so a shared corner can differ in its last digits. Snapped to a ten-thousandth of a millimetre.
@@ -923,6 +932,8 @@ export class ModelBuilder {
                 : "This mesh has gaps, so it can't be combined. Check geometry finds them and offers the fix.",
             );
           if (open && surfaced && SURFACE_REFUSAL[o.op]) throw new KernelError("failed", SURFACE_REFUSAL[o.op]!);
+          // A mesh that came in with gaps is open too, and Thicken is no help to it: the fix is to close them (#869).
+          if (open && !surfaced && p.imported?.mesh && GAPS_REFUSAL[o.op]) throw new KernelError("failed", `${GAPS_REFUSAL[o.op]} ${GAPS_FIX}`);
           // A mirrored, turned or moved op (Mirror or Pattern of features): move the body the other way, make the op as
           // it was, and move the body back, which is the op made with its tool moved. The last move is undone first on
           // the way in and made last on the way out.
