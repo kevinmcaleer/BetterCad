@@ -76,11 +76,17 @@ test("a flat-sided STL is rebuilt as a sketch and an extrude", async ({ page }) 
   const panel = page.getByRole("group", { name: "Recognise features options" });
   await expect(panel.getByText("This part is a flat outline, 5 mm thick: 4 lines and 1 circle.", { exact: false })).toBeVisible({ timeout: 30_000 });
   await panel.getByRole("button", { name: "Rebuild as a sketch and extrude" }).click();
-  await expect(page.getByText(/plate is now a sketch and an extrude, 5 mm thick\. Open the sketch to change its outline\. The mesh is hidden\.$/)).toBeVisible({
+  await expect(
+    page.getByText(
+      /plate is now a sketch and an extrude, 5 mm thick\. Open the sketch to change its outline\. Its round hole is a Hole step\. The mesh is hidden\.$/,
+    ),
+  ).toBeVisible({
     timeout: 30_000,
   });
   await expect(page.getByRole("button", { name: /^Sketch 1/ }).first()).toBeVisible();
   await expect(page.getByRole("button", { name: /^Extrude 1/ }).first()).toBeVisible();
+  // The round hole is a Hole step of its own, not a circle in the sketch.
+  await expect(page.getByRole("button", { name: /^Hole 1/ }).first()).toBeVisible();
   await expect(page.getByRole("treeitem", { name: /plate \(rebuilt\)/ }).first()).toBeVisible();
   // The rebuilt body is exact, as the converted one is: the square less a true 6 mm cylinder.
   await expect(page.getByText("1,858.6 mm³")).toBeVisible({ timeout: 30_000 });
