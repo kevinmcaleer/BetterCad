@@ -57,6 +57,7 @@ export function RecogniseTool({ part, doc, upTo, parent, call, record, say, view
   // so it is offered at once, before the holes are found.
   const [flat, setFlat] = useState<FlatSided | null>(null);
   const [rebuilding, setRebuilding] = useState(false);
+  const [drawing, setDrawing] = useState<[number, number] | null>(null);
   useEffect(() => {
     const placed = view.current?.engine()?.bodyMesh(part.id);
     if (!placed) return;
@@ -71,41 +72,53 @@ export function RecogniseTool({ part, doc, upTo, parent, call, record, say, view
   const rebuild = () => {
     if (!flat || rebuilding) return;
     setRebuilding(true);
-    void Promise.all([import("./rebuild"), import("../sketch/solver").then((m) => m.loadSolver())]).then(
-      ([m, solver]) => {
-        let made: { body: string; dof: number } | null = null;
-        let why = "";
-        record((d, at) => {
-          const r = m.addRebuilt(d, at, flat, (x) => solver.solve(x), part);
-          if (typeof r === "string") {
-            why = r;
-            return d;
+    void Promise.all([import("./rebuild"), import("../sketch/solver").then((m) => m.loadSolver())])
+      .then(async ([m, solver]) => ({
+        m,
+        solver,
+        drawn: await m.drawRebuilt(
+          flat,
+          (x) => solver.solve(x),
+          (now, of) => setDrawing([now, of]),
+        ),
+      }))
+      .then(
+        ({ m, solver, drawn }) => {
+          setDrawing(null);
+          let made: { body: string; dof: number } | null = null;
+          let why = "";
+          record((d, at) => {
+            const r = m.addRebuilt(d, at, flat, (x) => solver.solve(x), part, drawn);
+            if (typeof r === "string") {
+              why = r;
+              return d;
+            }
+            made = r;
+            return r.doc;
+          }, `Rebuild ${part.name}`);
+          const done = made as { body: string; dof: number } | null;
+          if (!done) {
+            setRebuilding(false);
+            return say(why || "The part could not be rebuilt.", true);
           }
-          made = r;
-          return r.doc;
-        }, `Rebuild ${part.name}`);
-        const done = made as { body: string; dof: number } | null;
-        if (!done) {
+          select([done.body]);
+          const off = (flat.volume - flat.meshVolume) / flat.meshVolume;
+          const rims =
+            Math.abs(off) > 0.005 ? ` It is ${mm(Math.abs(off) * 100)}% ${off > 0 ? "bigger" : "smaller"} than the mesh, which has rounded or cut rims.` : "";
+          const n = flat.layers.length + flat.cuts.length;
+          say(
+            n === 1
+              ? `${part.name} is now a sketch and an extrude, ${mm(flat.thickness)} mm thick. Open the sketch to change its outline. The mesh is hidden.${rims}`
+              : `${part.name} is now ${n} sketches and extrudes, ${mm(flat.thickness)} mm tall. Open a sketch to change its outline. The mesh is hidden.${rims}`,
+          );
+          onClose();
+        },
+        () => {
           setRebuilding(false);
-          return say(why || "The part could not be rebuilt.", true);
-        }
-        select([done.body]);
-        const off = (flat.volume - flat.meshVolume) / flat.meshVolume;
-        const rims =
-          Math.abs(off) > 0.005 ? ` It is ${mm(Math.abs(off) * 100)}% ${off > 0 ? "bigger" : "smaller"} than the mesh, which has rounded or cut rims.` : "";
-        const n = flat.layers.length + flat.cuts.length;
-        say(
-          n === 1
-            ? `${part.name} is now a sketch and an extrude, ${mm(flat.thickness)} mm thick. Open the sketch to change its outline. The mesh is hidden.${rims}`
-            : `${part.name} is now ${n} sketches and extrudes, ${mm(flat.thickness)} mm tall. Open a sketch to change its outline. The mesh is hidden.${rims}`,
-        );
-        onClose();
-      },
-      () => {
-        setRebuilding(false);
-        say("The sketch solver did not load, so the part could not be rebuilt. Try again in a moment.", true);
-      },
-    );
+          setDrawing(null);
+          say("The sketch solver did not load, so the part could not be rebuilt. Try again in a moment.", true);
+        },
+      );
   };
 
   useEffect(() => {
@@ -259,6 +272,11 @@ export function RecogniseTool({ part, doc, upTo, parent, call, record, say, view
               onClick={rebuild}
             />
           </FeatureRow>
+          {drawing && (
+            <PanelNote live>
+              {drawing[1] > 1 ? `Drawing sketch ${drawing[0]} of ${drawing[1]}.` : "Drawing the sketch."} A busy outline takes a few seconds.
+            </PanelNote>
+          )}
         </>
       )}
       {error && <PanelNote tone="error">{error}</PanelNote>}

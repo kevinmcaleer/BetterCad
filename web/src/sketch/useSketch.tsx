@@ -984,7 +984,13 @@ export function useSketch(d: SketchDeps) {
   );
 
   const setTextStyle = useCallback((change: Partial<TextStyle>) => {
-    setTextEdit((t) => (t ? { ...t, style: { ...t.style, ...change }, loading: true } : t));
+    // A setting set to what it already is changes nothing: the text is not laid out again, so it must not be
+    // marked as loading, or the card would say "Loading the font" until something else changed.
+    setTextEdit((t) => {
+      if (!t) return t;
+      const style = { ...t.style, ...change };
+      return JSON.stringify(style) === JSON.stringify(t.style) ? t : { ...t, style, loading: true };
+    });
   }, []);
 
   const cancelText = useCallback(() => setTextEdit(null), []);
@@ -994,15 +1000,17 @@ export function useSketch(d: SketchDeps) {
   useEffect(() => {
     if (!textEdit) return;
     const style = textEdit.style;
+    // Matched by its settings, not by being the same object: opening the same text again makes a new one.
+    const key = JSON.stringify(style);
     let alive = true;
     layOut(style).then(
       (loops) => {
-        if (alive) setTextEdit((t) => (t && t.style === style ? { ...t, loops, loading: false } : t));
+        if (alive) setTextEdit((t) => (t && JSON.stringify(t.style) === key ? { ...t, loops, loading: false } : t));
       },
       () => {
         if (!alive) return;
         say("The font did not load. Check the connection and try again.", true);
-        setTextEdit((t) => (t && t.style === style ? { ...t, loading: false } : t));
+        setTextEdit((t) => (t && JSON.stringify(t.style) === key ? { ...t, loading: false } : t));
       },
     );
     return () => {

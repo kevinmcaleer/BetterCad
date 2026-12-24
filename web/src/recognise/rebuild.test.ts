@@ -2,7 +2,7 @@ import { beforeAll, describe, expect, it } from "vitest";
 import { newSketch, type Sketch } from "@bettercad/sketch";
 import { Solver } from "@bettercad/sketch/solver";
 import { newDoc } from "@bettercad/kernel/document";
-import { addRebuilt, flatSided, rebuiltSketch } from "./rebuild";
+import { addRebuilt, drawRebuilt, flatSided, rebuiltSketch } from "./rebuild";
 
 let solver: Solver;
 beforeAll(async () => {
@@ -178,6 +178,53 @@ describe("Rebuild as a sketch and an extrude (#454)", () => {
     expect([last.operation, last.target]).toEqual(["cut", made.body]);
     const on = made.doc.features[2]!;
     expect(on.type === "sketch" && on.sketch.plane.kind === "world" ? on.sketch.plane.plane : null).toBe("XZ");
+  });
+
+  it("holds a loose island and sloping lines with sizes from the corner", () => {
+    // A rectangle with a square set on its corner inside it, touching nothing: lengths alone leave it free to move.
+    const line = (a: number[], b: number[]) => ({ kind: "line" as const, a: [a[0]!, a[1]!] as [number, number], b: [b[0]!, b[1]!] as [number, number] });
+    const loop = (p: number[][]) => p.map((q, i) => line(q, p[(i + 1) % p.length]!));
+    const pieces = [
+      ...loop([
+        [0, 0],
+        [40, 0],
+        [40, 30],
+        [0, 30],
+      ]),
+      ...loop([
+        [20, 9],
+        [27, 15],
+        [20, 21],
+        [13, 15],
+      ]),
+    ];
+    const built = rebuiltSketch(newSketch(), pieces, solve);
+    expect(built.dof).toBe(0);
+    expect(built.sketch.dimensions.some((d) => d.kind === "distanceX")).toBe(true);
+    expect(built.seeds).toHaveLength(1);
+  });
+
+  it("draws the sketches ahead, one at a time, and the steps come out the same", async () => {
+    const flat = flatSided(plate(40, 6, 5, 2, 1, 4))!;
+    const steps: number[][] = [];
+    const drawn = await drawRebuilt(flat, solve, (now, of) => steps.push([now, of]));
+    expect(steps).toEqual([
+      [1, 2],
+      [2, 2],
+    ]);
+    const made = addRebuilt(newDoc(), undefined, flat, solve, { id: "mesh", name: "plate" }, drawn);
+    const plain = addRebuilt(newDoc(), undefined, flat, solve, { id: "mesh", name: "plate" });
+    if (typeof made === "string" || typeof plain === "string") throw new Error("not rebuilt");
+    const shape = (d: typeof made.doc) =>
+      d.features.map((f) =>
+        f.type === "sketch"
+          ? [f.sketch.plane, f.sketch.entities.length, f.sketch.dimensions.length]
+          : f.type === "extrude"
+            ? [f.operation, f.distance]
+            : f.type,
+      );
+    expect(shape(made.doc)).toEqual(shape(plain.doc));
+    expect(made.dof).toBe(0);
   });
 
   it("still turns away a plate whose sides all lean, as one outline", () => {
