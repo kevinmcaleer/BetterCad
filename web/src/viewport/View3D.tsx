@@ -285,12 +285,23 @@ export const View3D = forwardRef<View3DHandle, View3DProps>(function View3D(prop
 
   // Frame the model when the first part arrives (a new model, an opened file). A lone first part is framed loosely,
   // with room round it for the next one; Fit frames tightly.
+  // A plain box or cylinder draws before the kernel has built anything, so a model that also has other shapes is framed
+  // again once they are all here, unless the view was moved meanwhile.
   const hadBodies = useRef(false);
+  const early = useRef<CameraState | null>(null);
+  const expected = useMemo(() => parts.filter((p) => !p.hidden).length, [parts]);
   useEffect(() => {
-    engine.current?.setBodies(bodies);
-    if (bodies.length && !hadBodies.current) engine.current?.fit(undefined, bodies.length === 1);
+    const e = engine.current;
+    e?.setBodies(bodies);
+    if (e && bodies.length && !hadBodies.current) {
+      e.fit(undefined, expected === 1);
+      early.current = bodies.length < expected ? e.goal : null;
+    } else if (e && early.current && bodies.length >= expected) {
+      if (e.goal === early.current) e.fit();
+      early.current = null;
+    }
     hadBodies.current = bodies.length > 0;
-  }, [bodies]);
+  }, [bodies, expected]);
   useEffect(() => engine.current?.setSelection(picks), [picks]);
   useEffect(() => engine.current?.setFilter(mode === "section" ? "face" : filter), [filter, mode]);
   useEffect(() => engine.current?.setHoverEnabled(mode === "select" || mode === "section" || mode === "move" || mode === "turn"), [mode]);

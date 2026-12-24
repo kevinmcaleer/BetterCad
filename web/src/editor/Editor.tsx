@@ -411,11 +411,13 @@ export interface EditorProps {
   frame?: boolean;
   /** A sample model to open as a new one ("#/sample/<id>", #99). */
   sample?: string;
+  /** Snakie just sent a robot ("#/robot"). */
+  robot?: boolean;
   /** An admin looking at someone's saved model ("#/admin/model/<id>"): read-only like a share link, leaving no trace. */
   inspect?: string;
 }
 
-export function Editor({ active = true, model, share: shareToken, sample, frame = false, inspect }: EditorProps = {}) {
+export function Editor({ active = true, model, share: shareToken, sample, robot, frame = false, inspect }: EditorProps = {}) {
   // A share link and an admin's look open the same read-only way.
   const share = shareToken ?? inspect;
   const [store] = useState(() => createStore<ModelDoc>(newDoc()));
@@ -2345,6 +2347,9 @@ export function Editor({ active = true, model, share: shareToken, sample, frame 
   useEffect(() => {
     if (sample) filesRef.current.openSample(sample);
   }, [sample]);
+  useEffect(() => {
+    if (robot) filesRef.current.openSent();
+  }, [robot]);
   const signOut = useCallback(() => {
     const run = async () => {
       await api.signOut().catch(() => undefined);
@@ -2381,7 +2386,7 @@ export function Editor({ active = true, model, share: shareToken, sample, frame 
     !sketch.editing;
   const dropZone = useDrop({ view: vp.ref, openFiles: files.openFiles });
   // The welcome card: each time BetterCad opens on an empty model, but not while a saved model or sample link loads.
-  const [fromLink, setFromLink] = useState(!!model || !!sample);
+  const [fromLink, setFromLink] = useState(!!model || !!sample || !!robot);
   useEffect(() => {
     if (doc.features.length) setFromLink(false);
   }, [doc.features.length]);

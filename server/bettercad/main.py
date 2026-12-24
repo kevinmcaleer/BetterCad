@@ -28,6 +28,7 @@ from . import (
     parts,
     places,
     printers,
+    receive,
     reports,
     stats,
     templates,
@@ -160,6 +161,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.include_router(reports.router(settings))
     app.include_router(stats.router(settings))
     app.include_router(admin.router(settings))
+    app.include_router(receive.router())
 
     @app.api_route("/api/{rest:path}", methods=["GET", "POST", "PUT", "PATCH", "DELETE"], include_in_schema=False)
     def api_not_found(rest: str) -> JSONResponse:

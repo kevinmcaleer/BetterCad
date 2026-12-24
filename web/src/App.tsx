@@ -102,6 +102,7 @@ export function App() {
           active={!over}
           model={route.page === "editor" ? route.model : undefined}
           sample={route.page === "editor" ? route.sample : undefined}
+          robot={route.page === "editor" && !!route.robot}
           share={route.page === "view" ? route.token : undefined}
           inspect={route.page === "inspect" ? route.model : undefined}
           frame={route.page === "view" && !!route.frame}

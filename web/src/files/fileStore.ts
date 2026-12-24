@@ -77,7 +77,7 @@ export interface FileStore {
   remember(handle: FileHandle, info: { name: string; thumbnail?: string }): Promise<void>;
 }
 
-export const OPEN_ACCEPT = [BCAD_EXT, ".json", ".stl", ".step", ".stp", ".3mf", ".f3d", ".f3z"];
+export const OPEN_ACCEPT = [BCAD_EXT, ".json", ".stl", ".step", ".stp", ".3mf", ".f3d", ".f3z", ".zip"];
 const TYPES: PickerType[] = [{ description: "BetterCad model", accept: { [BCAD_MIME]: [BCAD_EXT], "application/json": [".json"] } }];
 /**
  * Open also takes files to import (#82). Fusion files (#1051) have no MIME type of their own, and listed under
@@ -86,7 +86,7 @@ const TYPES: PickerType[] = [{ description: "BetterCad model", accept: { [BCAD_M
 const FUSION = "application/vnd.autodesk.fusion360";
 const OPEN_TYPES: PickerType[] = [
   {
-    description: "BetterCad models, STL, STEP, 3MF and Fusion",
+    description: "BetterCad models, STL, STEP, 3MF, Fusion and robots",
     accept: {
       [BCAD_MIME]: [BCAD_EXT],
       "application/json": [".json"],
@@ -94,6 +94,7 @@ const OPEN_TYPES: PickerType[] = [
       "model/step": [".step", ".stp"],
       "model/3mf": [".3mf"],
       [FUSION]: [".f3d", ".f3z"],
+      "application/zip": [".zip"],
     },
   },
   { description: "Fusion designs", accept: { [FUSION]: [".f3d", ".f3z"] } },

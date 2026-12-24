@@ -80,7 +80,7 @@ export function useDrop(d: DropDeps) {
     <div className="bc-drop" style={{ top: zone.top, left: zone.left, width: zone.width, height: zone.height }} aria-hidden="true">
       <p>
         <strong>Drop to open or add</strong>
-        <span>A .bcad file opens. STL, STEP and 3MF files are added to this model where you drop them.</span>
+        <span>A .bcad file or a robot's .zip opens. STL, STEP and 3MF files are added to this model where you drop them.</span>
       </p>
     </div>
   ) : null;

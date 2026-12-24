@@ -42,7 +42,8 @@ function setRoute(hash: string) {
   window.dispatchEvent(new HashChangeEvent("hashchange"));
 }
 /** A model that isn't the saved one any more: the address goes back to the plain editor. */
-const leaveCloudRoute = () => (window.location.hash.startsWith("#/edit/") || window.location.hash.startsWith("#/sample/")) && setRoute("#/");
+const leaveCloudRoute = () =>
+  (window.location.hash.startsWith("#/edit/") || window.location.hash.startsWith("#/sample/") || window.location.hash === "#/robot") && setRoute("#/");
 
 /**
  * The model's life on disk (#79, #83, #84): Open, Save, Save as and Recent files, the unsaved dot in the title,
@@ -67,6 +68,7 @@ export interface FilesDeps {
 }
 
 const MB = 1024 * 1024;
+const isZip = (name: string) => /\.zip$/i.test(name);
 
 const IDENTITY = [
   [1, 0, 0],
@@ -408,26 +410,62 @@ export function useFiles(d: FilesDeps) {
     [auto, files, store, refreshRecent, unlock],
   );
 
-  /** A chosen file: a model opens (after asking about unsaved changes); a mesh or STEP file is imported. */
+  /** A robot (a .zip with a URDF and its meshes) opens as a new, unsaved model, after asking about unsaved changes. */
+  const openRobot = useCallback(
+    (name: string, bytes: () => Promise<ArrayBuffer>) =>
+      confirmThen(async () => {
+        try {
+          const { readRobot, robotNotice } = await import("../robot/open");
+          const r = await readRobot(name, await bytes());
+          await auto.flush();
+          auto.cancel();
+          meta.current = { id: newId("m"), file: null, savedAt: null };
+          setCloud(null);
+          leaveCloudRoute();
+          unlock();
+          store.edit(() => r.doc, `Open ${r.doc.name}`);
+          // It is in no file yet.
+          setBaseline(null);
+          deps.current.onSwitched();
+          deps.current.say(robotNotice(r), !!r.left.length);
+        } catch (e) {
+          leaveCloudRoute();
+          deps.current.say((e as Error).message || "That robot didn't open.", true);
+        }
+      }),
+    [confirmThen, auto, store, unlock],
+  );
+  /** The robot Snakie just sent ("#/robot"). A reload finds none waiting, and stays on the plain editor. */
+  const openSent = useCallback(async () => {
+    const sent = await import("../robot/handoff").then((m) => m.takeRobot()).catch(() => undefined);
+    if (sent) return openRobot(sent.name, async () => sent.zip);
+    leaveCloudRoute();
+    deps.current.say("No robot is waiting. Send it again from Snakie.", true);
+  }, [openRobot]);
+
+  /** A chosen file: a model or a robot opens (after asking about unsaved changes); a mesh or STEP file is imported. */
   const show = useCallback(
     async (opened: Opened) => {
+      if (isZip(opened.name)) return openRobot(opened.name, () => opened.file.arrayBuffer());
       if (canImport(opened.name)) return deps.current.onImport([opened.file]);
       confirmThen(() => load(opened));
     },
-    [confirmThen, load],
+    [confirmThen, load, openRobot],
   );
 
   /** Files dropped on the view or pasted (#85): one model to open, or meshes and STEP files to add at `at`. */
   const openFiles = useCallback(
     async (list: File[], at?: Vec3) => {
+      if (list.length === 1 && isZip(list[0]!.name)) return openRobot(list[0]!.name, () => list[0]!.arrayBuffer());
       const models = list.filter((f) => isBcad(f.name));
       const imports = list.filter((f) => canImport(f.name));
-      if (models.length + imports.length < list.length) return deps.current.say("BetterCad opens .bcad, .stl, .step, .3mf and Fusion .f3d files", true);
+      if (models.length + imports.length < list.length)
+        return deps.current.say("BetterCad opens .bcad, .stl, .step, .3mf and Fusion .f3d files, and a robot's .zip on its own", true);
       if (models.length > 1 || (models.length && imports.length)) return deps.current.say("Drop one BetterCad file at a time", true);
       if (models[0]) return confirmThen(() => load({ name: models[0]!.name, file: models[0]! }));
       await deps.current.onImport(imports, at);
     },
-    [confirmThen, load],
+    [confirmThen, load, openRobot],
   );
 
   const open = useCallback(async () => {
@@ -929,6 +967,7 @@ export function useFiles(d: FilesDeps) {
     recent,
     newModel,
     openSample,
+    openSent,
     dirty,
     banners: (
       <>
