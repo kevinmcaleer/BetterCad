@@ -20,6 +20,9 @@ test.describe("on a wide screen", () => {
   });
 
   test("draw a schematic, push it to a PCB and come back to the model", { tag: "@journey" }, async ({ page }) => {
+    // The whole journey, with two accessibility checks: in WebKit on the nightly it reached its last step at 30 s
+    // (2026-12-24), so it gets the time the other long electronics journeys have.
+    test.setTimeout(90_000);
     await page.goto("/");
     await page.getByRole("group", { name: "View cube" }).getByRole("button", { name: "Fit", exact: true }).waitFor();
     await page.getByRole("tab", { name: "Electronics" }).click();
