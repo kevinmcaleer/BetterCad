@@ -65,7 +65,13 @@ Each sketch is held all the way: diameters and radii first, then where each hole
 
 Tried on real files: a machined block with 8 levels, a cross hole and a chamfer (10 sketches, about 10 seconds), a 356 mm tray with 22 holes, and a stepped cube all come back with the mesh's volume. Parts with cones, countersinks or blended fillet corners are turned away.
 
-Not done yet: parts that lie at an angle to the world's axes, faces that lean two ways at once (a cone, a sloped pocket floor), a chamfer on a step that does not reach the part's bounding box, chamfered or filleted rims as Chamfer and Fillet steps, and round holes as Hole steps instead of circles in the sketch.
+### Round holes
+
+A round hole that runs down (or up) through the layers is taken out of their sketches and added as a Hole step on the face it starts from, so you change its size in one place and can give it a screw size. Holes of the same size and depth from one face are one step. A hole that is wider at its mouth comes back as a counterbore, and one that stops inside the part as a blind hole. What no drill makes stays a circle in the sketch: a round pocket closed at both ends, a hole wider inside than at its mouth, a round island, and the outside of a tube. Holes drilled from the side are still cuts from a sketch.
+
+Tried on real files: the machined block's 8 counterbored holes are one Hole step, the tray's 22 holes are 6 steps by size, and a tube keeps its outside in the sketch with its bore as a hole; each keeps the mesh's volume.
+
+Not done yet: parts that lie at an angle to the world's axes, faces that lean two ways at once (a cone, a sloped pocket floor), a chamfer on a step that does not reach the part's bounding box, chamfered or filleted rims as Chamfer and Fillet steps, countersunk holes, and holes from the side as Hole steps.
 
 ## How it works
 

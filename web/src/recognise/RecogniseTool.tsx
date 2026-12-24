@@ -106,10 +106,12 @@ export function RecogniseTool({ part, doc, upTo, parent, call, record, say, view
           const rims =
             Math.abs(off) > 0.005 ? ` It is ${mm(Math.abs(off) * 100)}% ${off > 0 ? "bigger" : "smaller"} than the mesh, which has rounded or cut rims.` : "";
           const n = flat.layers.length + flat.cuts.length;
+          const drilled = flat.holes.reduce((sum, h) => sum + h.points.length, 0);
+          const holes = drilled ? ` Its ${drilled === 1 ? "round hole is a Hole step" : `${drilled} round holes are Hole steps`}.` : "";
           say(
             n === 1
-              ? `${part.name} is now a sketch and an extrude, ${mm(flat.thickness)} mm thick. Open the sketch to change its outline. The mesh is hidden.${rims}`
-              : `${part.name} is now ${n} sketches and extrudes, ${mm(flat.thickness)} mm tall. Open a sketch to change its outline. The mesh is hidden.${rims}`,
+              ? `${part.name} is now a sketch and an extrude, ${mm(flat.thickness)} mm thick. Open the sketch to change its outline.${holes} The mesh is hidden.${rims}`
+              : `${part.name} is now ${n} sketches and extrudes, ${mm(flat.thickness)} mm tall. Open a sketch to change its outline.${holes} The mesh is hidden.${rims}`,
           );
           onClose();
         },
@@ -255,10 +257,10 @@ export function RecogniseTool({ part, doc, upTo, parent, call, record, say, view
         <>
           <PanelNote>
             {flat.layers.length === 1 && !flat.cuts.length
-              ? `This part is a flat outline, ${mm(flat.thickness)} mm thick: ${flat.what}. Rebuild it to change the outline itself, not only its holes.`
+              ? `This part is a flat outline, ${mm(flat.thickness)} mm thick: ${flat.what}. Rebuild it to change the outline itself, not only its holes.${holeNote(flat)}`
               : `This part is ${flat.layers.length === 1 ? "a flat outline" : `${flat.layers.length} flat outlines stacked`}, ${mm(flat.thickness)} mm tall${
                   flat.cuts.length ? `, with ${flat.cuts.length === 1 ? "1 cut" : `${flat.cuts.length} cuts`} from the side` : ""
-                }. Rebuild it to change the outlines themselves, not only its holes.`}
+                }. Rebuild it to change the outlines themselves, not only its holes.${holeNote(flat)}`}
           </PanelNote>
           <FeatureRow label="Outline">
             <Button
@@ -327,4 +329,15 @@ export function RecogniseTool({ part, doc, upTo, parent, call, record, say, view
       {found && <PanelNote>{summaryText(found)}</PanelNote>}
     </FeaturePanel>
   );
+}
+
+/** What becomes of the part's round holes in a rebuild, for the note. */
+function holeNote(flat: { holes: { points: unknown[] }[] }): string {
+  const n = flat.holes.reduce((sum, h) => sum + h.points.length, 0);
+  return n
+    ? ` ${n === 1 ? "Its round hole comes back as a Hole step" : `Its ${n} round holes come back as Hole steps`}, so you can change its size.`.replace(
+        "its size",
+        n === 1 ? "its size" : "their sizes",
+      )
+    : "";
 }
