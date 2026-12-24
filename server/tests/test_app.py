@@ -2,7 +2,7 @@ import sqlite3
 
 import pytest
 
-from bettercad import db
+from bettercad import db, receive
 from bettercad.settings import Settings
 
 
@@ -130,3 +130,33 @@ def test_prefers_brotli_when_the_browser_takes_it(make_client, tmp_path):
             assert r.headers["Content-Type"].startswith("text/javascript")
             assert b"".join(r.iter_raw()) == b"BROTLI"
         assert client.get("/assets/app-abc.js", headers={"Accept-Encoding": "gzip"}).headers["Content-Encoding"] == "gzip"
+
+
+def test_receive_page_can_talk_to_snakie(make_client):
+    # Snakie hands a robot over with postMessage, which an isolated page can't take.
+    with make_client() as client:
+        r = client.get("/api/receive")
+    assert r.status_code == 200
+    assert r.headers["Cross-Origin-Opener-Policy"] == "unsafe-none"
+    assert r.headers["Cross-Origin-Embedder-Policy"] == "unsafe-none"
+    csp = r.headers["Content-Security-Policy"]
+    nonce = csp.split("script-src 'nonce-")[1].split("'")[0]
+    assert "default-src 'none'" in csp and "frame-ancestors 'none'" in csp
+    assert f'<script nonce="{nonce}">' in r.text
+    assert "SENDERS_JS" not in r.text and "MAX_BYTES" not in r.text
+
+
+@pytest.mark.parametrize(
+    ("origin", "ok"),
+    [
+        ("https://app.snakie.org", True),
+        ("http://127.0.0.1:53211", True),
+        ("https://app.snakie.org.evil.com", False),
+        ("https://appxsnakie.org", False),
+        ("http://192.168.0.4:80", False),
+    ],
+)
+def test_receive_takes_robots_only_from_snakie(origin, ok):
+    import re
+
+    assert bool(re.match(receive.SENDERS, origin)) is ok

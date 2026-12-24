@@ -111,6 +111,17 @@ Export (Ctrl+E), then URDF, saves the robot as one .zip for Snakie, ROS, MuJoCo 
 - Collision uses the same mesh as the visual. The colour of the link's first coloured body becomes its material.
 - The .zip needs at least one joint; without one, the dialog says "Add a joint first to export a robot."
 
+## Opening a robot
+
+Open a robot's .zip (File, Open, or drop it on the view) and each URDF link with a shape becomes a component, where it stands, with its colour, its mass and its joints (`web/src/robot/robotDoc.ts`):
+
+- Meshes come in as STL bodies in world position, and boxes, cylinders and spheres as BetterCad's own shapes, so they can be edited. Meshes must be STL; what can't be read is named in a message.
+- Hinge and slider limits come back in degrees and mm, and `<mimic>` as a custom drive link.
+- A link with no shape has no component. What hangs from it hangs from the next link up with one, on whichever joint between the two moves.
+- BetterCad's own URDF export opens the same way.
+
+**Send to BetterCAD** in Snakie opens `/api/receive` (`server/bettercad/receive.py`) and hands it the .zip with `postMessage`. The editor is cross-origin isolated, which cuts it off from the page that opened it, so this page is not. It keeps the robot in this browser and goes on to `#/robot`; nothing is uploaded. Only `app.snakie.org` and pages on this computer (Snakie's desktop app) may send. A `snakie.json` in the .zip carries the parts' names in Snakie and which are bought: those are reference bodies, see-through and never printed.
+
 ## Drive links (#194)
 
 A drive link makes one joint drive another, so turning one turns the other. Open it from the command palette (Drive link) once the model has two joints that move. Edit it from its step on the timeline.

@@ -92,6 +92,8 @@ They're added to the open model as an Import step on the timeline; a dropped fil
   into single faces. You can move, turn, measure and combine them, but not fillet, chamfer, shell or push/pull them.
   Use a STEP file for that.
 - A mesh with gaps stays open and can't be combined; BetterCad says so when you import it.
+- A robot's .zip (a URDF and its STL meshes, from Snakie or BetterCad's URDF export) opens as a new model with a
+  component per link (docs/robotics.md, Opening a robot).
 - Fusion files (.f3d) bring their bodies, sketches and user parameters (#1051). The bodies are exact solids where
   Fusion had them, turned so Z is up. Each sketch becomes a Sketch step with its constraints and sizes, named as in
   Fusion, and sizes driven by a parameter keep their expression. Opened into an empty model, Fusion's own steps come

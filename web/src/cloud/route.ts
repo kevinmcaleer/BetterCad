@@ -3,11 +3,12 @@ import { useEffect, useState } from "react";
 /**
  * Hash routes, so the app runs from any static host: "#/" is the editor, then the pages of epic #9.
  * "#/edit/<id>" opens a saved model in the editor; "#/view/<token>" is a share link; "#/sample/<id>" opens a sample (#99).
+ * "#/robot" opens the robot Snakie just sent (robot/handoff.ts).
  * "#/view/<token>?frame=1" is the share link inside a frame on another page (#508): the model and the view tools, no app chrome.
  * "#/admin/model/<id>" is an admin looking at someone's saved model, read-only and leaving no trace.
  */
 export type Route =
-  | { page: "editor"; model?: string; sample?: string }
+  | { page: "editor"; model?: string; sample?: string; robot?: boolean }
   | { page: "signin"; next?: string }
   | { page: "signup"; next?: string }
   | { page: "account" }
@@ -42,6 +43,8 @@ export function parseRoute(hash: string): Route {
       return arg ? { page: "editor", model: decodeURIComponent(arg) } : { page: "editor" };
     case "sample":
       return arg ? { page: "editor", sample: decodeURIComponent(arg) } : { page: "editor" };
+    case "robot":
+      return { page: "editor", robot: true };
     case "view":
       if (!arg) return { page: "editor" };
       return q.get("frame") === "1" ? { page: "view", token: decodeURIComponent(arg), frame: true } : { page: "view", token: decodeURIComponent(arg) };
