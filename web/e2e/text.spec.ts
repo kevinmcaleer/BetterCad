@@ -54,6 +54,10 @@ test("text in a sketch extrudes whole, letters with their holes, and can be chan
   await page.getByRole("textbox", { name: "Height" }).press("Enter");
   // The card says "Loading the font" until the new font arrives, which takes longer on a busy runner.
   await expect(page.getByRole("status").filter({ hasText: "Click in the view to move where the text starts." })).toBeVisible({ timeout: 20_000 });
+  // Picking the font it already has changes nothing, and must not leave the card saying "Loading the font".
+  await page.getByLabel("Font").evaluate((el: HTMLSelectElement) => el.dispatchEvent(new Event("change", { bubbles: true })));
+  await page.waitForTimeout(300);
+  await expect(page.getByRole("status").filter({ hasText: "Click in the view to move where the text starts." })).toBeVisible();
   await page.getByRole("button", { name: /^Add text/ }).click();
   await expect(words).toHaveCount(0);
 

@@ -150,6 +150,111 @@ test("a stepped STL is rebuilt as a sketch and an extrude for each level", async
   if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/rebuilt-stepped.png` });
 });
 
+/**
+ * An STL of a plate drilled two ways: 40 by 30 by 10 mm, with an 8 mm round hole down through it and a square hole,
+ * set on its corner, through from front to back. Every edge is shared by two triangles, so it imports as a solid.
+ */
+function crossDrilledStl(): string {
+  type P = number[];
+  const tris: P[][] = [];
+  // Each triangle is turned to face the way asked.
+  const add = (a: P, b: P, c: P, out: P) => {
+    const [u, v] = [b.map((x, i) => x - a[i]!), c.map((x, i) => x - a[i]!)];
+    const n = [u[1]! * v[2]! - u[2]! * v[1]!, u[2]! * v[0]! - u[0]! * v[2]!, u[0]! * v[1]! - u[1]! * v[0]!];
+    tris.push(n[0]! * out[0]! + n[1]! * out[1]! + n[2]! * out[2]! > 0 ? [a, b, c] : [a, c, b]);
+  };
+  /** A rectangle with a hole in it: each quarter of the hole's rim fans to the corner it faces. */
+  const holed = (corners: P[], rim: P[], out: P) => {
+    const q = rim.length / 4;
+    rim.forEach((p, k) => add(p, rim[(k + 1) % rim.length]!, corners[Math.floor(k / q)]!, out));
+    for (let i = 0; i < 4; i++) add(corners[i]!, corners[(i + 1) % 4]!, rim[((i + 1) % 4) * q]!, out);
+  };
+  const n = 32;
+  const ring = (z: number) => Array.from({ length: n }, (_v, k) => [12 + 4 * Math.cos((k / n) * 2 * Math.PI), 15 + 4 * Math.sin((k / n) * 2 * Math.PI), z]);
+  // Top and bottom, with the round hole: corners in the order the rim's quarters face them.
+  for (const z of [0, 10])
+    holed(
+      [
+        [40, 30, z],
+        [0, 30, z],
+        [0, 0, z],
+        [40, 0, z],
+      ],
+      ring(z),
+      [0, 0, z ? 1 : -1],
+    );
+  const diamond = (y: number) => [
+    [33, y, 5],
+    [30, y, 8],
+    [27, y, 5],
+    [30, y, 2],
+  ];
+  // Front and back, with the square hole.
+  for (const y of [0, 30])
+    holed(
+      [
+        [40, y, 10],
+        [0, y, 10],
+        [0, y, 0],
+        [40, y, 0],
+      ],
+      diamond(y),
+      [0, y ? 1 : -1, 0],
+    );
+  for (const x of [0, 40]) {
+    add([x, 0, 0], [x, 30, 0], [x, 30, 10], [x ? 1 : -1, 0, 0]);
+    add([x, 0, 0], [x, 30, 10], [x, 0, 10], [x ? 1 : -1, 0, 0]);
+  }
+  // The holes' walls face their own middles.
+  const [lo, hi] = [ring(0), ring(10)];
+  for (let k = 0; k < n; k++) {
+    const [a, b, c, d] = [lo[k]!, lo[(k + 1) % n]!, hi[(k + 1) % n]!, hi[k]!];
+    const out = [12 - (a[0]! + b[0]!) / 2, 15 - (a[1]! + b[1]!) / 2, 0];
+    add(a, b, c, out);
+    add(a, c, d, out);
+  }
+  const [front, back] = [diamond(0), diamond(30)];
+  for (let k = 0; k < 4; k++) {
+    const [a, b, c, d] = [front[k]!, front[(k + 1) % 4]!, back[(k + 1) % 4]!, back[k]!];
+    const out = [30 - (a[0]! + b[0]!) / 2, 0, 5 - (a[2]! + b[2]!) / 2];
+    add(a, b, c, out);
+    add(a, c, d, out);
+  }
+  const tri = (t: number[][]) => `facet normal 0 0 0\n outer loop\n${t.map((v) => `  vertex ${v.join(" ")}`).join("\n")}\n endloop\nendfacet\n`;
+  return `solid drilled\n${tris.map(tri).join("")}endsolid drilled\n`;
+}
+
+// Features on more than one side (#454): the hole through from the front is no part of the outline seen from above,
+// so it comes back as its own sketch on the front plane and a cut.
+test("an STL drilled from the side is rebuilt with a cut from that side", async ({ page }) => {
+  test.setTimeout(120_000);
+  await page.goto("/");
+  await expect(page.locator(".bc-view-engine")).toHaveCount(0, { timeout: 60_000 });
+  const box = (await page.getByTestId("view-canvas").boundingBox())!;
+  await page.evaluate(
+    ({ text, x, y }) => {
+      const dt = new DataTransfer();
+      dt.items.add(new File([text], "drilled.stl"));
+      const target = document.querySelector("[data-testid='view-canvas']")!;
+      for (const type of ["dragenter", "dragover", "drop"])
+        target.dispatchEvent(new DragEvent(type, { dataTransfer: dt, bubbles: true, cancelable: true, clientX: x, clientY: y }));
+    },
+    { text: crossDrilledStl(), x: box.x + box.width / 2, y: box.y + box.height / 2 },
+  );
+  await expect(page.getByText(/Imported 1 body from drilled\.stl/)).toBeVisible({ timeout: 30_000 });
+  await page.getByRole("treeitem", { name: /drilled/ }).click({ button: "right" });
+  await page.getByRole("menuitem", { name: "Recognise features…" }).click();
+  const panel = page.getByRole("group", { name: "Recognise features options" });
+  await expect(panel.getByText("This part is a flat outline, 10 mm tall, with 1 cut from the side.", { exact: false })).toBeVisible({ timeout: 30_000 });
+  await panel.getByRole("button", { name: "Rebuild as 2 sketches and extrudes" }).click();
+  await expect(page.getByText(/drilled is now 2 sketches and extrudes, 10 mm tall\./)).toBeVisible({ timeout: 30_000 });
+  await expect(page.getByRole("button", { name: /^Sketch 2/ }).first()).toBeVisible();
+  await expect(page.getByRole("button", { name: /^Extrude 2/ }).first()).toBeVisible();
+  // Exact: the block, less a true 8 mm cylinder, less the square hole (18 mm² by 30 mm).
+  await expect(page.getByText("10,957.3 mm³")).toBeVisible({ timeout: 30_000 });
+  if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/rebuilt-drilled.png` });
+});
+
 // Repair, then recognise (#864, #869): a plate whose file has a triangle missing is flagged on import, closed from
 // Check geometry, and then converted like a sound one.
 test("an STL with a gap is closed from Check geometry, then made editable", async ({ page }) => {
