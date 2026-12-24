@@ -41,6 +41,55 @@ function plate(size = 40, thick = 6, r = 5, along: 0 | 1 | 2 = 2, taper = 1, ram
   return { positions, indices: positions.map((_v, i) => i).slice(0, positions.length / 3) };
 }
 
+/**
+ * A square plate drilled down its middle, built in levels from the bottom up: each `thick` deep with a hole of radius
+ * `r` through it (0 for none). A wider level over a narrower one is a counterbore; none under a hole makes it blind.
+ */
+function drilledPlate(levels: { thick: number; r: number }[], size = 40) {
+  const n = 48;
+  const h = size / 2;
+  const at = (k: number, r: number, z: number, outer: boolean): number[] => {
+    const a = (k % n) * ((2 * Math.PI) / n);
+    const [c, s] = [Math.cos(a), Math.sin(a)];
+    const reach = outer ? h / Math.max(Math.abs(c), Math.abs(s)) : r;
+    return [reach * c, reach * s, z];
+  };
+  const tris: number[][][] = [];
+  // A flat ring at z between two radii (h and over means the outline), facing up or down. A radius of 0 is a fan.
+  const ring = (z: number, r0: number, r1: number, up: boolean) => {
+    for (let k = 0; k < n; k++) {
+      const [a0, a1, b0, b1] = [at(k, r0, z, false), at(k + 1, r0, z, false), at(k, r1, z, r1 >= h), at(k + 1, r1, z, r1 >= h)];
+      const quad =
+        r0 > 0
+          ? [
+              [a0, b0, b1],
+              [a0, b1, a1],
+            ]
+          : [[a0, b0, b1]];
+      for (const t of quad) tris.push(up ? t : [t[0]!, t[2]!, t[1]!]);
+    }
+  };
+  let z = 0;
+  ring(0, levels[0]!.r, h, false);
+  levels.forEach((l, i) => {
+    const top = z + l.thick;
+    for (let k = 0; k < n; k++) {
+      const [a0, a1, b0, b1] = [at(k, 0, z, true), at(k + 1, 0, z, true), at(k, 0, top, true), at(k + 1, 0, top, true)];
+      tris.push([a0, a1, b1], [a0, b1, b0]);
+      if (!l.r) continue;
+      const [c0, c1, d0, d1] = [at(k, l.r, z, false), at(k + 1, l.r, z, false), at(k, l.r, top, false), at(k + 1, l.r, top, false)];
+      tris.push([c0, d1, c1], [c0, d0, d1]);
+    }
+    const next = levels[i + 1];
+    if (!next) ring(top, l.r, h, true);
+    else if (next.r > l.r) ring(top, l.r, next.r, true);
+    else if (next.r < l.r) ring(top, next.r, l.r, false);
+    z = top;
+  });
+  const positions = tris.flat(2);
+  return { positions, indices: positions.map((_v, i) => i).slice(0, positions.length / 3) };
+}
+
 /** A closed box from `lo` to `hi`, as loose triangles wound outwards. */
 function box(lo: number[], hi: number[]): number[][][] {
   const v = (i: number) => [i & 1 ? hi[0]! : lo[0]!, i & 2 ? hi[1]! : lo[1]!, i & 4 ? hi[2]! : lo[2]!];
@@ -124,6 +173,11 @@ describe("Rebuild as a sketch and an extrude (#454)", () => {
     expect(flat.layers[0]!.offset).toBeCloseTo(0, 6);
     expect(flat.thickness).toBeCloseTo(6, 6);
     expect(flat.what).toBe("4 lines and 1 circle");
+    // The round hole is not in the outline: it comes back as a Hole step, right through from the top.
+    expect(flat.layers[0]!.pieces.map((f) => f.kind)).toEqual(["line", "line", "line", "line"]);
+    expect(flat.holes).toHaveLength(1);
+    expect(flat.holes[0]).toMatchObject({ offset: 6, down: true, depth: null, points: [[expect.closeTo(0, 3), expect.closeTo(0, 3)]] });
+    expect(flat.holes[0]!.diameter).toBeCloseTo(10, 1);
     // The outline's volume is the mesh's, within the half a percent the issue asks: the hole is 48 flats in the mesh.
     expect(Math.abs(flat.volume - flat.meshVolume) / flat.meshVolume).toBeLessThan(0.005);
   });
@@ -172,11 +226,11 @@ describe("Rebuild as a sketch and an extrude (#454)", () => {
     const flat = flatSided(plate(40, 6, 5, 2, 1, 4))!;
     const made = addRebuilt(newDoc(), undefined, flat, solve, { id: "mesh", name: "plate" });
     if (typeof made === "string") throw new Error(made);
-    expect(made.doc.features.map((f) => f.type)).toEqual(["sketch", "extrude", "sketch", "extrude"]);
-    const last = made.doc.features[3]!;
+    expect(made.doc.features.map((f) => f.type)).toEqual(["sketch", "extrude", "hole", "sketch", "extrude"]);
+    const last = made.doc.features[4]!;
     if (last.type !== "extrude") throw new Error("no cut");
     expect([last.operation, last.target]).toEqual(["cut", made.body]);
-    const on = made.doc.features[2]!;
+    const on = made.doc.features[3]!;
     expect(on.type === "sketch" && on.sketch.plane.kind === "world" ? on.sketch.plane.plane : null).toBe("XZ");
   });
 
@@ -233,9 +287,11 @@ describe("Rebuild as a sketch and an extrude (#454)", () => {
     expect(flat === null || flat.cuts.length > 0).toBe(true);
   });
 
+  /** The plate's outline with a circle in it, as a sketch has when a round cut is not a plain hole. */
+  const withHole = () => [...flatSided(plate())!.layers[0]!.pieces, { kind: "circle" as const, c: [0, 0] as [number, number], r: 5 }];
+
   it("makes a sketch that is held all the way, with sizes to change", () => {
-    const flat = flatSided(plate())!;
-    const built = rebuiltSketch(newSketch(), flat.layers[0]!.pieces, solve);
+    const built = rebuiltSketch(newSketch(), withHole(), solve);
     expect(built.dof).toBe(0);
     expect(built.seeds).toHaveLength(1);
     const kinds = built.sketch.dimensions.map((d) => d.kind).sort();
@@ -248,7 +304,7 @@ describe("Rebuild as a sketch and an extrude (#454)", () => {
 
   it("keeps the hole in place when a side is made longer", () => {
     // The issue's test: change the sketch's width and the part rebuilds with its hole where it was.
-    const built = rebuiltSketch(newSketch(), flatSided(plate())!.layers[0]!.pieces, solve);
+    const built = rebuiltSketch(newSketch(), withHole(), solve);
     const circle = (sk: Sketch) => {
       const c = sk.entities.find((e) => e.kind === "circle")!;
       const p = sk.entities.find((e) => e.id === (c as { c: string }).c) as { x: number; y: number };
@@ -275,11 +331,93 @@ describe("Rebuild as a sketch and an extrude (#454)", () => {
     const r = addRebuilt(base, undefined, flat, solve, { id: "mesh1", name: "plate" });
     if (typeof r === "string") throw new Error(r);
     const added = r.doc.features.slice(base.features.length);
-    expect(added.map((f) => f.type)).toEqual(["sketch", "extrude"]);
+    expect(added.map((f) => f.type)).toEqual(["sketch", "extrude", "hole"]);
     const ex = added[1]!;
     if (ex.type !== "extrude") throw new Error("no extrude");
     expect(ex.distance).toBe(6);
     expect(ex.body.name).toBe("plate (rebuilt)");
     expect(r.doc.looks?.mesh1?.hidden).toBe(true);
+  });
+
+  it("reads a hole that is wider at its mouth as a counterbore, and one that stops as a blind hole", () => {
+    const bore = flatSided(
+      drilledPlate([
+        { thick: 6, r: 3 },
+        { thick: 4, r: 6 },
+      ]),
+    )!;
+    expect(bore.layers).toHaveLength(2);
+    expect(bore.layers.flatMap((l) => l.pieces).some((f) => f.kind === "circle")).toBe(false);
+    expect(bore.holes).toHaveLength(1);
+    expect(bore.holes[0]).toMatchObject({ offset: 10, down: true, depth: null, head: { depth: 4 } });
+    expect(bore.holes[0]!.diameter).toBeCloseTo(6, 1);
+    expect(bore.holes[0]!.head!.diameter).toBeCloseTo(12, 1);
+
+    const blind = flatSided(
+      drilledPlate([
+        { thick: 6, r: 0 },
+        { thick: 4, r: 3 },
+      ]),
+    )!;
+    expect(blind.holes).toHaveLength(1);
+    expect(blind.holes[0]).toMatchObject({ offset: 10, down: true, depth: 4 });
+    expect(blind.holes[0]!.head).toBeUndefined();
+
+    // Drilled up from underneath: it starts on the bottom face and looks down.
+    const under = flatSided(
+      drilledPlate([
+        { thick: 4, r: 3 },
+        { thick: 6, r: 0 },
+      ]),
+    )!;
+    expect(under.holes[0]).toMatchObject({ offset: 0, down: false, depth: 4 });
+  });
+
+  it("adds a counterbored hole as a Hole step on the top face", () => {
+    const flat = flatSided(
+      drilledPlate([
+        { thick: 6, r: 3 },
+        { thick: 4, r: 6 },
+      ]),
+    )!;
+    const made = addRebuilt(newDoc(), undefined, flat, solve, { id: "mesh", name: "plate" });
+    if (typeof made === "string") throw new Error(made);
+    const hole = made.doc.features.find((f) => f.type === "hole")!;
+    if (hole.type !== "hole") throw new Error("no hole");
+    expect(hole).toMatchObject({ part: made.body, size: "custom", head: "counterbore", depth: null });
+    expect(hole.frame.origin[2]).toBeCloseTo(10, 6);
+    expect(hole.frame.normal).toEqual([0, 0, 1]);
+    expect(hole.diameter).toBeCloseTo(6, 1);
+    expect(hole.headSize).toMatchObject({ depth: 4 });
+  });
+
+  it("leaves a round island and a pocket that is wider inside in the sketches", () => {
+    // Wider below than at its mouth on both ends: no drill makes that, so it stays as circles.
+    const flat = flatSided(
+      drilledPlate([
+        { thick: 3, r: 3 },
+        { thick: 4, r: 6 },
+        { thick: 3, r: 3 },
+      ]),
+    )!;
+    expect(flat.holes).toHaveLength(0);
+    expect(flat.layers.flatMap((l) => l.pieces).filter((f) => f.kind === "circle")).toHaveLength(3);
+  });
+
+  it("keeps a tube's outside in the sketch and makes only its bore a hole", () => {
+    const n = 48;
+    const at = (k: number, r: number, z: number) => [r * Math.cos((k % n) * ((2 * Math.PI) / n)), r * Math.sin((k % n) * ((2 * Math.PI) / n)), z];
+    const tris: number[][][] = [];
+    for (let k = 0; k < n; k++) {
+      const [a0, a1, b0, b1] = [at(k, 3, 0), at(k + 1, 3, 0), at(k, 3, 30), at(k + 1, 3, 30)];
+      const [c0, c1, d0, d1] = [at(k, 5, 0), at(k + 1, 5, 0), at(k, 5, 30), at(k + 1, 5, 30)];
+      tris.push([a0, c1, c0], [a0, a1, c1], [b0, d0, d1], [b0, d1, b1], [c0, c1, d1], [c0, d1, d0], [a0, b1, a1], [a0, b0, b1]);
+    }
+    const positions = tris.flat(2);
+    const flat = flatSided({ positions, indices: positions.map((_v, i) => i).slice(0, positions.length / 3) })!;
+    expect(flat.layers[0]!.pieces).toHaveLength(1);
+    expect((flat.layers[0]!.pieces[0] as { r: number }).r).toBeCloseTo(5, 1);
+    expect(flat.holes).toHaveLength(1);
+    expect(flat.holes[0]!.diameter).toBeCloseTo(6, 1);
   });
 });

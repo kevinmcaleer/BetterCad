@@ -1,6 +1,6 @@
 import { Draft, newSketch, planeFrame, profiles, regions, type Frame, type Sketch, type Vec2, type WorldPlane } from "@bettercad/sketch";
 import { autoCandidates, keepUseful, traceCurves, type Solved } from "@bettercad/sketch/auto";
-import { addExtrude, addSketch, newId, profileAt, seedOf, setLook, updateSketch, type ModelDoc } from "@bettercad/kernel/document";
+import { addExtrude, addHole, addSketch, newId, profileAt, seedOf, setLook, updateSketch, type ModelDoc } from "@bettercad/kernel/document";
 import { fitOutlines, sectionOutlines, type Fitted, type Outline, type SectionMesh } from "../sketch/meshSection";
 
 /**
@@ -29,6 +29,8 @@ export interface FlatSided {
   plane: WorldPlane;
   /** Bottom first. */
   layers: Layer[];
+  /** Round holes down (or up) through the layers, taken out of their outlines to come back as Hole steps. */
+  holes: Drilled[];
   /** Features cut in from the side afterwards: a hole drilled across, a chamfered or rounded edge. */
   cuts: SideCut[];
   /** The whole height, mm. */
@@ -48,6 +50,22 @@ export interface SideCut {
   distance: number;
   pieces: Fitted[];
   what: string;
+}
+
+/**
+ * Round holes that are alike, drilled from one face: the same size and depth, and a counterbore when the hole is
+ * wider at its mouth.
+ */
+export interface Drilled {
+  /** The face they start on, along the plane's normal, and whether they are drilled down from above it. */
+  offset: number;
+  down: boolean;
+  /** Their centres in the layers' own X and Y. */
+  points: Vec2[];
+  diameter: number;
+  /** mm into the face, or null for right through. */
+  depth: number | null;
+  head?: { diameter: number; depth: number };
 }
 
 /** More layers or side cuts than this is not a part someone drew as a few extrudes. */
@@ -433,7 +451,7 @@ export function flatSided(mesh: SectionMesh): FlatSided | null {
     if (layers.length !== cuts.length - 1) continue;
     if (!reads.length) {
       if (Math.abs(volume - meshVolume) > VOLUME * meshVolume) continue;
-      best = { plane, layers, cuts: [], thickness, what: layers[0]!.what, volume, meshVolume };
+      best = { plane, ...drilled(layers, raw, eps), cuts: [], thickness, what: layers[0]!.what, volume, meshVolume };
       continue;
     }
 
@@ -473,9 +491,93 @@ export function flatSided(mesh: SectionMesh): FlatSided | null {
     }
     if (sideCuts.length !== reads.length) continue;
     // The cuts' own volumes are not worked out here: the points above stand in for the volume check.
-    best = { plane, layers, cuts: sideCuts, thickness, what: layers[0]!.what, volume: meshVolume, meshVolume };
+    best = { plane, ...drilled(layers, raw, eps), cuts: sideCuts, thickness, what: layers[0]!.what, volume: meshVolume, meshVolume };
   }
   return best;
+}
+
+/**
+ * Takes the round holes out of the layers' outlines, to come back as Hole steps: they are what people change most, and
+ * a Hole step has screw sizes and a counterbore, where a circle in a sketch is only a circle.
+ *
+ * A hole is a run of layers with a circle at the same centre, each a hole in its layer and not an island. It must be
+ * open at one end at least (the end of the part, or nothing over its centre in the next layer), and one width all
+ * the way, or wider at its mouth: a counterbore. Anything else (a closed pocket, a hole wider inside) stays in the
+ * sketches as it was.
+ */
+function drilled(layers: Layer[], raw: Outline[][], eps: number): { layers: Layer[]; holes: Drilled[] } {
+  const solid = (k: number, c: Vec2) => raw[k]!.filter((o) => within(c, o.pts)).length % 2 === 1;
+  const same = (a: number, b: number) => Math.abs(a - b) <= Math.max(eps * 10, 1e-3 * Math.max(a, b));
+  // Each hole's circle in each layer, by where its centre is.
+  type Ring = Extract<Fitted, { kind: "circle" }>;
+  const columns = new Map<string, { c: Vec2; rings: (Ring | undefined)[] }>();
+  layers.forEach((l, k) => {
+    for (const f of l.pieces) {
+      // A hole, not an outline or an island: just outside its rim is the part. Its middle would not tell them
+      // apart, as a tube's outside and its bore are both round the same point.
+      if (f.kind !== "circle") continue;
+      const rim: Vec2 = [f.c[0] + f.r + Math.max(eps * 10, f.r * 0.01), f.c[1]];
+      if (raw[k]!.filter((o) => within(rim, o.pts)).length % 2 !== 1) continue;
+      const key = `${Math.round(f.c[0] / (eps * 100))},${Math.round(f.c[1] / (eps * 100))}`;
+      const col = columns.get(key) ?? columns.set(key, { c: f.c, rings: layers.map(() => undefined) }).get(key)!;
+      col.rings[k] = f;
+    }
+  });
+  const used = new Set<Fitted>();
+  const found: (Omit<Drilled, "points"> & { point: Vec2 })[] = [];
+  for (const { c, rings } of columns.values()) {
+    for (let a = 0; a < rings.length; a++) {
+      if (!rings[a]) continue;
+      let b = a;
+      while (b + 1 < rings.length && rings[b + 1]) b++;
+      const run = rings.slice(a, b + 1) as Ring[];
+      const [above, below] = [b === rings.length - 1 || !solid(b + 1, c), a === 0 || !solid(a - 1, c)];
+      const from = a;
+      a = b;
+      if (!above && !below) continue;
+      // Its widths from the mouth in: from above unless it is closed there, or it is wider at the bottom.
+      const down = above && !(below && run[0]!.r > run[run.length - 1]!.r && !same(run[0]!.r, run[run.length - 1]!.r));
+      const order = run.map((ring, i) => ({ r: ring.r, deep: layers[from + i]!.thickness }));
+      if (down) order.reverse();
+      const steps: { r: number; deep: number }[] = [];
+      for (const o of order) {
+        const last = steps[steps.length - 1];
+        if (last && same(last.r, o.r)) last.deep += o.deep;
+        else steps.push({ ...o });
+      }
+      if (steps.length > 2 || (steps.length === 2 && steps[0]!.r < steps[1]!.r)) continue;
+      const deep = steps.reduce((sum, st) => sum + st.deep, 0);
+      // Right through when it comes out of the far end of the part, however short the part is there.
+      const through = down ? from === 0 : b === rings.length - 1;
+      const shaft = steps[steps.length - 1]!;
+      found.push({
+        offset: down ? layers[b]!.offset + layers[b]!.thickness : layers[from]!.offset,
+        down,
+        point: c,
+        diameter: shaft.r * 2,
+        depth: through ? null : deep,
+        ...(steps.length === 2 ? { head: { diameter: steps[0]!.r * 2, depth: steps[0]!.deep } } : {}),
+      });
+      for (const ring of run) used.add(ring);
+    }
+  }
+  // Holes that are alike are one step.
+  const holes: Drilled[] = [];
+  const like = (a: number | null | undefined, b: number | null | undefined) => (typeof a === "number" && typeof b === "number" ? same(a, b) : a === b);
+  for (const { point, ...h } of found) {
+    const twin = holes.find(
+      (g) =>
+        g.down === h.down &&
+        like(g.offset, h.offset) &&
+        like(g.diameter, h.diameter) &&
+        like(g.depth, h.depth) &&
+        like(g.head?.diameter, h.head?.diameter) &&
+        like(g.head?.depth, h.head?.depth),
+    );
+    if (twin) twin.points.push(point);
+    else holes.push({ ...h, points: [point] });
+  }
+  return { layers: layers.map((l) => ({ ...l, pieces: l.pieces.filter((f) => !used.has(f)) })), holes };
 }
 
 /** Whether a point is inside a closed mesh: a ray from it, in no special direction, leaves through an odd number of triangles. */
@@ -680,6 +782,28 @@ export function addRebuilt(
       },
       newId("f"),
       k ? newId() : body,
+      step(),
+    );
+  }
+  // Holes after the layers they are drilled through, and before the cuts from the side.
+  const base = planeFrame({ kind: "world", plane: flat.plane, offset: 0 });
+  for (const h of flat.holes) {
+    // Drilled up from underneath, the face looks the other way, and so its Y runs the other way too.
+    const normal = base.normal.map((v) => (h.down ? v : -v)) as V3;
+    d = addHole(
+      d,
+      {
+        part: body,
+        frame: { origin: base.origin.map((v, i) => tidy(v + base.normal[i]! * h.offset)) as V3, x: base.x, normal },
+        points: h.points.map(([x, y]): Vec2 => [tidy(x), tidy(h.down ? y : -y)]),
+        size: "custom",
+        fit: "normal",
+        diameter: tidy(h.diameter),
+        head: h.head ? "counterbore" : "none",
+        ...(h.head ? { headSize: { diameter: tidy(h.head.diameter), depth: tidy(h.head.depth) } } : {}),
+        depth: h.depth === null ? null : tidy(h.depth),
+      },
+      newId("f"),
       step(),
     );
   }
