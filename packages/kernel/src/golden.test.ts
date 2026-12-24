@@ -67,7 +67,7 @@ import {
 } from "./occt/surfaces";
 import { recognise } from "./recognise";
 import { extent, pickProfiles, startDistance, upToDistance, splineSeg, type PrismSpec, type ProfileSeg } from "./extrude";
-import { thinProfiles, type ThinSide } from "./thin";
+import { thinLines, thinProfiles, type ThinSide } from "./thin";
 import { createRequire } from "node:module";
 import { parse } from "opentype.js";
 import { Draft, drawCircle, fitSpline, layoutText, newSketch, splinePieces, type GlyphFont, type PathCommand, type Sketch } from "@bettercad/sketch";
@@ -588,6 +588,16 @@ const cases: Record<string, (oc: OC) => TopoDS_Shape> = {
       from: 0,
       to: 8,
     }),
+  // Thin along open lines (#1061): an L of a line and an arc, the wall on its left, 1.5 mm thick, square at both ends.
+  "extrude-thin-lines": (oc) => {
+    const run: ProfileSeg[] = [
+      { kind: "line", a: [0, 0], b: [20, 0] },
+      { kind: "arc", a: [20, 0], m: [20 + 10 * Math.SQRT1_2, 10 - 10 * Math.SQRT1_2], b: [30, 10] },
+    ];
+    const walls = thinLines(run, { thickness: 1.5, side: "inside" });
+    if (typeof walls === "string") throw new Error(walls);
+    return prismOf(oc, { frame: XY, profiles: walls, from: 0, to: 6 });
+  },
   // Loft (#399): a 20 mm square to a 10 mm one 10 mm above, straight sides (a frustum); a square to a circle, smooth;
   // a square tube to a smaller one; three shapes; a loft cut through a block.
   "loft-frustum": (oc) =>

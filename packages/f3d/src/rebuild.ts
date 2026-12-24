@@ -112,6 +112,7 @@ export async function rebuiltDesign(
         ...(s.startOffset !== undefined ? { start: "offset" as const, startOffset: s.startOffset } : {}),
         ...(s.taper ? { taper: s.taper } : {}),
         ...(s.thin ? { thin: s.thin, thickness: s.thickness } : {}),
+        ...(s.lines ? { lines: s.lines } : {}),
         operation: s.operation,
         ...(targets.length ? { target: targets[0], targets: targets as string[] } : {}),
       },

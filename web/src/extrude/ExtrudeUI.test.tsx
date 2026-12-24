@@ -144,6 +144,15 @@ describe("ExtrudeBar", () => {
     expect(y.change).toHaveBeenCalledWith({ thin: undefined });
   });
 
+  it("names the sides by the lines when a thin wall stands on lines alone (#1061)", () => {
+    render(<ExtrudeBar x={session({ operation: "new", seeds: [], lines: ["l1"], thin: "inside", thickness: 2 })} parts={parts} />);
+    const thin = within(screen.getByRole("group", { name: "Thin" }));
+    expect(thin.getByRole("button", { name: "One side" })).toHaveAttribute("aria-pressed", "true");
+    expect(thin.getByRole("button", { name: "Other side" })).toBeInTheDocument();
+    expect(thin.getByRole("button", { name: "Off" })).toHaveAttribute("aria-disabled", "true");
+    expect(screen.getByText("Click lines and arcs to add them to the wall or take them out.")).toBeInTheDocument();
+  });
+
   it("starts the arrow and the drag ghost where the extrude starts", () => {
     const f = session({ distance: 5, direction: "one" }).feature!;
     const frame = { origin: [0, 0, 0] as [number, number, number], x: [1, 0, 0] as [number, number, number], normal: [0, 0, 1] as [number, number, number] };

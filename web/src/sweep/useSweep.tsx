@@ -1,23 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type RefObject } from "react";
 import { ESC, useEscape } from "@bettercad/ui";
-import {
-  SketchIndex,
-  angleOf,
-  planeFrame,
-  regions,
-  sampleArc,
-  sampleEllipse,
-  ellipseGeo,
-  sub,
-  toSketch,
-  toWorld,
-  type Frame,
-  type Profile,
-  type Sketch,
-  type Vec2,
-  sampleSpline,
-  splineGeo,
-} from "@bettercad/sketch";
+import { planeFrame, regions, toSketch, toWorld, type Frame, type Profile, type Sketch, type Vec2 } from "@bettercad/sketch";
 import {
   addSweep,
   moveFrame,
@@ -37,6 +20,9 @@ import type { View3DHandle } from "../viewport/View3D";
 import type { Engine, ScreenPoint } from "../viewport/engine";
 import { SketchOverlay, type OverlayCurve, type OverlayFill } from "../sketch/overlay";
 import { seedIn } from "../extrude/useExtrude";
+import { curvePoints, toPolyline } from "../sketch/curvePick";
+
+export { curvePoints };
 
 /**
  * The Sweep tool (#400): click closed shapes in one sketch, then the lines and arcs of a path drawn in another sketch.
@@ -75,21 +61,6 @@ function shownFrame(s: { id: string; sketch: Sketch }, posed?: Map<string, Mat4>
   return m ? moveFrame(m, f) : f;
 }
 
-/** The points along a sketch's line, arc or circle, for drawing it and finding it under the pointer. */
-export function curvePoints(sk: Sketch, id: string): Vec2[] | null {
-  const idx = new SketchIndex(sk);
-  const e = idx.get(id);
-  if (e?.kind === "line") return [idx.xy(e.a), idx.xy(e.b)];
-  if (e?.kind === "circle") return sampleArc(idx.xy(e.c), e.r, 0, 2 * Math.PI, 72);
-  if (e?.kind === "ellipse") return sampleEllipse(ellipseGeo(idx, e));
-  if (e?.kind === "spline") return sampleSpline(splineGeo(idx, e));
-  if (e?.kind === "arc") {
-    const c = idx.xy(e.c);
-    return sampleArc(c, e.r, angleOf(sub(idx.xy(e.a), c)), angleOf(sub(idx.xy(e.b), c)));
-  }
-  return null;
-}
-
 /**
  * The path after a click on one of its curves: a curve already in it comes out, one in another sketch starts a new
  * path, and a circle is a path on its own.
@@ -101,18 +72,6 @@ export function pathInto(path: SweepFeature["path"], pick: { sketch: string; cur
     return curves.length ? { ...path, curves } : undefined;
   }
   return { ...path, curves: pick.circle ? [pick.curve] : [...path.curves, pick.curve] };
-}
-
-/** How far a screen point is from a screen polyline, px. */
-function toPolyline(p: ScreenPoint, pts: ScreenPoint[]): number {
-  let best = Infinity;
-  for (let i = 0; i + 1 < pts.length; i++) {
-    const [a, b] = [pts[i]!, pts[i + 1]!];
-    const [dx, dy] = [b.x - a.x, b.y - a.y];
-    const t = Math.max(0, Math.min(1, ((p.x - a.x) * dx + (p.y - a.y) * dy) / (dx * dx + dy * dy || 1)));
-    best = Math.min(best, Math.hypot(a.x + dx * t - p.x, a.y + dy * t - p.y));
-  }
-  return best;
 }
 
 type ShapeHit = { kind: "shape"; sketch: string; profile: Profile; xy: Vec2 };

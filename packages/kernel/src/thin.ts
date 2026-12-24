@@ -52,6 +52,42 @@ export function thinProfiles(shapes: ProfileShape[], thin: Thin): ProfileShape[]
   return walls;
 }
 
+/**
+ * The wall along an open run of lines and arcs: on its left as it runs from its first end ("inside"), on its right
+ * ("outside"), or half each way ("centre"), with square ends.
+ */
+export function thinLines(run: ProfileSeg[], thin: Thin): ProfileShape[] | string {
+  const t = Math.abs(thin.thickness);
+  if (!(t > 1e-6)) return "Give the wall a thickness other than 0 mm";
+  if (run.some((g) => g.kind !== "line" && g.kind !== "arc")) return THIN_CURVES;
+  const left = thin.side === "inside" ? t : thin.side === "outside" ? 0 : t / 2;
+  const right = t - left;
+  const a = left ? offsetOpen(run, left) : run;
+  const b = right ? offsetOpen(run, -right) : run;
+  if (typeof a === "string" || typeof b === "string") return THIN_TOO_THICK;
+  // Round the wall: along one side, across the far end, back along the other, across the near end.
+  const back = [...a].reverse().map(reversed);
+  const first = b[0]!;
+  const last = b[b.length - 1]!;
+  const outer: ProfileSeg[] = [
+    ...b,
+    { kind: "line", a: endOf(last), b: startOf(back[0]!) },
+    ...back,
+    { kind: "line", a: endOf(back[back.length - 1]!), b: startOf(first) },
+  ];
+  const shape = shapeOf(outer, []);
+  if (!(shape.area > 1e-9)) return THIN_TOO_THICK;
+  return [shape];
+}
+
+const startOf = (g: ProfileSeg): Vec2 => (g.kind === "line" || g.kind === "arc" ? g.a : [0, 0]);
+const endOf = (g: ProfileSeg): Vec2 => (g.kind === "line" || g.kind === "arc" ? g.b : [0, 0]);
+function reversed(g: ProfileSeg): ProfileSeg {
+  if (g.kind === "line") return { ...g, a: g.b, b: g.a };
+  if (g.kind === "arc") return { ...g, a: g.b, b: g.a };
+  return g;
+}
+
 function shapeOf(outer: ProfileSeg[], holes: ProfileSeg[][]): ProfileShape {
   return { outer, holes, area: Math.abs(signedArea(polygon(outer))) - holes.reduce((a, h) => a + Math.abs(signedArea(polygon(h))), 0) };
 }
@@ -130,8 +166,20 @@ export function offsetLoop(loop: ProfileSeg[], d: number): ProfileSeg[] | string
     if (!(r > 1e-6)) return THIN_TOO_THICK;
     return [{ ...g, r }];
   }
-  const ccwLoop = signedArea(polygon(loop)) > 0;
   // Outward of a tangent: to its right going round anticlockwise, to its left clockwise.
+  return offsetRun(loop, d, true, signedArea(polygon(loop)) > 0);
+}
+
+/**
+ * An open run of lines and arcs moved `d` mm to its left as it runs from its first end (negative: to its right). Its
+ * ends move straight across, so a wall built on it has square ends.
+ */
+export function offsetOpen(run: ProfileSeg[], d: number): ProfileSeg[] | string {
+  return offsetRun(run, d, false, false);
+}
+
+/** Moves each curve across by `d` (to the right when `ccwLoop`, else to the left) and meets them at sharp corners. */
+function offsetRun(loop: ProfileSeg[], d: number, closed: boolean, ccwLoop: boolean): ProfileSeg[] | string {
   const outward = (t: Vec2): Vec2 => (ccwLoop ? [t[1], -t[0]] : [-t[1], t[0]]);
   const pieces: Piece[] = [];
   for (const g of loop) {
@@ -159,6 +207,11 @@ export function offsetLoop(loop: ProfileSeg[], d: number): ProfileSeg[] | string
   for (let i = 0; i < n; i++) {
     const p = pieces[i]!;
     const q = pieces[(i + 1) % n]!;
+    // An open run's last curve ends where it ends; its first starts where it starts (below).
+    if (!closed && i === n - 1) {
+      ends.push(p.b);
+      continue;
+    }
     if (near(p.b, q.a)) {
       ends.push(p.b);
       continue;
@@ -171,7 +224,7 @@ export function offsetLoop(loop: ProfileSeg[], d: number): ProfileSeg[] | string
   const out: ProfileSeg[] = [];
   for (let i = 0; i < n; i++) {
     const p = pieces[i]!;
-    const a = ends[(i + n - 1) % n]!;
+    const a = !closed && i === 0 ? p.a : ends[(i + n - 1) % n]!;
     const b = ends[i]!;
     const id = p.id ? { id: `${p.id}~thin` } : {};
     if (p.kind === "line") {

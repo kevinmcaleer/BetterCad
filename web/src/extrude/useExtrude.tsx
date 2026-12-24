@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type RefObject } from "react";
 import { ESC, useEscape } from "@bettercad/ui";
-import { planeFrame, regions, toSketch, type Frame, type Profile, type Sketch, type Vec2 } from "@bettercad/sketch";
+import { planeFrame, regions, toSketch, toWorld, type Frame, type Profile, type Sketch, type Vec2 } from "@bettercad/sketch";
 import {
   addExtrude,
   addRevolve,
@@ -37,6 +37,10 @@ import type { ExtrudeArrow } from "./arrow";
 import type { AxisHit } from "./axisPick";
 type ArrowModule = typeof import("./arrow");
 import { SketchOverlay, type OverlayCurve, type OverlayFill } from "../sketch/overlay";
+import { curvePoints, toPolyline } from "../sketch/curvePick";
+
+/** A sketch line, arc or circle under the pointer, for a thin wall to stand on (#1061). */
+type LineHit = { sketch: string; curve: string };
 
 /**
  * The Extrude tool (#61): click inside closed sketch shapes, then set how far, which way and what it does to the
@@ -147,6 +151,8 @@ export function useExtrude(d: ExtrudeDeps) {
   /** A cut's bodies follow what its shapes touch until the person picks them. */
   const [autoTargets, setAutoTargets] = useState(true);
   const [hover, setHover] = useState<{ sketch: string; profile: Profile } | null>(null);
+  /** Thin along lines (#1061): the sketch line, arc or circle under the pointer. */
+  const [hoverLine, setHoverLine] = useState<LineHit | null>(null);
   /** "To object" was chosen, and the next click on a face, edge or point sets where it ends. */
   const [wantTo, setWantTo] = useState(false);
   /** Start "Object" was chosen, and the next click on a face, edge or point sets where it starts. */
@@ -243,6 +249,36 @@ export function useExtrude(d: ExtrudeDeps) {
       return null;
     },
     [engineOf, regionsOf],
+  );
+
+  /**
+   * A line, arc or circle under the pointer (within 6 px), for a thin wall along it (#1061): in the step's sketch once
+   * Thin is on; before there is a step, in any sketch, only where there is no closed shape to click instead.
+   */
+  const lineAt = useCallback(
+    (p: ScreenPoint): LineHit | null => {
+      const eng = engineOf();
+      const L = deps.current;
+      const f = live.current.feature;
+      if (!eng || L.kind === "revolve" || (f && (f.type !== "extrude" || !f.thin || f.surface))) return null;
+      let best: (LineHit & { d: number }) | null = null;
+      for (const s of L.sketches) {
+        if (f && s.id !== f.sketch) continue;
+        const fr = shownFrame(s, L.posed);
+        for (const e of s.sketch.entities) {
+          if (e.kind === "point" || e.construction) continue;
+          const pts = curvePoints(s.sketch, e.id);
+          if (!pts) continue;
+          const dist = toPolyline(
+            p,
+            pts.map((q) => eng.project(toWorld(fr, q) as [number, number, number])),
+          );
+          if (dist <= 6 && (!best || dist < best.d)) best = { sketch: s.id, curve: e.id, d: dist };
+        }
+      }
+      return best && { sketch: best.sketch, curve: best.curve };
+    },
+    [engineOf],
   );
 
   /** The defaults for a first pick: on a face, Join that face's body; on an origin plane, a new body. */
@@ -405,6 +441,38 @@ export function useExtrude(d: ExtrudeDeps) {
     [defaults, change, regionsOf],
   );
 
+  /** Adds a line to the thin wall, or takes it out; the first one starts a thin extrude on it. */
+  const pickLine = useCallback(
+    (h: LineHit) => {
+      const L = live.current;
+      if (!L.session) {
+        const id = newId("f");
+        const params: ExtrudeParams = {
+          sketch: h.sketch,
+          seeds: [],
+          split: true,
+          lines: [h.curve],
+          thin: "centre",
+          thickness: 2,
+          distance: 10,
+          direction: "one",
+          operation: "new",
+        };
+        deps.current.record((doc, at) => addExtrude(doc, params, id, newId(), at), "Extrude", KEY(id));
+        setSession({ id, isNew: true });
+        setAutoOp(true);
+        setAutoTargets(true);
+        setTimeout(() => document.getElementById("bc-ex-distance")?.focus(), 0);
+        return;
+      }
+      const f = L.feature;
+      if (f?.type !== "extrude") return;
+      const lines = f.lines ?? [];
+      change({ lines: lines.includes(h.curve) ? lines.filter((x) => x !== h.curve) : [...lines, h.curve] });
+    },
+    [change],
+  );
+
   /**
    * The axis under the pointer while Revolve wants one: an origin or construction axis first, then a line of the
    * step's sketch, then a straight edge of a body.
@@ -525,9 +593,14 @@ export function useExtrude(d: ExtrudeDeps) {
             return;
           }
         }
-        const h = hit(p);
+        // With Thin on, a line under the pointer comes before the shape it bounds; before a step, a shape comes first.
+        const thinOn = live.current.feature?.type === "extrude" && !!live.current.feature.thin;
+        const line = thinOn ? lineAt(p) : null;
+        const h = line ? null : hit(p);
+        const l = line ?? (h ? null : lineAt(p));
+        setHoverLine((o) => (o?.curve === l?.curve && o?.sketch === l?.sketch ? o : l));
         setHover((o) => (o?.profile === h?.profile ? o : h && { sketch: h.sketch, profile: h.profile }));
-        eng.showHover(!h && toMode() ? objectAt(p) : null);
+        eng.showHover(!h && !l && toMode() ? objectAt(p) : null);
       },
       down: (p) => {
         const f = live.current.feature;
@@ -546,9 +619,16 @@ export function useExtrude(d: ExtrudeDeps) {
             return true;
           }
         }
-        const h = hit(p);
+        const thinOn = f?.type === "extrude" && !!f.thin;
+        const line = thinOn ? lineAt(p) : null;
+        const h = line ? null : hit(p);
         if (h) {
           pick(h);
+          return true;
+        }
+        const l = line ?? lineAt(p);
+        if (l) {
+          pickLine(l);
           return true;
         }
         if (!f) return false;
@@ -599,7 +679,7 @@ export function useExtrude(d: ExtrudeDeps) {
       setAxisLine(null);
       deps.current.onConstructHover?.(null);
     };
-  }, [d.active, engineOf, hit, pick, toggleTarget, objectAt, pickTo, pickedOf, frameOfFeature, change, say, axisAt, pickAxis]);
+  }, [d.active, engineOf, hit, pick, lineAt, pickLine, toggleTarget, objectAt, pickTo, pickedOf, frameOfFeature, change, say, axisAt, pickAxis]);
 
   // The shapes in the step, shaded; the one under the pointer lit.
   const picked = useMemo(() => {
@@ -634,6 +714,16 @@ export function useExtrude(d: ExtrudeDeps) {
       curves.set(feature.sketch, lit);
       if (!bySketch.has(feature.sketch)) bySketch.set(feature.sketch, []);
     }
+    // A thin wall's lines, and the line under the pointer (#1061).
+    const line = (id: string, curve: string, shade: OverlayCurve["shade"]) => {
+      const s = deps.current.sketches.find((x) => x.id === id);
+      const pts = s && curvePoints(s.sketch, curve);
+      if (!pts) return;
+      curves.set(id, [...(curves.get(id) ?? []), { pts, shade }]);
+      if (!bySketch.has(id)) bySketch.set(id, []);
+    };
+    if (feature?.type === "extrude") for (const c of feature.lines ?? []) line(feature.sketch, c, "picked");
+    if (hoverLine && !(feature?.type === "extrude" && feature.lines?.includes(hoverLine.curve))) line(hoverLine.sketch, hoverLine.curve, "hover");
     const list = [...bySketch].map(([id, fills]) => {
       const s = deps.current.sketches.find((x) => x.id === id);
       const o = new SketchOverlay(eng);
@@ -641,7 +731,7 @@ export function useExtrude(d: ExtrudeDeps) {
       return o;
     });
     return () => list.forEach((o) => o.dispose());
-  }, [d.active, engineOf, feature, picked, hover, d.theme, regionsOf, axisLine, wantShapes]);
+  }, [d.active, engineOf, feature, picked, hover, hoverLine, d.theme, regionsOf, axisLine, wantShapes]);
 
   // The arrow and To object (extrude only), loaded with the first step so they cost the first paint nothing.
   const [Arrow, setArrow] = useState<typeof ExtrudeArrow | null>(null);
@@ -694,12 +784,16 @@ export function useExtrude(d: ExtrudeDeps) {
     if (L.session && f) {
       store.seal();
       const n = f.seeds.length + (f.texts?.length ?? 0);
+      const lines = f.type === "extrude" ? (f.lines?.length ?? 0) : 0;
       // A cut reads as a cut, and its depth without a sign: "Cut one shape 10 mm deep".
       const cut = f.operation === "cut";
       const how =
         f.type === "revolve" ? `${fmt(f.angle)}°` : f.extent === "all" ? "through all" : cut ? `${fmt(Math.abs(f.distance))} mm deep` : `${fmt(f.distance)} mm`;
       const verb = !L.session.isNew ? "Changed" : f.type === "revolve" ? "Revolved" : cut ? "Cut" : "Extruded";
-      say(`${verb} ${n === 1 ? "one shape" : `${n} shapes`} ${how}`);
+      const what = [n ? (n === 1 ? "one shape" : `${n} shapes`) : "", lines ? (lines === 1 ? "a wall on one line" : `a wall on ${lines} lines`) : ""]
+        .filter(Boolean)
+        .join(" and ");
+      say(`${verb} ${what || "nothing"} ${how}`);
     }
     setSession(null);
     deps.current.onClose();
@@ -761,9 +855,11 @@ export function useExtrude(d: ExtrudeDeps) {
   const dragText = d.kind === "extrude" ? " Drag the arrow to set how far, or click it to flip." : "";
   const help = !d.active
     ? null
-    : !sketchCount
+    : !sketchCount && !session
       ? d.sketches.length
-        ? "No sketch has a closed shape yet. Open one and use Find open ends."
+        ? d.kind === "extrude"
+          ? "No sketch has a closed shape yet. Click a line to stand a wall on it, or open the sketch and use Find open ends."
+          : "No sketch has a closed shape yet. Open one and use Find open ends."
         : "Draw a closed shape in a sketch first. Press K to start one."
       : session
         ? wantShapes
@@ -775,7 +871,9 @@ export function useExtrude(d: ExtrudeDeps) {
               : targeting && feature?.operation !== "join"
                 ? `Click shapes to add or take them out, and bodies to choose what it ${feature?.operation === "cut" ? "cuts" : "keeps"}.${dragText}${keep}`
                 : `Click more shapes to add them, or a picked one to take it out.${dragText}${keep}`
-        : `Click inside a closed sketch shape to ${d.kind} it.`;
+        : d.kind === "extrude"
+          ? "Click inside a closed sketch shape to extrude it, or a line to stand a wall on it."
+          : `Click inside a closed sketch shape to ${d.kind} it.`;
 
   return {
     active: d.active,
@@ -784,7 +882,7 @@ export function useExtrude(d: ExtrudeDeps) {
     sketch: feature ? (d.sketches.find((s) => s.id === feature.sketch)?.sketch ?? null) : null,
     session,
     feature,
-    picked: picked.length,
+    picked: picked.length + (feature?.type === "extrude" ? (feature.lines?.length ?? 0) : 0),
     autoOp,
     targeting,
     targets: feature ? targetsOf(feature) : [],

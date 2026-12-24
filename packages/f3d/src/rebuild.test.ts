@@ -131,6 +131,18 @@ describe("rebuilding Fusion's steps", () => {
     expect(e).toMatchObject({ thin: "centre", thickness: 1 });
   }, 120_000);
 
+  it("rebuilds a thin wall along open lines and an arc on the side Fusion put it (#1061)", async () => {
+    const { raw, c, exact, build } = await open("thin_extrude_open_arc_side1");
+    const planned = planSteps(raw.decoded, c);
+    if (!("plan" in planned)) throw new Error(planned.reason);
+    const out = await tryRebuild(c, planned.plan, exact, build);
+    if (!("doc" in out)) throw new Error(out.reason);
+    const e = out.doc.features.find((f) => f.type === "extrude") as { thin?: string; lines?: string[]; seeds: unknown[] };
+    expect(e.lines).toHaveLength(3);
+    expect(e.seeds).toEqual([]);
+    expect(e.thin).toMatch(/inside|outside/);
+  }, 120_000);
+
   it("says why when a step has no match", async () => {
     const { raw, c } = await open("timeline_marker_after_occurrence");
     expect(planSteps(raw.decoded, c)).toEqual({ reason: expect.stringMatching(/timeline marker/) });

@@ -35,9 +35,15 @@ test("a line snaps to a model circle's centre, and the loupe magnifies the model
   await page.keyboard.press("Enter");
   await page.keyboard.press("Escape");
   await extrude([0, 0], "10");
+  // Room beside the box for the cylinder: the first body is framed close.
+  const mid = await ed.view.at(0, 0);
+  await page.mouse.move(mid.x, mid.y);
+  await page.mouse.wheel(0, 400);
+  await page.waitForTimeout(600);
 
+  // Beside the box, on the ground plane, clear of the view cube and the panels.
   await page.keyboard.press("k");
-  await ed.view.clickUntil(25, 25, 0, ed.sketchTools);
+  await ed.view.clickUntil(26, 8, 0, ed.sketchTools);
   await page.waitForTimeout(800);
   await page.keyboard.press("c");
   await ed.view.click(45, 0);

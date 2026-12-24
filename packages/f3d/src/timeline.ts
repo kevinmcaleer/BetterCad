@@ -77,6 +77,8 @@ export interface PlannedExtrude {
   /** A wall along the outlines instead of the filled shapes, and how thick (#1061). */
   thin?: "inside" | "outside" | "centre";
   thickness?: number;
+  /** For a thin wall on open lines: our ids for them. */
+  lines?: string[];
   operation: "new" | "join" | "cut";
   /** Fusion's body for a new body, or the bodies it joins or cuts, by Fusion's body id. */
   body?: string;
@@ -202,12 +204,24 @@ function extrudeOf(
   if (v.direction?.kind !== "profile_normal") return "it runs along something other than the sketch's normal";
 
   // The shapes: each pick is a region of one sketch, by the curves round it.
-  const picks = ((v.profile?.picks?.value ?? []) as Picked[]).map((p) => p.target);
-  if (!picks.length || picks.some((p) => p.kind !== "sketch_region" && p.kind !== "sketch")) return "it extrudes something other than sketch shapes";
-  // A whole sketch picked means every shape in it.
-  const sketches = new Set(picks.map((p) => (p.kind === "sketch" ? (p.value as unknown as string) : p.value?.sketch)));
-  if (sketches.size !== 1) return "it extrudes shapes from more than one sketch";
-  const si = sketchIndex.get([...sketches][0] ?? "");
+  const allPicks = ((v.profile?.picks?.value ?? []) as Picked[]).map((p) => p.target);
+  // A thin wall can stand on open lines and arcs instead (#1061): Fusion names each one.
+  const onLines = out.kind === "thin" && allPicks.length > 0 && allPicks.every((p) => p.kind === "sketch_entity");
+  const picks = onLines ? [] : allPicks;
+  let lines: Id[] | undefined;
+  let si: number | undefined;
+  if (onLines) {
+    const names = allPicks.map((p) => p.value as unknown as string);
+    si = c.links.findIndex((l) => names.every((x) => l.ids.has(x)));
+    if (si < 0) return "the lines its wall runs along didn't all come across from one sketch";
+    lines = names.map((x) => c.links[si!]!.ids.get(x)!);
+  } else {
+    if (!picks.length || picks.some((p) => p.kind !== "sketch_region" && p.kind !== "sketch")) return "it extrudes something other than sketch shapes";
+    // A whole sketch picked means every shape in it.
+    const sketches = new Set(picks.map((p) => (p.kind === "sketch" ? (p.value as unknown as string) : p.value?.sketch)));
+    if (sketches.size !== 1) return "it extrudes shapes from more than one sketch";
+    si = sketchIndex.get([...sketches][0] ?? "");
+  }
   if (si === undefined) return "its sketch didn't come across";
   const link = c.links[si]!;
   const sketch = c.sketches[si]!.sketch;
@@ -304,9 +318,11 @@ function extrudeOf(
   let thin: { side: "inside" | "outside" | "centre"; thickness: number; expr?: string } | undefined;
   if (out.kind === "thin") {
     if (out.start) return "its wall goes a different way at each side, which BetterCad can't rebuild yet";
-    if (picks.some((p) => p.kind !== "sketch_region")) return "its wall runs along open lines, which BetterCad can't rebuild yet";
     const k = out.thickness ?? {};
-    const side = k.kind === "symmetric" ? "centre" : k.value?.side?.kind;
+    // On open lines Fusion says left or right of them; BetterCad's inside is their left as they run.
+    const said = k.kind === "symmetric" ? "centre" : k.value?.side?.kind;
+    const flip = link.sense < 0;
+    const side = said === "left" ? (flip ? "outside" : "inside") : said === "right" ? (flip ? "inside" : "outside") : said;
     if (side !== "inside" && side !== "outside" && side !== "centre") return "its wall's side isn't one BetterCad can rebuild yet";
     const d = dimension((k.kind === "symmetric" ? k.value : k.value?.value) as CadDimension, params, c);
     if (!d || !(d.value > 0)) return "its wall's thickness can't be read";
@@ -321,7 +337,7 @@ function extrudeOf(
   let groups: number[][] = [seeds.map((_, i) => i)];
   if (b.kind === "new_body") {
     operation = "new";
-    groups = apart(rings);
+    if (!onLines) groups = apart(rings);
   } else if (b.kind === "apply" && (b.op?.kind === "join" || b.op?.kind === "cut")) {
     operation = b.op.kind;
     targets = ((b.targets?.picks?.value ?? []) as Picked[]).flatMap((p) => (p.resolved ?? []).filter((r) => r.kind === "body").map((r) => r.value));
@@ -340,6 +356,7 @@ function extrudeOf(
     ...(Math.abs(startOffset) > 1e-9 ? { startOffset } : {}),
     ...(taper ? { taper } : {}),
     ...(thin ? { thin: thin.side, thickness: thin.thickness } : {}),
+    ...(lines ? { lines } : {}),
     operation,
     ...(operation === "new" ? { body: newBody() } : {}),
     targets,

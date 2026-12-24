@@ -44,7 +44,7 @@ test("slice hides the model in front of the sketch until it finishes", async ({ 
   // A sketch on the XZ plane, through the middle of the box, seen from the front.
   await ed.view.preset("front");
   await page.keyboard.press("k");
-  await ed.view.clickUntil(35, 0, 15, ed.sketchTools);
+  await ed.view.clickUntil(26, 0, 8, ed.sketchTools);
   await expect(ed.said(/Sketching on the XZ plane/)).toBeVisible();
   const slice = page.getByRole("checkbox", { name: "Slice" });
   await expect(slice).not.toBeChecked();
@@ -65,6 +65,6 @@ test("slice hides the model in front of the sketch until it finishes", async ({ 
 
   // The next sketch starts with the whole model on show.
   await page.keyboard.press("k");
-  await ed.view.clickUntil(35, 0, 15, ed.sketchTools);
+  await ed.view.clickUntil(26, 0, 8, ed.sketchTools);
   await expect(page.getByRole("checkbox", { name: "Slice" })).not.toBeChecked();
 });

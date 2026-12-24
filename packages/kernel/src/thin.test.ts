@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { ProfileSeg, ProfileShape } from "./extrude";
-import { offsetLoop, thinProfiles, THIN_TOO_THICK } from "./thin";
+import { offsetLoop, thinLines, thinProfiles, THIN_TOO_THICK } from "./thin";
 
 const square = (s: number, ccw = true): ProfileSeg[] => {
   const p: [number, number][] = [
@@ -62,5 +62,27 @@ describe("Thin extrude walls (#1061)", () => {
   it("says when the wall is too thick for the shape", () => {
     expect(thinProfiles([shape(square(10))], { thickness: 6, side: "inside" })).toBe(THIN_TOO_THICK);
     expect(thinProfiles([shape(square(10))], { thickness: 6, side: "outside" })).not.toBe(THIN_TOO_THICK);
+  });
+
+  it("makes a wall along open lines, on either side or centred, with square ends", () => {
+    // An L: 10 mm along x, then 10 mm up.
+    const l: ProfileSeg[] = [
+      { kind: "line", a: [0, 0], b: [10, 0] },
+      { kind: "line", a: [10, 0], b: [10, 10] },
+    ];
+    const area = (side: "inside" | "outside" | "centre") => (thinLines(l, { thickness: 1, side }) as ProfileShape[])[0]!.area;
+    // Left of the run is inside the L's corner (9 + 10), right is outside it (10 + 11).
+    expect(area("inside")).toBeCloseTo(19);
+    expect(area("outside")).toBeCloseTo(21);
+    expect(area("centre")).toBeCloseTo(20);
+  });
+
+  it("walls an open arc, bigger on its outside than its inside", () => {
+    // A quarter circle of radius 10, anticlockwise from (10, 0) to (0, 10): its left is towards the centre.
+    const arc: ProfileSeg[] = [{ kind: "arc", a: [10, 0], m: [Math.SQRT1_2 * 10, Math.SQRT1_2 * 10], b: [0, 10] }];
+    const inside = (thinLines(arc, { thickness: 2, side: "inside" }) as ProfileShape[])[0]!.area;
+    const outside = (thinLines(arc, { thickness: 2, side: "outside" }) as ProfileShape[])[0]!.area;
+    expect(inside).toBeCloseTo((Math.PI / 4) * (100 - 64), 0);
+    expect(outside).toBeCloseTo((Math.PI / 4) * (144 - 100), 0);
   });
 });

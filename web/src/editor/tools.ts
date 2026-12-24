@@ -119,7 +119,7 @@ export const TOOLS: Tool[] = [
     icon: "extrude",
     key: "e",
     title: "Extrude a sketch into a solid",
-    help: "Click inside a closed sketch shape to extrude it.",
+    help: "Click inside a closed sketch shape to extrude it, or a line to stand a wall on it.",
   },
   {
     id: "revolve",
