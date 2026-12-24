@@ -1,4 +1,4 @@
-import { addCombine, addDesign, addExtrude, addFinish, addPattern, copyId, newDoc, newId, type ModelDoc } from "@bettercad/kernel/document";
+import { addCombine, addDesign, addExtrude, addFinish, addPattern, copyId, makeComponent, newDoc, newId, type ModelDoc } from "@bettercad/kernel/document";
 import type { BodyMesh } from "@bettercad/kernel";
 import type { Converted } from "./convert";
 import type { Plan, Witness } from "./timeline";
@@ -129,20 +129,36 @@ export async function rebuiltDesign(
     if (s.body) bodies.set(s.body, body);
     note(s.from, id);
   }
+  // Fusion's components, named as Fusion has them, holding their bodies; parents first so children nest in them.
+  const links = new Map<string, string>();
+  for (const k of plan.components ?? []) {
+    const parts = k.bodies.map((b) => bodies.get(b)).filter((x): x is string => !!x);
+    const parent = k.parent ? links.get(k.parent) : undefined;
+    if (!parts.length && !(plan.components ?? []).some((x) => x.parent === k.id)) continue;
+    const id = newId("f");
+    out = makeComponent(out, parts, id, at === undefined ? undefined : i++, parent, k.name);
+    links.set(k.id, id);
+  }
   return { doc: out, bodies };
 }
 
 /**
- * Whether the rebuilt bodies are Fusion's: as many, and each one's volume within 0.1% of the one with its name (or,
- * nameless, of one not yet matched). `expected` are the exact bodies as release 1 brings them.
+ * Whether the rebuilt bodies are Fusion's: as many, and each one's volume within 0.1% and centre within 0.01 mm of the
+ * one with its name (or, nameless, of one not yet matched). `expected` are the exact bodies as release 1 brings them.
  */
-export function sameBodies(built: { name: string; volume: number }[], expected: { name: string; volume: number }[]): boolean {
+export function sameBodies(
+  built: { name: string; volume: number; centroid?: number[] }[],
+  expected: { name: string; volume: number; centroid?: number[] }[],
+): boolean {
   if (built.length !== expected.length || !built.length) return false;
   const left = [...expected];
   const close = (a: number, b: number) => Math.abs(a - b) <= Math.max(1e-3, 1e-3 * Math.abs(b));
+  const there = (a?: number[], b?: number[]) =>
+    !a || !b || Math.hypot(a[0]! - b[0]!, a[1]! - b[1]!, a[2]! - b[2]!) <= 0.01 + 1e-4 * Math.hypot(b[0]!, b[1]!, b[2]!);
+  const same = (b: (typeof built)[number], e: (typeof expected)[number]) => close(b.volume, e.volume) && there(b.centroid, e.centroid);
   for (const b of built) {
-    let k = left.findIndex((e) => e.name === b.name && close(b.volume, e.volume));
-    if (k < 0) k = left.findIndex((e) => close(b.volume, e.volume));
+    let k = left.findIndex((e) => e.name === b.name && same(b, e));
+    if (k < 0) k = left.findIndex((e) => same(b, e));
     if (k < 0) return false;
     left.splice(k, 1);
   }
@@ -205,7 +221,7 @@ function toSegment(q: number[], p: Float32Array, o: number): number {
 
 /** A build, as much of it as checking a rebuild needs. */
 export interface Built {
-  bodies: (EdgeBody & { measure: { volume: number } })[];
+  bodies: (EdgeBody & { measure: { volume: number; centroid?: number[] } })[];
   failed: [string, string][];
 }
 
@@ -226,7 +242,7 @@ export async function tryRebuild(c: Converted, plan: Plan, exact: ModelDoc, buil
   }
   const got = await build(made.doc);
   if (got.failed.length) return { reason: `${got.failed[0]![1]}` };
-  const named = (b: Built["bodies"][number], d: ModelDoc) => ({ name: bodyName(d, b.id), volume: b.measure.volume });
+  const named = (b: Built["bodies"][number], d: ModelDoc) => ({ name: bodyName(d, b.id), volume: b.measure.volume, centroid: b.measure.centroid });
   if (
     !sameBodies(
       got.bodies.map((b) => named(b, made.doc)),

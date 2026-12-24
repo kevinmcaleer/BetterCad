@@ -29,6 +29,10 @@ export interface Decoded {
   losses: { severity: string; message: string }[];
   lossCount: number;
   stepError?: string | null;
+  /** Fusion's components: what bodies each holds and which occurrences (placed copies) sit inside it. */
+  products?: { id: string; source_name?: string | null; bodies?: string[]; occurrences?: string[] }[];
+  /** Each placed copy of a component, and where it sits in its parent: three rows of x, y, z and a move (mm). */
+  occurrences?: { id: string; prototype: string; transform: number[][] }[];
   /** Mesh bodies (an STL brought into Fusion): x, y, z per vertex, three vertex numbers per triangle. */
   meshes?: { id: string; of?: { kind?: string; definition?: string }; positions: number[]; triangles: number[] }[];
   /** The file couldn't be read at all. */
@@ -42,12 +46,14 @@ export interface Design {
   sketch_constraints: CadConstraint[];
   parameters: CadParameter[];
   /** Fusion's timeline is the container of kind "timeline": its members are features, in order. */
-  containers?: Tagged<string, { kind?: string; members?: Tagged<string, string>[] }>[];
+  containers?: Tagged<string, { kind?: string; members?: Tagged<string, string>[]; rollback?: Tagged<string, unknown> }>[];
 }
 
 export interface Feature {
   id: string;
   name?: string | null;
+  /** The component it belongs to; its geometry is in that component's own coordinates. */
+  component?: string;
   suppressed?: Tagged<string, boolean>;
   definition?: { operation?: Tagged };
 }
