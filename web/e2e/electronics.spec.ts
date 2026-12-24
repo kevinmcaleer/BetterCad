@@ -1529,7 +1529,12 @@ test.describe("on a wide screen", () => {
       await press(page, 10, 37);
       await expect(undo).toHaveAccessibleName(/^Undo add a dimension/, { timeout: 3000 });
     }).toPass({ timeout: 20_000 });
-    await page.keyboard.press("Escape");
+    // If a click above landed late, the one after it began another dimension, and one Esc only drops that point and
+    // leaves the tool on: back out until the tool is off, so the next click picks the dimension.
+    await expect(async () => {
+      await page.keyboard.press("Escape");
+      await expect(bar.getByRole("status").filter({ hasText: "to measure from" })).toHaveCount(0, { timeout: 1000 });
+    }).toPass({ timeout: 20_000 });
     await press(page, 10, 37);
     await expect(page.getByRole("group", { name: "Dimension" })).toContainText("Measures 10 mm");
     await page.keyboard.press("Escape");
