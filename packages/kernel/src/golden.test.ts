@@ -67,6 +67,7 @@ import {
 } from "./occt/surfaces";
 import { recognise } from "./recognise";
 import { extent, pickProfiles, startDistance, upToDistance, splineSeg, type PrismSpec, type ProfileSeg } from "./extrude";
+import { thinLines, thinProfiles, type ThinSide } from "./thin";
 import { createRequire } from "node:module";
 import { parse } from "opentype.js";
 import { Draft, drawCircle, fitSpline, layoutText, newSketch, splinePieces, type GlyphFont, type PathCommand, type Sketch } from "@bettercad/sketch";
@@ -266,6 +267,12 @@ const XYat = (z: number) => ({ ...XY, origin: [0, 0, z] }) as PrismSpec["frame"]
 /** A square centred on the frame's origin. */
 const centred = (w: number) => rectAt(-w / 2, -w / 2, w, w);
 const square = (w: number) => ({ outer: centred(w), holes: [] as ProfileSeg[][], area: w * w });
+/** Walls along shapes' outlines, as Extrude's Thin option makes them (#1061). */
+const thinned = (shapes: PrismSpec["profiles"], thickness: number, side: ThinSide): PrismSpec["profiles"] => {
+  const out = thinProfiles(shapes, { thickness, side });
+  if (typeof out === "string") throw new Error(out);
+  return out;
+};
 
 /** The first face of a shape that is round, or else flat with its outward normal nearest `dir`. */
 /** One edge of a surface's open boundary, numbered as `elements` lists edges. */
@@ -549,6 +556,48 @@ const cases: Record<string, (oc: OC) => TopoDS_Shape> = {
       to: 10,
       taper: 5,
     }),
+  // Extrude's Thin option (#1061): a 2 mm wall inside a 20 mm square, a 1 mm wall centred on a slot's outline, and a
+  // plate with a hole walled outside, so the hole gets a ring of its own.
+  "extrude-thin-square": (oc) => prismOf(oc, { frame: XY, profiles: thinned([square(20)], 2, "inside"), from: 0, to: 10 }),
+  "extrude-thin-slot": (oc) =>
+    prismOf(oc, {
+      frame: XY,
+      profiles: thinned(
+        [
+          {
+            outer: [
+              { kind: "line", a: [0, 0], b: [20, 0] },
+              { kind: "arc", a: [20, 0], m: [25, 5], b: [20, 10] },
+              { kind: "line", a: [20, 10], b: [0, 10] },
+              { kind: "arc", a: [0, 10], m: [-5, 5], b: [0, 0] },
+            ],
+            holes: [],
+            area: 0,
+          },
+        ],
+        1,
+        "centre",
+      ),
+      from: 0,
+      to: 5,
+    }),
+  "extrude-thin-holed": (oc) =>
+    prismOf(oc, {
+      frame: XY,
+      profiles: thinned([{ ...square(20), holes: [[{ kind: "circle", c: [0, 0], r: 4 }]] }], 1.5, "outside"),
+      from: 0,
+      to: 8,
+    }),
+  // Thin along open lines (#1061): an L of a line and an arc, the wall on its left, 1.5 mm thick, square at both ends.
+  "extrude-thin-lines": (oc) => {
+    const run: ProfileSeg[] = [
+      { kind: "line", a: [0, 0], b: [20, 0] },
+      { kind: "arc", a: [20, 0], m: [20 + 10 * Math.SQRT1_2, 10 - 10 * Math.SQRT1_2], b: [30, 10] },
+    ];
+    const walls = thinLines(run, { thickness: 1.5, side: "inside" });
+    if (typeof walls === "string") throw new Error(walls);
+    return prismOf(oc, { frame: XY, profiles: walls, from: 0, to: 6 });
+  },
   // Loft (#399): a 20 mm square to a 10 mm one 10 mm above, straight sides (a frustum); a square to a circle, smooth;
   // a square tube to a smaller one; three shapes; a loft cut through a block.
   "loft-frustum": (oc) =>

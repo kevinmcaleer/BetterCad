@@ -80,7 +80,7 @@ export function SketchPanel({ s }: { s: SketchSession }) {
                 </span>
               }
             >
-              This sketch has no closed shape yet, so it can't be extruded. The red rings show where it's open.
+              This sketch has no closed shape yet, so it can only be extruded as a thin wall. The red rings show where it's open.
             </Banner>
           )}
           {!s.gapsOn && (

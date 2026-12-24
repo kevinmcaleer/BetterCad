@@ -186,7 +186,7 @@ test("an open shape asks before finishing", async ({ page }) => {
   await click(page, 20, 0);
   await page.keyboard.press("Escape");
   await page.getByRole("toolbar", { name: "Sketch tools" }).getByRole("button", { name: "Finish sketch" }).click();
-  await expect(page.getByText("This sketch has no closed shape yet, so it can't be extruded.")).toBeVisible();
+  await expect(page.getByText("This sketch has no closed shape yet, so it can only be extruded as a thin wall.")).toBeVisible();
   await page.getByRole("button", { name: "Finish anyway" }).click();
   await expect(page.getByRole("toolbar", { name: "Model tools" })).toBeVisible();
 });

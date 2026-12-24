@@ -3,6 +3,7 @@
  * It is plain JSON with no DOM, three.js or OCCT types, so the app, the kernel worker and Node tests share it. The
  * app's history store keeps immutable revisions of it for undo; the worker turns a revision into solids.
  */
+import { thinLines, thinProfiles, type ThinSide } from "./thin";
 import type { Drawing } from "./drawing";
 import type { ElectronicsDesign } from "@bettercad/electronics";
 import { boardSolid } from "@bettercad/electronics/pcb/solid";
@@ -111,6 +112,7 @@ import {
 } from "./extrude";
 
 export * from "./extrude";
+export * from "./thin";
 export * from "./construct";
 export * from "./pattern";
 export * from "./track";
@@ -596,6 +598,15 @@ export interface ExtrudeFeature extends FeatureBase {
   operation: ExtrudeOperation;
   /** A new body made as a surface (#870): the walls the shape sweeps, with no end caps. */
   surface?: true;
+  /** A wall along each shape's outline instead of the filled shape (#1061): inside it, outside it or half each way. */
+  thin?: ThinSide;
+  /** The wall's thickness for `thin`, mm; may be a parameter. */
+  thickness?: number;
+  /**
+   * With `thin`, sketch lines and arcs to build a wall on, end to end (#1061). "inside" puts the wall on their left as
+   * they run from their first end, "outside" on their right.
+   */
+  lines?: string[];
   /** The part joined to, cut or intersected (not for "new"). The first of `targets` when there are several. */
   target?: string;
   /** Every body it cuts or intersects (Join takes the first). Missing in older files: `target` alone. */
@@ -2055,12 +2066,27 @@ export function build(doc: ModelDoc, upTo = doc.features.length): Build {
           failed.set(f.id, "Its sketch is gone or comes later on the timeline");
           break;
         }
-        const { shapes, lost, picked } = pickProfiles(sk, f.seeds, f.texts, f.split);
-        if (!shapes.length) {
+        const { shapes, lost, picked: regionsPicked } = pickProfiles(sk, f.seeds, f.texts, f.split);
+        // Thin along open lines (#1061): a wall on the picked run of lines and arcs.
+        let lineWalls: ProfileShape[] = [];
+        if (f.thin && !f.surface && f.lines?.length) {
+          const run = pathSegs(sk, f.lines);
+          const w =
+            typeof run === "string"
+              ? run.replace("Pick the lines and arcs of a path to sweep along", "Pick the lines for the wall")
+              : thinLines(run, { side: f.thin, thickness: f.thickness ?? 1 });
+          if (typeof w === "string") {
+            failed.set(f.id, w);
+            break;
+          }
+          lineWalls = w;
+        }
+        if (!shapes.length && !lineWalls.length) {
           failed.set(f.id, "The shapes it extruded are no longer closed. Close them in the sketch, or edit the extrude.");
           break;
         }
         if (lost) failed.set(f.id, `${lost === 1 ? "One shape" : `${lost} shapes`} it extruded ${lost === 1 ? "is" : "are"} no longer closed`);
+        const picked = regionsPicked.length ? regionsPicked : lineWalls.map((w) => ({ points: w.outer.flatMap(segPoints) }));
         let side = f.direction;
         let distance = f.distance;
         // Where it starts along the normal: the sketch's plane unless a start is set.
@@ -2104,9 +2130,16 @@ export function build(doc: ModelDoc, upTo = doc.features.length): Build {
           break;
         }
         const span = extent(side, distance, f.distance2, all);
+        // Thin (#1061): a wall along each shape's outline instead of the filled shape.
+        const thinned = f.thin && !f.surface ? thinProfiles(shapes, { side: f.thin, thickness: f.thickness ?? 1 }) : shapes;
+        if (typeof thinned === "string") {
+          failed.set(f.id, thinned);
+          break;
+        }
+        const walls = [...thinned, ...lineWalls];
         const spec: PrismSpec = {
           frame: planeFrame(sk.plane),
-          profiles: shapes,
+          profiles: walls,
           from: span.from + start,
           to: span.to + start,
           ...(f.taper ? { taper: f.taper, base: start } : {}),
@@ -3489,6 +3522,9 @@ export type ExtrudeParams = Pick<
   | "direction"
   | "distance2"
   | "taper"
+  | "thin"
+  | "thickness"
+  | "lines"
   | "extent"
   | "to"
   | "start"

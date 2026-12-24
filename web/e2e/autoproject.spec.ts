@@ -90,7 +90,7 @@ test("the Dimension tool sizes to a model edge, bringing it into the sketch", as
 
   // A sketch on the ground beside the box: nothing comes in until it is used.
   await page.keyboard.press("k");
-  await ed.view.clickUntil(32, 26, 0, ed.sketchTools);
+  await ed.view.clickUntil(26, 8, 0, ed.sketchTools);
   await expect(ed.said("Sketching on the XY plane. Enter finishes.")).toBeVisible();
   await page.waitForTimeout(800);
   await circle(ed, 30, 5, 0);

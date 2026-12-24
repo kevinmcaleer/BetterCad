@@ -1,6 +1,6 @@
 import { Button, FeatureCheck, FeaturePanel, FeaturePicker, FeatureRow, MenuButton, NumberField, PanelNote, type MenuEntry, type Scope } from "@bettercad/ui";
 import type { Part } from "../state/document";
-import { refText, throughAllAllowed, type AxisRef, type ExtrudeStart } from "../state/document";
+import { refText, throughAllAllowed, type AxisRef, type ExtrudeStart, type ThinSide } from "../state/document";
 import { DIRECTIONS, EXTENTS, OPERATIONS, type ExtrudeSession } from "./useExtrude";
 
 /**
@@ -39,6 +39,8 @@ export function ExtrudeBar({ x, parts, error, scope }: { x: ExtrudeSession; part
     ? `The bodies it ${f.operation === "cut" ? "cuts" : "intersects"}. Click bodies in the view or the browser to add or take them out.`
     : "The body it changes. Click a body in the view or the browser to pick it.";
 
+  /** A thin wall on lines alone, with no closed shape (#1061). */
+  const onLines = f.type === "extrude" && !!f.lines?.length && !f.seeds.length && !f.texts?.length;
   const profile = (
     <>
       <FeaturePicker
@@ -46,7 +48,8 @@ export function ExtrudeBar({ x, parts, error, scope }: { x: ExtrudeSession; part
         count={x.picked}
         empty="Pick shapes"
         picking={x.pickingShapes}
-        title={`The closed shapes it ${x.kind === "revolve" ? "turns" : "pushes"}. Pick them again in the view, or clear them and start over.`}
+        named={onLines ? "1 line" : undefined}
+        title={`The closed shapes it ${x.kind === "revolve" ? "turns" : "pushes"}${f.type === "extrude" && f.thin ? ", and the lines a thin wall runs along" : ""}. Pick them again in the view, or clear them and start over.`}
         entries={[
           { id: "pick", label: "Pick in the view", checked: x.pickingShapes, onSelect: () => x.repickShapes() },
           { id: "clear", label: "Clear and pick again", onSelect: () => x.repickShapes(true) },
@@ -249,6 +252,39 @@ export function ExtrudeBar({ x, parts, error, scope }: { x: ExtrudeSession; part
             onCommit={(v) => x.change({ taper: v || undefined })}
           />
         )}
+        {f.thin && !f.surface && (
+          <PanelNote>{onLines ? "Click lines and arcs to add them to the wall or take them out." : "Click lines too to stand a wall on them."}</PanelNote>
+        )}
+        {!f.surface && (
+          <FeatureRow label="Thin">
+            <span role="group" aria-label="Thin" className="bc-segmented">
+              {(onLines ? THIN_LINES : THIN).map((o) => (
+                <Button
+                  key={o.id}
+                  label={o.label}
+                  title={o.title}
+                  on={(f.thin ?? "off") === o.id}
+                  disabled={o.id === "off" && onLines}
+                  onClick={() => x.change(o.id === "off" ? { thin: undefined, lines: undefined } : { thin: o.id, thickness: f.thickness ?? 2 })}
+                />
+              ))}
+            </span>
+          </FeatureRow>
+        )}
+        {f.thin && !f.surface && (
+          <NumberField
+            id="bc-ex-thickness"
+            label="Thickness"
+            value={f.thickness ?? 2}
+            min={0}
+            scope={scope}
+            onChange={(v) => x.change({ thickness: v })}
+            onCommit={(v, expr) => {
+              x.change({ thickness: v });
+              x.setFieldExpr("thickness", expr);
+            }}
+          />
+        )}
       </>
     );
   }
@@ -295,6 +331,22 @@ export function ExtrudeBar({ x, parts, error, scope }: { x: ExtrudeSession; part
     </FeaturePanel>
   );
 }
+
+/** Thin (#1061): a wall along the shape's outline instead of the filled shape, and which side of the outline it goes. */
+const THIN: { id: "off" | ThinSide; label: string; title: string }[] = [
+  { id: "off", label: "Off", title: "Fill the shape" },
+  { id: "inside", label: "Inside", title: "A wall along the outline, inside the shape" },
+  { id: "centre", label: "Centre", title: "A wall along the outline, half inside and half outside" },
+  { id: "outside", label: "Outside", title: "A wall along the outline, outside the shape" },
+];
+
+/** Thin on lines alone: which side of them the wall goes, as they run from their first end. Off would leave nothing. */
+const THIN_LINES: { id: "off" | ThinSide; label: string; title: string }[] = [
+  { id: "off", label: "Off", title: "Lines alone can't be filled. Pick a closed shape to turn Thin off." },
+  { id: "inside", label: "One side", title: "The wall on one side of the lines" },
+  { id: "centre", label: "Centre", title: "The wall centred on the lines" },
+  { id: "outside", label: "Other side", title: "The wall on the other side of the lines" },
+];
 
 const STARTS: { id: ExtrudeStart; label: string; title: string }[] = [
   { id: "profile", label: "Profile plane", title: "Start on the sketch's plane" },

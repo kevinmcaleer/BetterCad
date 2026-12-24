@@ -69,7 +69,7 @@ test("extrude a sketched rectangle into a body", async ({ page }) => {
 
   // E, click inside the shape, type the distance, Enter.
   await page.keyboard.press("e");
-  await expect(page.getByText("Click inside a closed sketch shape to extrude it.").first()).toBeVisible();
+  await expect(page.getByText("Click inside a closed sketch shape to extrude it, or a line to stand a wall on it.").first()).toBeVisible();
   const distance = page.getByRole("textbox", { name: "Distance" });
   await pickShape(page, 0, 0, distance);
   await expect(distance).toBeFocused();
@@ -341,4 +341,39 @@ test("extrude a sketched rectangle as a surface", async ({ page }) => {
   await page.getByRole("treeitem", { name: /Body 1/ }).click();
   // No inside: the solid would hold 7,200 mm³.
   await expect(page.getByText("0 mm³", { exact: true })).toBeVisible({ timeout: 20_000 });
+});
+
+test("stand a thin wall on two sketch lines (#1061)", async ({ page }) => {
+  await page.goto("/");
+  await page.evaluate(() => (window as unknown as View).__bcView.preset("top"));
+  await page.waitForTimeout(1200);
+
+  // An L of two lines: 20 mm along x, then 15 mm up.
+  await startSketch(page, 20, 20);
+  await page.waitForTimeout(800);
+  // A new sketch starts with Line armed.
+  await click(page, -10, 0);
+  await click(page, 10, 0);
+  await click(page, 10, 15);
+  await page.keyboard.press("Escape");
+  await page.keyboard.press("Enter");
+  // It has no closed shape, which is fine for a wall.
+  await page.getByRole("button", { name: "Finish anyway" }).click();
+  await expect(page.getByText("Finished Sketch 1")).toBeVisible();
+
+  // E, click a line: there is no closed shape, so it starts a thin wall on it. Then the other line joins it.
+  await page.keyboard.press("e");
+  const distance = page.getByRole("textbox", { name: "Distance" });
+  await pickShape(page, 0, 0, distance);
+  const thin = page.getByRole("group", { name: "Thin" });
+  await expect(thin.getByRole("button", { name: "Centre" })).toHaveAttribute("aria-pressed", "true");
+  await click(page, 10, 8);
+  await expect(page.getByText("2 selected")).toBeVisible();
+  await distance.fill("12");
+  await distance.press("Enter");
+  await expect(page.getByText("Extruded a wall on 2 lines 12 mm")).toBeVisible();
+
+  // A 2 mm wall centred on 35 mm of lines, 12 mm tall.
+  await page.getByRole("treeitem", { name: /Body 1/ }).click();
+  await expect(page.getByText("840 mm³")).toBeVisible({ timeout: 20_000 });
 });
