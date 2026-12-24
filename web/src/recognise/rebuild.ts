@@ -1,4 +1,4 @@
-import { Draft, planeFrame, profiles, regions, type Frame, type Sketch, type Vec2, type WorldPlane } from "@bettercad/sketch";
+import { Draft, newSketch, planeFrame, profiles, regions, type Frame, type Sketch, type Vec2, type WorldPlane } from "@bettercad/sketch";
 import { autoCandidates, keepUseful, traceCurves, type Solved } from "@bettercad/sketch/auto";
 import { addExtrude, addSketch, newId, profileAt, seedOf, setLook, updateSketch, type ModelDoc } from "@bettercad/kernel/document";
 import { fitOutlines, sectionOutlines, type Fitted, type Outline, type SectionMesh } from "../sketch/meshSection";
@@ -508,7 +508,7 @@ const tidy = (v: number) => Math.round(v * 1000) / 1000 + 0;
  * (each circle's diameter, each arc's radius, each line's length) and one fixed corner, each kept only where it takes
  * away a degree of freedom, so the sketch ends as constrained as its shape allows and nothing is said twice.
  */
-export function rebuiltSketch(base: Sketch, pieces: Fitted[], solve: (s: Sketch) => Solved): { sketch: Sketch; seeds: Vec2[]; dof: number } {
+export function rebuiltSketch(base: Sketch, pieces: Fitted[], solve: (s: Sketch) => Solved): Drawn {
   const traced = traceCurves(base, pieces);
   let sketch = keepUseful(solve, traced.sketch, autoCandidates(traced.sketch, traced.ids)).sketch;
   let dof = solve(sketch).dof;
@@ -555,12 +555,77 @@ export function rebuiltSketch(base: Sketch, pieces: Fitted[], solve: (s: Sketch)
     d.dimension("length", [l.id], tidy(l.len));
     keep(d.done().sketch);
   }
+  // What is still loose is placed from the corner, across and up: a pocket or an island that touches nothing else,
+  // a sloping line's far end. Plain sizes, but they hold the sketch, and each can be changed.
+  // One point of each run of joined curves first: placing that is most often all a loose run needs.
+  const run = new Map<string, string>();
+  const head = (id: string): string => {
+    const up = run.get(id);
+    if (up === undefined || up === id) return id;
+    const top = head(up);
+    run.set(id, top);
+    return top;
+  };
+  for (const e of curves) {
+    const ends = e.kind === "line" ? [e.a, e.b] : e.kind === "arc" ? [e.a, e.b, e.c] : [];
+    for (const q of ends.slice(1)) run.set(head(q), head(ends[0]!));
+  }
+  const firsts = new Set<string>();
+  const byId = new Map(points.map((q) => [q.id, q]));
+  // Then the ends that lengths and radii leave loose: where an arc starts and stops, and the ends of sloping lines.
+  const loose = curves.flatMap((e) => {
+    if (e.kind === "arc") return [e.a, e.b];
+    if (e.kind !== "line") return [];
+    const [a, b] = [xy(e.a), xy(e.b)];
+    return Math.abs(a[0] - b[0]) > 1e-6 && Math.abs(a[1] - b[1]) > 1e-6 ? [e.a, e.b] : [];
+  });
+  const order = [
+    ...points.filter((q) => !firsts.has(head(q.id)) && !!firsts.add(head(q.id))),
+    ...loose.flatMap((id) => (byId.has(id) ? [byId.get(id)!] : [])),
+    ...points,
+  ];
+  if (corner)
+    for (const q of order) {
+      if (!dof) break;
+      if (q.id === corner.id) continue;
+      for (const kind of ["distanceX", "distanceY"] as const) {
+        if (!dof) break;
+        const far = Math.abs(kind === "distanceX" ? q.x - corner.x : q.y - corner.y);
+        if (far < 1e-6) continue;
+        const d = new Draft(sketch);
+        d.dimension(kind, [corner.id, q.id], tidy(far));
+        keep(d.done().sketch);
+      }
+    }
   // What Extrude fills: the regions inside the outline and outside its holes.
   const solid = profiles(sketch).profiles;
   const seeds = regions(sketch, { split: true })
     .map(seedOf)
     .filter((s) => profileAt(solid, s));
   return { sketch, seeds, dof };
+}
+
+/** A rebuilt sketch: its curves, constraints and sizes, where Extrude fills it, and the freedom it has left. */
+export interface Drawn {
+  sketch: Sketch;
+  seeds: Vec2[];
+  dof: number;
+}
+
+/**
+ * Draws every sketch of a rebuild ahead of adding the steps, one at a time with a pause between, so the page can say
+ * how far it has got: a busy outline takes a few seconds to hold with sizes. In `addRebuilt`'s order: layers, then
+ * side cuts.
+ */
+export async function drawRebuilt(flat: FlatSided, solve: (s: Sketch) => Solved, onStep?: (now: number, of: number) => void): Promise<Drawn[]> {
+  const all = [...flat.layers, ...flat.cuts];
+  const out: Drawn[] = [];
+  for (const [i, one] of all.entries()) {
+    onStep?.(i + 1, all.length);
+    await new Promise((r) => setTimeout(r, 0));
+    out.push(rebuiltSketch(newSketch(), one.pieces, solve));
+  }
+  return out;
 }
 
 /**
@@ -574,7 +639,16 @@ export function addRebuilt(
   flat: FlatSided,
   solve: (s: Sketch) => Solved,
   part: { id: string; name: string },
+  drawn?: Drawn[],
 ): { doc: ModelDoc; body: string; dof: number } | string {
+  // A sketch drawn ahead goes onto the step's own sketch, which carries its plane and name.
+  let used = 0;
+  const draw = (base: Sketch, pieces: Fitted[]): Drawn => {
+    const ready = drawn?.[used++];
+    return ready
+      ? { ...ready, sketch: { ...base, entities: ready.sketch.entities, constraints: ready.sketch.constraints, dimensions: ready.sketch.dimensions } }
+      : rebuiltSketch(base, pieces, solve);
+  };
   const body = newId();
   let d = doc;
   let next = at;
@@ -589,7 +663,7 @@ export function addRebuilt(
     d = addSketch(d, { kind: "world", plane: flat.plane, offset: tidy(layer.offset) }, sketchId, step());
     const made = d.features.find((f) => f.id === sketchId);
     if (made?.type !== "sketch") return "The sketch could not be made";
-    const built = rebuiltSketch(made.sketch, layer.pieces, solve);
+    const built = draw(made.sketch, layer.pieces);
     if (!built.seeds.length) return "The outline did not close, so there is nothing to extrude";
     dof += built.dof;
     d = updateSketch(d, sketchId, () => built.sketch);
@@ -614,7 +688,7 @@ export function addRebuilt(
     d = addSketch(d, { kind: "world", plane: cut.plane, offset: tidy(cut.offset) }, sketchId, step());
     const made = d.features.find((f) => f.id === sketchId);
     if (made?.type !== "sketch") return "The sketch could not be made";
-    const built = rebuiltSketch(made.sketch, cut.pieces, solve);
+    const built = draw(made.sketch, cut.pieces);
     if (!built.seeds.length) return "A side cut's outline did not close, so it cannot be cut";
     dof += built.dof;
     d = updateSketch(d, sketchId, () => built.sketch);

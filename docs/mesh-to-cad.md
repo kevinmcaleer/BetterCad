@@ -59,6 +59,12 @@ The layers are then read from the mesh with those faces taken out, and each gap 
 
 The proof is by points, since the cuts' volumes are not simple to add up: up to 400 points scattered through the part's box must fall inside or outside the rebuilt shape just as they do the mesh, with no more than one in a hundred out. When more than one axis fits, the one with the fewest side cuts wins, then the fewest layers, then the thinnest. Up to 12 side cuts.
 
+### Sizes that hold the sketch
+
+Each sketch is held all the way: diameters and radii first, then where each hole is from the lowest, leftmost corner, then lengths. What those leave loose (a pocket that touches nothing else, the ends of an arc or a sloping line) is placed across and up from the same corner. A busy outline takes a few seconds to hold, so the sketches are drawn one at a time and the panel says "Drawing sketch 3 of 10".
+
+Tried on real files: a machined block with 8 levels, a cross hole and a chamfer (10 sketches, about 10 seconds), a 356 mm tray with 22 holes, and a stepped cube all come back with the mesh's volume. Parts with cones, countersinks or blended fillet corners are turned away.
+
 Not done yet: parts that lie at an angle to the world's axes, faces that lean two ways at once (a cone, a sloped pocket floor), a chamfer on a step that does not reach the part's bounding box, chamfered or filleted rims as Chamfer and Fillet steps, and round holes as Hole steps instead of circles in the sketch.
 
 ## How it works
