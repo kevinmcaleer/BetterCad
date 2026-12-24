@@ -42,4 +42,5 @@ from the same CC0 set test rebuilding Fusion's steps (`packages/f3d/src/rebuild.
 `combine_join_then_fillet`, `extrude_cut_taper_one_sided`, `fillet_three_edges_at_corner` and `region_D`; and three for patterns:
 `sym_q3_both` (a 3 × 3 pattern run both ways), `circular_compute_optimized` (round an axis off the origin) and
 `combine_pattern_copies` (a pattern of bodies, then combined); and two for components: `occurrence_creation_placements`
-(four components, three of them moved) and `timeline_marker_after_occurrence` (a rolled-back timeline marker).
+(four components, three of them moved) and `timeline_marker_after_occurrence` (a rolled-back timeline marker); and `thin_extrude_center`, a thin extrude centred on
+its outline (#1061).

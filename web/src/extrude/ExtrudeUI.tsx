@@ -1,6 +1,6 @@
 import { Button, FeatureCheck, FeaturePanel, FeaturePicker, FeatureRow, MenuButton, NumberField, PanelNote, type MenuEntry, type Scope } from "@bettercad/ui";
 import type { Part } from "../state/document";
-import { refText, throughAllAllowed, type AxisRef, type ExtrudeStart } from "../state/document";
+import { refText, throughAllAllowed, type AxisRef, type ExtrudeStart, type ThinSide } from "../state/document";
 import { DIRECTIONS, EXTENTS, OPERATIONS, type ExtrudeSession } from "./useExtrude";
 
 /**
@@ -249,6 +249,35 @@ export function ExtrudeBar({ x, parts, error, scope }: { x: ExtrudeSession; part
             onCommit={(v) => x.change({ taper: v || undefined })}
           />
         )}
+        {!f.surface && (
+          <FeatureRow label="Thin">
+            <span role="group" aria-label="Thin" className="bc-segmented">
+              {THIN.map((o) => (
+                <Button
+                  key={o.id}
+                  label={o.label}
+                  title={o.title}
+                  on={(f.thin ?? "off") === o.id}
+                  onClick={() => x.change(o.id === "off" ? { thin: undefined } : { thin: o.id, thickness: f.thickness ?? 2 })}
+                />
+              ))}
+            </span>
+          </FeatureRow>
+        )}
+        {f.thin && !f.surface && (
+          <NumberField
+            id="bc-ex-thickness"
+            label="Thickness"
+            value={f.thickness ?? 2}
+            min={0}
+            scope={scope}
+            onChange={(v) => x.change({ thickness: v })}
+            onCommit={(v, expr) => {
+              x.change({ thickness: v });
+              x.setFieldExpr("thickness", expr);
+            }}
+          />
+        )}
       </>
     );
   }
@@ -295,6 +324,14 @@ export function ExtrudeBar({ x, parts, error, scope }: { x: ExtrudeSession; part
     </FeaturePanel>
   );
 }
+
+/** Thin (#1061): a wall along the shape's outline instead of the filled shape, and which side of the outline it goes. */
+const THIN: { id: "off" | ThinSide; label: string; title: string }[] = [
+  { id: "off", label: "Off", title: "Fill the shape" },
+  { id: "inside", label: "Inside", title: "A wall along the outline, inside the shape" },
+  { id: "centre", label: "Centre", title: "A wall along the outline, half inside and half outside" },
+  { id: "outside", label: "Outside", title: "A wall along the outline, outside the shape" },
+];
 
 const STARTS: { id: ExtrudeStart; label: string; title: string }[] = [
   { id: "profile", label: "Profile plane", title: "Start on the sketch's plane" },

@@ -124,6 +124,26 @@ describe("ExtrudeBar", () => {
     expect(screen.queryByRole("textbox", { name: "Taper (°)" })).toBeNull();
   });
 
+  it("makes a wall along the outline when Thin is on, inside, centred or outside (#1061)", async () => {
+    const x = session({ operation: "new" });
+    const { rerender } = render(<ExtrudeBar x={x} parts={parts} />);
+    const thin = within(screen.getByRole("group", { name: "Thin" }));
+    expect(thin.getByRole("button", { name: "Off" })).toHaveAttribute("aria-pressed", "true");
+    expect(screen.queryByRole("textbox", { name: /Thickness/ })).toBeNull();
+    await userEvent.click(thin.getByRole("button", { name: "Inside" }));
+    expect(x.change).toHaveBeenCalledWith({ thin: "inside", thickness: 2 });
+
+    const y = session({ operation: "new", thin: "outside", thickness: 3 });
+    rerender(<ExtrudeBar x={y} parts={parts} />);
+    const thickness = screen.getByRole("textbox", { name: /Thickness/ });
+    expect(thickness).toHaveValue("3");
+    await userEvent.clear(thickness);
+    await userEvent.type(thickness, "1.5{Enter}");
+    expect(y.change).toHaveBeenCalledWith({ thickness: 1.5 });
+    await userEvent.click(within(screen.getByRole("group", { name: "Thin" })).getByRole("button", { name: "Off" }));
+    expect(y.change).toHaveBeenCalledWith({ thin: undefined });
+  });
+
   it("starts the arrow and the drag ghost where the extrude starts", () => {
     const f = session({ distance: 5, direction: "one" }).feature!;
     const frame = { origin: [0, 0, 0] as [number, number, number], x: [1, 0, 0] as [number, number, number], normal: [0, 0, 1] as [number, number, number] };

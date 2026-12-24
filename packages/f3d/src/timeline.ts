@@ -74,6 +74,9 @@ export interface PlannedExtrude {
   startOffset?: number;
   /** Degrees each side leans in. */
   taper?: number;
+  /** A wall along the outlines instead of the filled shapes, and how thick (#1061). */
+  thin?: "inside" | "outside" | "centre";
+  thickness?: number;
   operation: "new" | "join" | "cut";
   /** Fusion's body for a new body, or the bodies it joins or cuts, by Fusion's body id. */
   body?: string;
@@ -194,7 +197,8 @@ function extrudeOf(
   newBody: () => string,
 ): PlannedExtrude[] | string {
   const v = (f.definition?.operation?.value ?? {}) as Record<string, any>; // eslint-disable-line @typescript-eslint/no-explicit-any
-  if (v.output?.body?.kind !== "solid") return "only solid extrudes are rebuilt yet";
+  const out = v.output?.body ?? {};
+  if (out.kind !== "solid" && out.kind !== "thin") return "only solid extrudes are rebuilt yet";
   if (v.direction?.kind !== "profile_normal") return "it runs along something other than the sketch's normal";
 
   // The shapes: each pick is a region of one sketch, by the curves round it.
@@ -296,6 +300,20 @@ function extrudeOf(
     taper = t.value * DEG;
   }
 
+  // Thin (#1061): a wall along the shapes' outlines, inside, outside or centred on them.
+  let thin: { side: "inside" | "outside" | "centre"; thickness: number; expr?: string } | undefined;
+  if (out.kind === "thin") {
+    if (out.start) return "its wall goes a different way at each side, which BetterCad can't rebuild yet";
+    if (picks.some((p) => p.kind !== "sketch_region")) return "its wall runs along open lines, which BetterCad can't rebuild yet";
+    const k = out.thickness ?? {};
+    const side = k.kind === "symmetric" ? "centre" : k.value?.side?.kind;
+    if (side !== "inside" && side !== "outside" && side !== "centre") return "its wall's side isn't one BetterCad can rebuild yet";
+    const d = dimension((k.kind === "symmetric" ? k.value : k.value?.value) as CadDimension, params, c);
+    if (!d || !(d.value > 0)) return "its wall's thickness can't be read";
+    thin = { side, thickness: d.value };
+    if (d.expr) exprs = { ...exprs, thickness: d.expr };
+  }
+
   const b = v.output?.boolean ?? {};
   let operation: PlannedExtrude["operation"];
   let targets: string[] = [];
@@ -321,6 +339,7 @@ function extrudeOf(
     ...(through ? { all: true } : {}),
     ...(Math.abs(startOffset) > 1e-9 ? { startOffset } : {}),
     ...(taper ? { taper } : {}),
+    ...(thin ? { thin: thin.side, thickness: thin.thickness } : {}),
     operation,
     ...(operation === "new" ? { body: newBody() } : {}),
     targets,

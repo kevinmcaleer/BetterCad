@@ -3,6 +3,7 @@
  * It is plain JSON with no DOM, three.js or OCCT types, so the app, the kernel worker and Node tests share it. The
  * app's history store keeps immutable revisions of it for undo; the worker turns a revision into solids.
  */
+import { thinProfiles, type ThinSide } from "./thin";
 import type { Drawing } from "./drawing";
 import type { ElectronicsDesign } from "@bettercad/electronics";
 import { boardSolid } from "@bettercad/electronics/pcb/solid";
@@ -111,6 +112,7 @@ import {
 } from "./extrude";
 
 export * from "./extrude";
+export * from "./thin";
 export * from "./construct";
 export * from "./pattern";
 export * from "./track";
@@ -596,6 +598,10 @@ export interface ExtrudeFeature extends FeatureBase {
   operation: ExtrudeOperation;
   /** A new body made as a surface (#870): the walls the shape sweeps, with no end caps. */
   surface?: true;
+  /** A wall along each shape's outline instead of the filled shape (#1061): inside it, outside it or half each way. */
+  thin?: ThinSide;
+  /** The wall's thickness for `thin`, mm; may be a parameter. */
+  thickness?: number;
   /** The part joined to, cut or intersected (not for "new"). The first of `targets` when there are several. */
   target?: string;
   /** Every body it cuts or intersects (Join takes the first). Missing in older files: `target` alone. */
@@ -2104,9 +2110,15 @@ export function build(doc: ModelDoc, upTo = doc.features.length): Build {
           break;
         }
         const span = extent(side, distance, f.distance2, all);
+        // Thin (#1061): a wall along each shape's outline instead of the filled shape.
+        const walls = f.thin && !f.surface ? thinProfiles(shapes, { side: f.thin, thickness: f.thickness ?? 1 }) : shapes;
+        if (typeof walls === "string") {
+          failed.set(f.id, walls);
+          break;
+        }
         const spec: PrismSpec = {
           frame: planeFrame(sk.plane),
-          profiles: shapes,
+          profiles: walls,
           from: span.from + start,
           to: span.to + start,
           ...(f.taper ? { taper: f.taper, base: start } : {}),
@@ -3489,6 +3501,8 @@ export type ExtrudeParams = Pick<
   | "direction"
   | "distance2"
   | "taper"
+  | "thin"
+  | "thickness"
   | "extent"
   | "to"
   | "start"
