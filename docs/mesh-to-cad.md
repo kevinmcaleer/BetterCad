@@ -49,7 +49,17 @@ A part with more than one thickness, such as a base with a block on it, or a pla
 
 The levels are the part's flat faces square to the axis (those with at least a thousandth of all its level area, so a sliver does not count). Between each pair the three cuts must agree as above, and the layers' volumes must add up to the mesh's. Up to eight layers. When more than one axis fits, the one with the fewest layers wins, then the thinnest: an L-shaped bar is one outline pushed along its length, not two blocks stacked.
 
-Not done yet: parts that lie at an angle to the world's axes, parts with features on more than one side (a stepped part with a hole through its side is turned away), chamfered or filleted rims as their own steps, and round holes as Hole steps instead of circles in the sketch.
+### Features on the sides
+
+A hole drilled across the part, or an edge chamfered or rounded along its length, is no part of the outline seen from above. Each comes back as its own sketch, on the plane square to the way it runs, and an Extrude that cuts it from the body after the layers. The panel says "8 flat outlines stacked, 35 mm tall, with 2 cuts from the side".
+
+How it reads them: faces that are neither level nor upright are side features. Each must run straight along one of the other two world axes, and the ones that touch are one feature. Its shadow on the plane square to that axis is its profile. A closed profile is a hole or pocket from the side. An open one must start and end on the part's bounding box: it is a corner cut away, and is closed round the outside of the box, a little past it so the cut clears the part. A cut that reaches the part's end carries on a little past it too.
+
+The layers are then read from the mesh with those faces taken out, and each gap they leave joined straight across, so each layer is the part as it stood before the cuts.
+
+The proof is by points, since the cuts' volumes are not simple to add up: up to 400 points scattered through the part's box must fall inside or outside the rebuilt shape just as they do the mesh, with no more than one in a hundred out. When more than one axis fits, the one with the fewest side cuts wins, then the fewest layers, then the thinnest. Up to 12 side cuts.
+
+Not done yet: parts that lie at an angle to the world's axes, faces that lean two ways at once (a cone, a sloped pocket floor), a chamfer on a step that does not reach the part's bounding box, chamfered or filleted rims as Chamfer and Fillet steps, and round holes as Hole steps instead of circles in the sketch.
 
 ## How it works
 

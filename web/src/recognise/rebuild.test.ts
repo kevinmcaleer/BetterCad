@@ -14,7 +14,7 @@ const solve = (s: Sketch) => solver.solve(s);
  * A closed mesh of a square plate, `size` across and `thick` deep, with a round hole of radius `r` through its middle:
  * 48 facets round the hole, as loose triangles wound outwards. `along` is the axis it is pushed along.
  */
-function plate(size = 40, thick = 6, r = 5, along: 0 | 1 | 2 = 2, taper = 1) {
+function plate(size = 40, thick = 6, r = 5, along: 0 | 1 | 2 = 2, taper = 1, ramp = 0) {
   const n = 48;
   const h = size / 2;
   const ring = (k: number, top: boolean): { in: number[]; out: number[] } => {
@@ -23,7 +23,9 @@ function plate(size = 40, thick = 6, r = 5, along: 0 | 1 | 2 = 2, taper = 1) {
     const reach = h / Math.max(Math.abs(c), Math.abs(s));
     const z = top ? thick : 0;
     const f = top ? taper : 1;
-    return { in: [r * c, r * s, z], out: [reach * c * f, reach * s * f, z] };
+    // A ramp cuts the +X side back at the top, from the bottom edge up: a chamfer the whole height of the plate.
+    const x = top && ramp ? Math.min(reach * c * f, h - ramp) : reach * c * f;
+    return { in: [r * c, r * s, z], out: [x, reach * s * f, z] };
   };
   const tris: number[][][] = [];
   for (let k = 0; k < n; k++) {
@@ -133,8 +135,55 @@ describe("Rebuild as a sketch and an extrude (#454)", () => {
     expect(onY.thickness).toBeCloseTo(6, 6);
   });
 
-  it("turns away a part whose sides lean", () => {
-    expect(flatSided(plate(40, 30, 5, 2, 0.8))).toBeNull();
+  it("turns away a part with a face that leans two ways at once", () => {
+    const [a, b, c, d] = [
+      [0, 0, 0],
+      [30, 0, 0],
+      [0, 30, 0],
+      [0, 0, 30],
+    ];
+    const positions = [a, c, b, a, b, d, a, d, c, b, c, d].flat();
+    expect(flatSided({ positions, indices: positions.map((_v, i) => i).slice(0, 12) })).toBeNull();
+  });
+
+  it("reads an edge cut away along its length as a cut from the side", () => {
+    // A plate with a hole down through it, and its +X side sloped back 4 mm at the top.
+    const flat = flatSided(plate(40, 6, 5, 2, 1, 4))!;
+    expect(flat.plane).toBe("XY");
+    expect(flat.layers).toHaveLength(1);
+    // The layer is the plate as it stood before the cut: square, with its hole.
+    expect(flat.layers[0]!.what).toBe("4 lines and 1 circle");
+    expect(flat.cuts).toHaveLength(1);
+    const cut = flat.cuts[0]!;
+    expect(cut.plane).toBe("XZ");
+    // The slope itself, closed round the outside of the part's corner.
+    expect(cut.pieces.every((f) => f.kind === "line")).toBe(true);
+    const slope = cut.pieces.find((f) => f.kind === "line" && Math.abs(f.a[0] - f.b[0]) > 1 && Math.abs(f.a[1] - f.b[1]) > 1);
+    if (slope?.kind !== "line") throw new Error("no slope");
+    expect([slope.a, slope.b].map((q) => q.map((v) => Math.round(v))).sort((p, q) => p[0]! - q[0]!)).toEqual([
+      [16, 6],
+      [20, 0],
+    ]);
+    // Right through, and a little past each end.
+    expect(cut.distance).toBeGreaterThan(40);
+  });
+
+  it("adds a cut from the side after the extrudes", () => {
+    const flat = flatSided(plate(40, 6, 5, 2, 1, 4))!;
+    const made = addRebuilt(newDoc(), undefined, flat, solve, { id: "mesh", name: "plate" });
+    if (typeof made === "string") throw new Error(made);
+    expect(made.doc.features.map((f) => f.type)).toEqual(["sketch", "extrude", "sketch", "extrude"]);
+    const last = made.doc.features[3]!;
+    if (last.type !== "extrude") throw new Error("no cut");
+    expect([last.operation, last.target]).toEqual(["cut", made.body]);
+    const on = made.doc.features[2]!;
+    expect(on.type === "sketch" && on.sketch.plane.kind === "world" ? on.sketch.plane.plane : null).toBe("XZ");
+  });
+
+  it("still turns away a plate whose sides all lean, as one outline", () => {
+    // Four leaning sides are four cuts from the side, which is how it comes back: never as a plain outline.
+    const flat = flatSided(plate(40, 30, 5, 2, 0.8));
+    expect(flat === null || flat.cuts.length > 0).toBe(true);
   });
 
   it("makes a sketch that is held all the way, with sizes to change", () => {

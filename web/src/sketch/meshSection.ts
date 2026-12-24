@@ -235,7 +235,11 @@ export const SECTION_LIMIT = 400;
 
 /** The fitted pieces of the cut of a body by the frame's plane, in the sketch's X and Y, and how to say what they are. */
 export function sectionFit(mesh: SectionMesh, frame: Frame, tol?: number): { pieces: Fitted[]; outlines: number; what: string } | null {
-  const outlines = sectionOutlines(mesh, frame);
+  return fitOutlines(sectionOutlines(mesh, frame), tol);
+}
+
+/** Outlines fitted with lines, arcs and circles, and what they are made of, for a message. Null when there are none. */
+export function fitOutlines(outlines: Outline[], tol?: number): { pieces: Fitted[]; outlines: number; what: string } | null {
   if (!outlines.length) return null;
   // Lines are held to a five-thousandth of the cut's size by default (0.01 mm on a 50 mm part): a mesh's flat faces
   // cut dead straight. Round runs get the slack their facets need on top (see `round`).
