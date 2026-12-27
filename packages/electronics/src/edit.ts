@@ -1,6 +1,6 @@
 import { key, onSegment, placeOnSheet, q } from "./geom";
 import { GRID } from "./basics";
-import { placedBox, tidy } from "./groups";
+import { groupBoxes, placedBox, tidy } from "./groups";
 import {
   eid,
   isPower,
@@ -76,24 +76,66 @@ export function placePart(
   return { design, part, symbol };
 }
 
-/** Where a new symbol can go on a sheet without landing on anything: to the right of what is there, on the grid. */
-export function freeSpotOnSheet(d: ElectronicsDesign, sheet: Sheet, def: ComponentDef): { x: number; y: number } {
+/** Room left round something new on a sheet, so its pins and labels are clear of its neighbours'. */
+const ROOM = 4 * GRID;
+/** A sheet's rows are at most this wide before a new part starts a row underneath. */
+const ROW = 200;
+
+/**
+ * Where a box of `w` by `h` can go on a sheet without landing on anything: the first clear spot, a few grid steps
+ * (`room`) from its neighbours, reading along rows from the top left of what is there, so new parts sit close to the rest
+ * and the sheet stays about as wide as it is, or `row` wide. Gives the box's top left, on the grid.
+ */
+export function freeBoxOnSheet(
+  d: ElectronicsDesign,
+  sheet: Sheet,
+  w: number,
+  h: number,
+  { room = ROOM, row = ROW }: { room?: number; row?: number } = {},
+): { x: number; y: number } {
   const parts = new Map(d.parts.map((p) => [p.id, p]));
-  let right = -Infinity;
-  let top = -Infinity;
+  const taken: { x1: number; y1: number; x2: number; y2: number }[] = [];
   for (const s of sheet.symbols) {
     const sd = d.defs[parts.get(s.part)?.def ?? ""];
-    if (!sd) continue;
-    const b = placedBox(sd.symbol, s);
-    right = Math.max(right, b.x2);
-    top = Math.max(top, b.y2);
+    if (sd) taken.push(placedBox(sd.symbol, s));
   }
-  for (const w of sheet.wires) for (const p of [w.a, w.b]) [right, top] = [Math.max(right, p[0]), Math.max(top, p[1])];
-  for (const l of sheet.labels) [right, top] = [Math.max(right, l.x + 2), Math.max(top, l.y)];
-  if (right === -Infinity) return { x: 0, y: 0 };
-  const own = placedBox(def.symbol, { x: 0, y: 0, rot: 0 });
+  // The rows start level with the highest part, not a wire looping over the top, so they never climb.
+  const tops = taken.map((b) => b.y2);
+  for (const g of groupBoxes(d, sheet)) taken.push(g.box);
+  for (const wire of sheet.wires)
+    taken.push({
+      x1: Math.min(wire.a[0], wire.b[0]),
+      x2: Math.max(wire.a[0], wire.b[0]),
+      y1: Math.min(wire.a[1], wire.b[1]),
+      y2: Math.max(wire.a[1], wire.b[1]),
+    });
+  // A label reads to the right of its spot.
+  for (const l of sheet.labels)
+    taken.push({
+      x1: l.x - (l.rot === 180 ? 2 * GRID + l.name.length * 1.3 : 0),
+      x2: l.x + (l.rot === 180 ? 0 : 2 * GRID + l.name.length * 1.3),
+      y1: l.y - GRID / 2,
+      y2: l.y + GRID / 2,
+    });
   const on = (n: number) => q(Math.round(n / GRID) * GRID);
-  return { x: on(right + 2 * GRID - own.x1), y: on(top - own.y2) };
+  if (!taken.length) return { x: 0, y: 0 };
+  const x0 = Math.min(...taken.map((b) => b.x1));
+  const x1 = Math.max(...taken.map((b) => b.x2));
+  const top = tops.length ? Math.max(...tops) : Math.max(...taken.map((b) => b.y2));
+  const bottom = Math.min(...taken.map((b) => b.y1));
+  const right = Math.max(x0 + row, x1) - w;
+  const clear = (x: number, y: number) => taken.every((b) => x + w + room <= b.x1 || x - room >= b.x2 || y - h - room >= b.y2 || y + room <= b.y1);
+  for (let y = on(top); y - h >= bottom - room - GRID; y = q(y - GRID)) for (let x = on(x0); x <= right; x = q(x + GRID)) if (clear(x, y)) return { x, y };
+  // Full: a new row under everything.
+  return { x: on(x0), y: on(bottom - room) };
+}
+
+/** Where a new symbol can go on a sheet without landing on anything: see `freeBoxOnSheet`. */
+export function freeSpotOnSheet(d: ElectronicsDesign, sheet: Sheet, def: ComponentDef): { x: number; y: number } {
+  const own = placedBox(def.symbol, { x: 0, y: 0, rot: 0 });
+  const at = freeBoxOnSheet(d, sheet, own.x2 - own.x1, own.y2 - own.y1);
+  // Onto the grid down and to the right, never up into the row above.
+  return { x: q(Math.ceil((at.x - own.x1) / GRID - 1e-6) * GRID), y: q(Math.floor((at.y - own.y2) / GRID + 1e-6) * GRID) };
 }
 
 /**
