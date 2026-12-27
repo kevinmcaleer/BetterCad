@@ -57,7 +57,7 @@ export interface SchematicLayoutResult {
 const G = GRID;
 const snap = (v: number) => q(Math.round(v / G) * G);
 /** Space between blocks, mm. */
-const GAP = 8 * G;
+const GAP = 4 * G;
 /** How far a label's wire stands out from a point. */
 const STUB = 2 * G;
 const OUT: Record<number, P2> = { 0: [1, 0], 90: [0, 1], 180: [-1, 0], 270: [0, -1] };
@@ -126,6 +126,13 @@ export function layOutSchematic(given: ElectronicsDesign, sheetId: Id): Schemati
       if (l) groupPins.set(key(l.x, l.y), u.id);
     }
   }
+  // A loose microcontroller (a Pico placed as a part) is a unit of its own, as a group is: the wires to it join units.
+  const hostPart = d.board?.standard?.host;
+  const hub = (s: Sheet["symbols"][number]) => {
+    const def = d.defs[parts.get(s.part)?.def ?? ""];
+    return !!def && (s.part === hostPart || unitOf(def.symbol, s.unit).pins.filter((p) => MCU_PIN.test(p.name)).length >= 6);
+  };
+  const hubPins: P2[] = loose.filter(hub).flatMap((s) => pinsOf(s.id).map((p) => p.at));
   const runs = new Map<number, { wires: Id[]; syms: Set<Id>; group: boolean }>();
   for (const w of free) {
     const r = runOf.get(w.id)!;
@@ -136,14 +143,18 @@ export function layOutSchematic(given: ElectronicsDesign, sheetId: Id): Schemati
       const [x, y] = k.split(",").map((v) => Number(v) / 1e4) as [number, number];
       if (touches(w, [x, y])) run.group = true;
     }
+    if (hubPins.some((p) => touches(w, p))) run.group = true;
     for (const s of loose) if (pinsOf(s.id).some((p) => touches(w, p.at))) run.syms.add(s.id);
   }
-  // Loose parts joined by a run of their own become one unit, with that run.
+  // Loose parts joined by a run of their own become one unit, with that run; a part keeps its own stubs to labels.
   const looseUnit = new Map<Id, number>();
   const clusters: { syms: Set<Id>; wires: Id[] }[] = [];
+  const stubWires = new Set<Id>();
   for (const run of runs.values()) {
-    if (run.group || run.syms.size < 2) continue;
+    if (run.group || !run.syms.size) continue;
     const owners = new Set([...run.syms].map((s) => looseUnit.get(s)).filter((x): x is number => x !== undefined));
+    // A part's own stub out to a label goes with it but does not size it, so a sheet laid out twice comes out the same.
+    if (run.syms.size === 1) for (const w of run.wires) stubWires.add(w);
     const merged = { syms: new Set(run.syms), wires: [...run.wires] };
     for (const o of owners) {
       for (const s of clusters[o]!.syms) merged.syms.add(s);
@@ -172,6 +183,7 @@ export function layOutSchematic(given: ElectronicsDesign, sheetId: Id): Schemati
       grow(grow(box, [b.x1, b.y1], 1.5), [b.x2, b.y2], 1.5);
     }
     for (const wid of c.wires) {
+      if (stubWires.has(wid)) continue;
       const w = sheet0.wires.find((x) => x.id === wid)!;
       grow(grow(box, w.a), w.b);
     }
@@ -191,6 +203,14 @@ export function layOutSchematic(given: ElectronicsDesign, sheetId: Id): Schemati
     if (on) {
       keptLabels.add(l.id);
       units.find((u) => u.ids.includes(on.id))!.ids.push(l.id);
+      continue;
+    }
+    // So does one set straight on a loose part's pin (GND on an LED's cathode).
+    const pinned = loose.find((sym) => pinsOf(sym.id).some((p) => key(...p.at) === key(l.x, l.y)));
+    const owner = pinned && units.find((u) => !u.group && u.ids.includes(pinned.id));
+    if (owner) {
+      keptLabels.add(l.id);
+      owner.ids.push(l.id);
     }
   }
   const strip = new Set<Id>([
@@ -345,8 +365,8 @@ export function layOutSchematic(given: ElectronicsDesign, sheetId: Id): Schemati
   const longest = (side: Role) => Math.max(0, ...units.filter((u) => u.role === side).flatMap((u) => pointsOf(u).map((p) => p.point.name.length)));
   const busRight = snap(w(core) + 4 * G);
   const busLeft = snap(-4 * G);
-  const colRight = snap(busRight + Math.max(8 * G, longest("output") * 1.1 + 4 * G));
-  const colLeft = snap(busLeft - Math.max(8 * G, longest("input") * 1.1 + 4 * G));
+  const colRight = snap(busRight + Math.max(6 * G, longest("output") * 1.1 + 4 * G));
+  const colLeft = snap(busLeft - Math.max(6 * G, longest("input") * 1.1 + 4 * G));
   /** Sets what hangs off a unit beside it, outwards, one under another. Gives the lowest point used. */
   const beside = (u: Unit, outwards: 1 | -1): number => {
     let fy = u.to![1];
@@ -459,8 +479,13 @@ export function layOutSchematic(given: ElectronicsDesign, sheetId: Id): Schemati
     const c: string[] = [];
     // "OUT" says nothing of what it is, so a supply whose point is not named like one carries its block's tag.
     const tagged = tag && tail ? (tail.toUpperCase().startsWith(tag.replace(/\d+$/, "")) ? tag : `${tag}_${tail}`) : undefined;
-    if (isSupply(net)) c.push(...plain.filter((x) => SUPPLY.test(x)), ...(tail && SUPPLY.test(tail) ? [tail] : []), ...plain, ...(tagged ? [tagged] : []));
-    else c.push(...plain, ...(tail ? [tail] : []), ...(tagged ? [tagged] : []));
+    // A net with no name of its own and no block's point (an LED wired to a Pico) goes by the microcontroller's pin.
+    const corePin = n.pins.find((x) => core.parts.has(x.part));
+    const pinName = corePin && pinNameOf(d, corePin.part, corePin.pin);
+    const mcu = pinName && !/^~?$/.test(pinName) ? [pinName] : [];
+    if (isSupply(net))
+      c.push(...plain.filter((x) => SUPPLY.test(x)), ...(tail && SUPPLY.test(tail) ? [tail] : []), ...plain, ...(tagged ? [tagged] : []), ...mcu);
+    else c.push(...plain, ...(tail ? [tail] : []), ...(tagged ? [tagged] : []), ...mcu);
     c.push(net);
     wanted.set(net, c.map(cleanName).filter(Boolean));
   }
@@ -652,6 +677,12 @@ function crosses(a: P2, b: P2, box: Box, eps: number): boolean {
 
 function withSheet(d: ElectronicsDesign, sheetId: Id, change: (s: Sheet) => Sheet): ElectronicsDesign {
   return { ...d, sheets: d.sheets.map((s) => (s.id === sheetId ? change(s) : s)) };
+}
+
+/** A part's pin's name on its symbol: GPIO2 for pin 4 of a Pico. */
+function pinNameOf(d: ElectronicsDesign, partId: Id, pin: string): string | undefined {
+  const def = d.defs[d.parts.find((p) => p.id === partId)?.def ?? ""];
+  return def?.symbol.pins.find((p) => p.number === pin)?.name;
 }
 
 /** Where a pin of a part is on its sheet. */

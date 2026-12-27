@@ -1,7 +1,8 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
-import type { LibraryPack } from "@bettercad/electronics";
+import { netlist, type ElectronicsDesign, type LibraryPack } from "@bettercad/electronics";
+import { placedBox } from "@bettercad/electronics/groups";
 import { check } from "@bettercad/electronics/erc";
 import { build, newDoc, type ModelDoc } from "@bettercad/kernel/document";
 import { boardStep } from "@bettercad/kernel/board";
@@ -329,5 +330,50 @@ describe("what each part is for, and whether it does what was asked (Kev, 2026-1
 
   it("is told to explain, tick off and get a second opinion before the board", () => {
     expect(ELECTRONICS_PROMPT).toMatch(/explain_parts[\s\S]*tick_off[\s\S]*second_opinion[\s\S]*Then push_to_board/);
+  });
+});
+
+describe("parts placed by Ask AI sit close together (#1069)", () => {
+  let doc = newDoc();
+  const step = (name: string, input: unknown = {}) => {
+    const out = run(doc, name, input);
+    doc = out.doc;
+    return out;
+  };
+  step("place_module", { module: "pico" });
+  for (const gpio of ["GPIO2", "GPIO3", "GPIO4"]) {
+    const led = /^Placed (\w+)/.exec(step("place_part", { part: "led", value: "Red" }).result)![1]!;
+    const r = /^Placed (\w+)/.exec(step("place_part", { part: "resistor", value: "330" }).result)![1]!;
+    step("wire", { from: `${led}.K`, to: "GND" });
+    step("wire", { from: `${led}.A`, to: `${r}.1` });
+    step("wire", { from: `${r}.2`, to: `A1.${gpio}` });
+  }
+  const placed = doc.electronics!;
+  const extent = (d: ElectronicsDesign) => {
+    const s = d.sheets[0]!;
+    const boxes = s.symbols.map((sym) => placedBox(d.defs[d.parts.find((p) => p.id === sym.part)!.def]!.symbol, sym));
+    return {
+      w: Math.max(...boxes.map((b) => b.x2)) - Math.min(...boxes.map((b) => b.x1)),
+      h: Math.max(...boxes.map((b) => b.y2)) - Math.min(...boxes.map((b) => b.y1)),
+    };
+  };
+
+  it("places each new part in the nearest free spot, not 80 mm along", () => {
+    // Before, the six small parts went in one row 80 mm apart: over 500 mm wide.
+    expect(extent(placed).w).toBeLessThan(200);
+  });
+
+  it("tidies a Pico wired to loose parts, naming the nets for its pins", () => {
+    const out = step("check_circuit");
+    expect(out.note).toMatch(/Laid the schematic out tidily\.$/);
+    const d = doc.electronics!;
+    const nl = netlist(d);
+    expect(nl.nets.map((n) => n.name)).toEqual(expect.arrayContaining(["GPIO2", "GPIO3", "GPIO4"]));
+    // The same pins share nets as before.
+    const was = netlist(placed);
+    for (const n of was.nets) expect(new Set(n.pins.map((p) => nl.of.get(`${p.part}:${p.pin}`))).size, n.name).toBe(1);
+    const { w, h } = extent(d);
+    expect(w).toBeLessThan(150);
+    expect(h).toBeLessThan(120);
   });
 });

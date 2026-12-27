@@ -119,9 +119,16 @@ describe("a big schematic on paper (#1005)", () => {
   });
 
   it("flags a wire cut at a page's edge with its net and the page it goes on to", () => {
-    const pages = printPages(d, { paper: "fit", colour: true, title: { title: "Robot" } });
+    // A wire from the middle of the first page to the middle of the next, so one is cut whatever the layout.
+    const [a, b] = schematicPages(d, sheet, "fit").map((p) => p.region!);
+    const mid = (r: typeof a): [number, number] => [Math.round((r!.x1 + r!.x2) / 2 / 2.54) * 2.54, Math.round((r!.y1 + r!.y2) / 2 / 2.54) * 2.54];
+    const [from, to] = [mid(a), mid(b)];
+    let long = addWire(d, sheet.id, from, [to[0], from[1]]);
+    long = addWire(long, sheet.id, [to[0], from[1]], to);
+    long = addLabel(long, sheet.id, "LONG", from[0], from[1]);
+    const pages = printPages(long, { paper: "fit", colour: true, title: { title: "Robot" } });
     const flags = pages.flatMap((p) => p.labels.map((l) => l.text)).filter((t) => /, page \d+$/.test(t));
-    expect(flags.length).toBeGreaterThan(0);
+    expect(flags.some((t) => /^LONG, page \d+$/.test(t))).toBe(true);
   });
 
   it("keeps a sheet on one page when it is asked for one size and reads there", () => {

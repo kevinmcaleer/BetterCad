@@ -19,6 +19,8 @@ import {
   inflate,
   netAt,
   netlist,
+  freeBoxOnSheet,
+  freeSpotOnSheet,
   placePart,
   placedPins,
   pushToBoard,
@@ -305,12 +307,8 @@ function spot(d: ElectronicsDesign, ref: unknown, pinsToo: boolean): Spot {
   return { text: `${pin.ref}.${pinName(pin)}`, at: pin.at, sheet: sheet.id };
 }
 
-/** Clear space for something new: to the right of everything on the sheet. */
-function freeSpot(d: ElectronicsDesign): P2 {
-  const sheet = d.sheets[0]!;
-  const xs = [...sheet.symbols.map((s) => s.x), ...sheet.labels.map((l) => l.x), ...sheet.wires.flatMap((w) => [w.a[0], w.b[0]])];
-  return xs.length ? [Math.max(...xs) + 80, 0] : [0, 0];
-}
+/** Room round a new block, mm: enough for its wires to find a way past its neighbours. */
+const BLOCK_ROOM = 20;
 
 /** A microcontroller's general pin: GPIO5 on a chip, GP5 on a Pico. */
 const GPIO = /^(GPIO|GP)\d+$/i;
@@ -715,8 +713,7 @@ function run(doc: ModelDoc, name: string, a: Record<string, unknown>, pack: Libr
       if (!pack) throw new ToolError("The parts library did not load, so nothing can be placed. Tell the person to check their connection and try again.");
       const def = lookup(id);
       if (!def) throw new ToolError(`The parts library has no ${id}.`);
-      const at = freeSpot(d);
-      const put = placePart(d, sheet.id, def, { x: at[0], y: at[1] });
+      const put = placePart(d, sheet.id, def, freeSpotOnSheet(d, sheet, def));
       // Its ground pins join the blocks' ground by name, as a block's own do.
       let grounded = put.design;
       for (const pin of placedPins(grounded).filter((x) => x.part === put.part.id && x.name === "GND"))
@@ -736,8 +733,10 @@ function run(doc: ModelDoc, name: string, a: Record<string, unknown>, pack: Libr
       if (!spec) throw new ToolError(`There is no block ${String(a.block)}. Call list_blocks for the ids.`);
       if (!pack) throw new ToolError("The parts library did not load, so nothing can be placed. Tell the person to check their connection and try again.");
       const built = buildBlock(spec, lookup);
-      const at = freeSpot(d);
-      const placed = placeBlockKept(d, sheet.id, built, [at[0] - built.box.x1, at[1]]);
+      // A block's points want wires out to the module, so it keeps more room round it than a single part, along one
+      // row where the wires can get by; Tidy up sets the blocks out properly when the joining is done.
+      const at = freeBoxOnSheet(d, sheet, built.box.x2 - built.box.x1, built.box.y2 - built.box.y1, { room: BLOCK_ROOM, row: Infinity });
+      const placed = placeBlockKept(d, sheet.id, built, [at.x - built.box.x1, at.y - built.box.y2]);
       const g = placed.design.sheets[0]!.groups?.find((x) => x.id === placed.group);
       if (!g?.block) throw new ToolError(`${spec.name} could not be placed.`);
       return done(
@@ -791,9 +790,8 @@ function run(doc: ModelDoc, name: string, a: Record<string, unknown>, pack: Libr
       const def = lookup(id);
       if (!def) throw new ToolError(`There is no part ${id}. Call find_parts for the ids.`);
       if (def.symbol.power) throw new ToolError(`${def.name} is a supply symbol, not a part. Use wire with a net name instead.`);
-      const at = freeSpot(d);
       const value = typeof a.value === "string" && a.value.trim() ? a.value.trim() : undefined;
-      const put = placePart(d, sheet.id, def, { x: at[0], y: at[1] }, { value });
+      const put = placePart(d, sheet.id, def, freeSpotOnSheet(d, sheet, def), { value });
       const why = typeof a.why === "string" ? a.why.trim() : "";
       // Its ground pins join the blocks' ground by name, as a block's own do.
       let next = why ? setPartNote(put.design, put.part.id, why) : put.design;
