@@ -76,11 +76,11 @@ jobs:
       - run: npx playwright install --with-deps chromium webkit
       # Straight to the web workspace, as CI's e2e does: through the root script npm took these flags as its own, so
       # every shard ran the whole suite and a grep did nothing.
-      - run: npm run e2e -w web -- --project=chromium --project=webkit --shard=${{ matrix.shard }}/4 ${GREP:+--grep "$GREP"}
+      - run: npm run e2e -w web -- --project=chromium --project=webkit --shard=${{ matrix.shard }}/4 ${GREP:+--grep "$GREP"} --repeat-each 4 --reporter=list
         env:
           CI: "1"
           PW_WEBKIT: "1"
-          GREP: ${{ inputs.grep }}
+          GREP: "render.spec|four layers|resize it|Paper"  # DIAG, revert
       # The page as the failing test last saw it, in the log, so a WebKit-only failure can be read without the artifact.
       - if: failure()
         run: for f in web/test-results/*/error-context.md; do echo "::group::$f"; cat "$f"; echo "::endgroup::"; done
