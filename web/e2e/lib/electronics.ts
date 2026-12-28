@@ -6,21 +6,24 @@ export const PITCH = 2.54;
 /**
  * Where a point of the schematic or the board (mm, y up) is on the page. The canvas says where its drawing sits. A card
  * closing resizes the canvas and its view follows a frame or two later, so it waits until both hold still: a click
- * read in between missed the pin it meant (the LED circuit's wire never started, 2026-12-10 nightly).
+ * read in between missed the pin it meant (the LED circuit's wire never started, 2026-12-10 nightly). On a busy runner a
+ * frame can take longer than the 50 ms between two reads, so two reads alike in the same frame proved nothing (the
+ * wire missed again, 2026-12-27 nightly): each read waits for two frames to be drawn, and three alike in a row count.
  */
 export async function onCanvas(page: Page, x: number, y: number): Promise<[number, number]> {
   const canvas = page.getByRole("img", { name: /^(Schematic|PCB)/ });
   const read = async () => {
+    await page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))));
     const box = (await canvas.boundingBox())!;
     return { view: (await canvas.getAttribute("data-view"))!, box };
   };
   let at = await read();
-  for (let i = 0; i < 20; i++) {
+  for (let i = 0, alike = 0; i < 40 && alike < 2; i++) {
     await page.waitForTimeout(50);
     const now = await read();
     const same = now.view === at.view && now.box.x === at.box.x && now.box.y === at.box.y && now.box.width === at.box.width;
+    alike = same ? alike + 1 : 0;
     at = now;
-    if (same) break;
   }
   const [scale, ox, oy] = at.view.split(" ").map(Number) as [number, number, number];
   return [at.box.x + ox + x * scale, at.box.y + oy - y * scale];
