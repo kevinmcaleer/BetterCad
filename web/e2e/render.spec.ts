@@ -4,20 +4,20 @@ import { expect, test } from "@playwright/test";
 // Close the page ourselves: SwiftShader can leave the context's own close waiting long enough to stall the next test.
 test.afterEach(async ({ page }) => page.close());
 
+// The path tracer's work grows with the picture's pixels, and on a runner's software GPU it is slow: the status said
+// "2 of 2 samples" while the samples were still queued, and the first read of the picture then waited over a minute
+// for them (2026-12-28, timed in the nightly). Half the pixels of the default 1280 × 720 view halve that wait, with
+// the same tools on screen.
+test.use({ viewport: { width: 900, height: 512 } });
+
 /**
  * The Render view opens stopped: press Start. The path tracer's first look can freeze a software GPU's page while its
  * shader builds, so both steps wait long.
  */
-const T0 = Date.now();
-const lap = (what: string) =>
-  console.log(`DIAG ${test.info().title.slice(0, 30)} r${test.info().repeatEachIndex} ${what} @${((Date.now() - T0) / 1000).toFixed(1)}s`);
 async function startRender(page: import("@playwright/test").Page) {
-  lap("start");
   const bar = page.getByRole("group", { name: "Render options" });
   await expect(bar.getByRole("status")).toHaveText("Press Start to render", { timeout: 200_000 });
-  lap("press start shown");
   await bar.getByRole("button", { name: "Start rendering" }).click({ timeout: 200_000 });
-  lap("clicked start");
 }
 
 /** Render (#197): a path-traced picture over the view. Esc goes back to modelling. */
@@ -96,28 +96,10 @@ test("switching an open render to Paper drops the colours", async ({ page }) => 
   const bar = page.getByRole("group", { name: "Render options" });
   const status = bar.getByRole("status");
   await expect(status).toHaveText("2 of 2 samples", { timeout: 200_000 });
-  lap("first done");
   const [r, , b] = await middleColour(page);
-  lap(`colour ${r} ${b}`);
   expect(r - b).toBeGreaterThan(60);
 
   await bar.getByRole("button", { name: "Paper" }).click({ force: true });
-  lap("paper clicked");
-  const iv = setInterval(
-    () =>
-      void Promise.race([
-        page.evaluate(
-          () =>
-            document.querySelector(".bc-render-bar [role=status]")?.textContent +
-            " paper=" +
-            document.querySelector(".bc-render-bar [aria-pressed=true]")?.textContent,
-        ),
-        new Promise((r) => setTimeout(() => r("FROZEN"), 9000)),
-      ])
-        .then((t) => lap(`tick ${t}`))
-        .catch(() => {}),
-    10_000,
-  );
   // Paper builds the path tracer's shader again, freezing a software GPU's page for a minute or more, so don't wait
   // for the count to drop first (that check can stall past its own timeout): wait for a finished picture in paper.
   // 200 s ran out on a busy runner (2026-12-22, PR #1017, which does not touch the renderer), so it gets 320 s.
@@ -126,8 +108,6 @@ test("switching an open render to Paper drops the colours", async ({ page }) => 
       timeout: 320_000,
     })
     .toBe(true);
-  clearInterval(iv);
-  lap("paper done");
 });
 
 test("Save image saves the picture already rendered, without rendering it again", async ({ page }) => {

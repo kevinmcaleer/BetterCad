@@ -1062,7 +1062,7 @@ test.describe("on a wide screen", () => {
     await page.getByRole("button", { name: "Board setup" }).click();
     await expect(
       page.getByRole("group", { name: "Board setup options" }).getByText(/^The outline follows a face of Box 1: 40 × 20 mm, and changes when it does\./),
-    ).toBeVisible();
+    ).toBeVisible({ timeout: 20_000 }); // The card's code loads on its first open: slow on a busy runner.
     await page.keyboard.press("Escape");
 
     await page.keyboard.press("ControlOrMeta+z");
@@ -1393,6 +1393,9 @@ test.describe("on a wide screen", () => {
     // A size to start from, typed in Board setup, which also says the edges drag.
     await page.keyboard.press("b");
     const setup = page.getByRole("group", { name: "Board setup options" });
+    // The card's code loads the first time it opens: on a busy runner that took longer than 5 s (2026-12-28, the
+    // button pressed but no card yet), so wait for the card first.
+    await expect(setup).toBeVisible({ timeout: 20_000 });
     await expect(setup.getByText("Or drag the board's edges and corners in the PCB view.")).toBeVisible();
     for (const [label, value] of [
       ["Width (mm)", "50"],
