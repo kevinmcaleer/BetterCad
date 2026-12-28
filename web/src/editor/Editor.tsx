@@ -160,6 +160,7 @@ import { useFinish } from "../finish/useFinish";
 import type { SurfaceShow } from "../surface/SurfaceTool";
 import { usePushPull } from "../finish/usePushPull";
 import { useHole } from "../hole/useHole";
+import { useCoil } from "../coil/useCoil";
 import { usePlacePart } from "../catalogue/usePlacePart";
 import { useMount } from "../mount/useMount";
 import type { JointSession } from "../joint/useJoint";
@@ -233,6 +234,7 @@ const SketchPanel = lazy(() => import("../sketch/SketchPanel").then((m) => ({ de
 // Folded into the top bar's i button until opened, so it loads after first paint.
 const Properties = lazy(() => import("./Properties").then((m) => ({ default: m.Properties })));
 const HoleBar = lazy(() => import("../hole/HoleBar").then((m) => ({ default: m.HoleBar })));
+const CoilBar = lazy(() => import("../coil/CoilBar").then((m) => ({ default: m.CoilBar })));
 const FinishBar = lazy(() => import("../finish/FinishBar").then((m) => ({ default: m.FinishBar })));
 const PushPullBar = lazy(() => import("../finish/PushPullBar").then((m) => ({ default: m.PushPullBar })));
 const Versions = lazy(() => import("../cloud/Versions").then((m) => ({ default: m.Versions })));
@@ -1124,6 +1126,17 @@ export function Editor({ active = true, model, share: shareToken, sample, robot,
     parts,
     view: vp.ref,
     active: tool === "hole" && !sketch.editing,
+    onClose: () => setTool("select"),
+    say,
+  });
+
+  const coil = useCoil({
+    store,
+    record,
+    doc,
+    parts,
+    view: vp.ref,
+    active: tool === "coil" && !sketch.editing,
     onClose: () => setTool("select"),
     say,
   });
@@ -2382,6 +2395,7 @@ export function Editor({ active = true, model, share: shareToken, sample, robot,
     tool !== "sketch" &&
     tool !== "gear" &&
     tool !== "canvas" &&
+    tool !== "coil" &&
     !doc.canvases?.length &&
     !sketch.editing;
   const dropZone = useDrop({ view: vp.ref, openFiles: files.openFiles });
@@ -4670,12 +4684,13 @@ export function Editor({ active = true, model, share: shareToken, sample, robot,
         return sketch.edit(f.id);
       case "extrude":
       case "hole":
+      case "coil":
       case "mount":
       case "revolve":
       case "pushpull": {
         setEditingStep(f.id);
         setTool(f.type);
-        ({ extrude, hole, mount, revolve, pushpull })[f.type].edit(f.id);
+        ({ extrude, hole, coil, mount, revolve, pushpull })[f.type].edit(f.id);
         return;
       }
       case "construct":
@@ -4795,6 +4810,7 @@ export function Editor({ active = true, model, share: shareToken, sample, robot,
                 checkHelp ||
                 pushpull.help ||
                 hole.help ||
+                coil.help ||
                 mount.help ||
                 (tool === "gear" && gearUiHelp) ||
                 (tool === "decal" && decalUiHelp) ||
@@ -4812,6 +4828,7 @@ export function Editor({ active = true, model, share: shareToken, sample, robot,
                 checkHelp ||
                 pushpull.help ||
                 hole.help ||
+                coil.help ||
                 mount.help ||
                 (tool === "gear" && gearUiHelp) ||
                 (tool === "decal" && decalUiHelp) ||
@@ -5714,6 +5731,11 @@ export function Editor({ active = true, model, share: shareToken, sample, robot,
               {tool === "hole" && (
                 <Suspense fallback={null}>
                   <HoleBar x={hole} error={hole.session ? failed.get(hole.session.id) : undefined} onCancel={() => setTool("select")} />
+                </Suspense>
+              )}
+              {tool === "coil" && (
+                <Suspense fallback={null}>
+                  <CoilBar x={coil} error={coil.session ? failed.get(coil.session.id) : undefined} onCancel={() => setTool("select")} />
                 </Suspense>
               )}
               {tool === "pushpull" && (

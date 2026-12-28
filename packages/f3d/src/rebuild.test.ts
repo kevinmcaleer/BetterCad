@@ -199,6 +199,21 @@ describe("rebuilding Fusion's steps", () => {
     120_000,
   );
 
+  it("rebuilds Fusion's coils as Coil steps, a new body and a cut", async () => {
+    for (const [name, op] of [
+      ["coil_newbody_plane", "new"],
+      ["coil_face_cut", "cut"],
+    ] as const) {
+      const { raw, c, exact, build } = await open(name);
+      const planned = planSteps(raw.decoded, c);
+      if (!("plan" in planned)) throw new Error(planned.reason);
+      const out = await tryRebuild(c, planned.plan, exact, build);
+      if (!("doc" in out)) throw new Error(out.reason);
+      const coil = out.doc.features.find((f) => f.type === "coil");
+      expect(coil && "operation" in coil ? coil.operation : undefined).toBe(op);
+    }
+  }, 120_000);
+
   it("matches bodies by count and volume", () => {
     const a = [
       { name: "A", volume: 100 },

@@ -38,6 +38,7 @@ export const FEATURE_ICON: Record<Feature["type"], IconName> = {
   revolve: "revolve",
   loft: "loft",
   sweep: "sweep",
+  coil: "coil",
   split: "split",
   separate: "separate",
   hole: "hole",

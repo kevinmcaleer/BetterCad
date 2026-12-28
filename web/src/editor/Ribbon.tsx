@@ -38,6 +38,7 @@ export const RIBBON: Record<Exclude<RibbonTab, "sketch">, Group[]> = {
       sections: [
         ["Sketch", ["tool.sketch"]],
         ["Solid from a sketch", ["tool.extrude", "tool.revolve", "tool.loft", "tool.sweep"]],
+        ["Springs and threads", ["tool.coil"]],
       ],
       pins: ["tool.sketch", "tool.extrude", "tool.revolve", "tool.loft"],
     },

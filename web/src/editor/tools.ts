@@ -11,6 +11,7 @@ export type ToolId =
   | "revolve"
   | "loft"
   | "sweep"
+  | "coil"
   | "pushpull"
   | "combine"
   | "split"
@@ -141,6 +142,13 @@ export const TOOLS: Tool[] = [
     icon: "sweep",
     title: "Push a sketch shape along a path",
     help: "Click a closed sketch shape, then the lines and arcs of a path in another sketch.",
+  },
+  {
+    id: "coil",
+    label: "Coil",
+    icon: "coil",
+    title: "Make a spring, a thread or a spiral channel",
+    help: "Click a face or the ground where the coil's centre goes.",
   },
   { id: "pushpull", label: "Push/pull", icon: "pushpull", key: "p", title: "Push or pull a face", help: "Click a flat face and drag it in or out." },
   {
@@ -351,7 +359,7 @@ const byId = (ids: ToolId[]) => ids.map((id) => TOOLS.find((t) => t.id === id)!)
  */
 export const TOOL_GROUPS: { id: string; label: string; tools: Tool[] }[] = [
   { id: "arrange", label: "Arrange", tools: byId(["select", "move", "turn"]) },
-  { id: "make", label: "Make", tools: byId(["sketch", "extrude", "pushpull", "revolve", "loft", "sweep", "gear", "construct", "canvas"]) },
+  { id: "make", label: "Make", tools: byId(["sketch", "extrude", "pushpull", "revolve", "loft", "sweep", "coil", "gear", "construct", "canvas"]) },
   { id: "change", label: "Change", tools: byId(["combine", "split", "hole", "fillet", "shell", "offsetFace", "pattern", "mount", "decal", "joint"]) },
   { id: "check", label: "Check", tools: byId(["measure", "section", "draft", "zebra", "curvature", "continuity"]) },
   {

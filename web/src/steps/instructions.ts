@@ -53,6 +53,7 @@ const VERB: Record<Feature["type"], string> = {
   revolve: "Revolve",
   loft: "Loft",
   sweep: "Sweep",
+  coil: "Add a coil",
   split: "Split",
   separate: "Separate the pieces",
   hole: "Add holes",

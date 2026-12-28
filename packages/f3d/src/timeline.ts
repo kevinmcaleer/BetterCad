@@ -11,7 +11,7 @@ import { placeComponents } from "./components";
  * stay as they were in release 1, so nothing comes in wrong.
  */
 
-export type PlannedStep = (PlannedExtrude | PlannedFinish | PlannedShell | PlannedCombine | PlannedPattern) & {
+export type PlannedStep = (PlannedExtrude | PlannedFinish | PlannedShell | PlannedCoil | PlannedCombine | PlannedPattern) & {
   /** Fusion's id for the step it came from, so a later pattern can name it. */
   from?: string;
 };
@@ -77,6 +77,23 @@ export interface PlannedShell {
   faces: FaceWitness[];
   /** The body, by Fusion's id, when no face is open to say which. */
   body?: string;
+  exprs?: Record<string, string>;
+}
+
+/** Fusion's coil (#1073): a section wound round an axis placed in the world (mm, Z up). */
+export interface PlannedCoil {
+  kind: "coil";
+  name: string;
+  frame: { origin: [number, number, number]; x: [number, number, number]; normal: [number, number, number] };
+  diameter: number;
+  turns: number;
+  height: number;
+  section: "circle" | "square";
+  size: number;
+  hand: "right" | "left";
+  operation: "new" | "join" | "cut";
+  body?: string;
+  targets: string[];
   exprs?: Record<string, string>;
 }
 
@@ -157,6 +174,12 @@ export function planSteps(raw: Decoded, c: Converted): Planned {
       const e = finishesOf(f, kind, c, params);
       if (typeof e === "string") return { reason: `${f.name ?? kind}: ${e}` };
       steps.push(...e.map((s) => ({ ...s, from: f.id })));
+      continue;
+    }
+    if (kind === "helical_sweep") {
+      const e = coilOf(f, c, params, bodyIn(f));
+      if (typeof e === "string") return { reason: `${f.name ?? "a coil"}: ${e}` };
+      steps.push({ ...e, from: f.id });
       continue;
     }
     if (kind === "shell") {
@@ -560,6 +583,69 @@ function shellOf(f: Feature, c: Converted, params: Map<string, CadParameter>): P
     faces,
     ...(body ? { body } : {}),
     ...(d.expr ? { exprs: { size: d.expr } } : {}),
+  };
+}
+
+/**
+ * Fusion's coil as BetterCad's Coil: placed where Fusion's frame is, with its diameter, turns and height (by turns and
+ * height only, for now), a round or square section on the centre line, and no taper.
+ */
+function coilOf(f: Feature, c: Converted, params: Map<string, CadParameter>, newBody: () => string): PlannedCoil | string {
+  const v = (f.definition?.operation?.value ?? {}) as Record<string, any>; // eslint-disable-line @typescript-eslint/no-explicit-any
+  const helix = v.helix ?? {};
+  if (helix.shape?.kind !== "helix") return "it isn't a helix BetterCad can rebuild yet";
+  const law = helix.shape.value?.law ?? {};
+  if (law.kind !== "height_turns") return "its size is set a way BetterCad can't rebuild yet";
+  const taper = dimension(helix.shape.value?.taper?.value, params, c);
+  if (taper && Math.abs(taper.value) > 1e-9) return "it tapers, which BetterCad can't rebuild yet";
+  const height = dimension(law.value?.height, params, c);
+  const turns = dimension(law.value?.turns, params, c);
+  const start = helix.start ?? {};
+  if (start.kind !== "radius") return "its size is set a way BetterCad can't rebuild yet";
+  const across = dimension(start.radius?.value, params, c);
+  const diameter = across && start.radius?.kind === "radius" ? { ...across, value: across.value * 2, expr: across.expr && `2 * (${across.expr})` } : across;
+  const sec = v.section ?? {};
+  if (sec.kind !== "generated" || sec.placement !== "center") return "its section sits off the centre line, which BetterCad can't rebuild yet";
+  const shape = sec.shape?.kind;
+  if (shape !== "circle" && shape !== "square") return "its section is a shape BetterCad can't rebuild yet";
+  const size = dimension(shape === "circle" ? sec.shape.value?.diameter : (sec.shape.value?.side ?? sec.shape.value?.size), params, c);
+  if (!height || !turns || !diameter || !size) return "its sizes didn't come across";
+  const fr = helix.placement?.resolved as { origin?: P3; x_axis?: P3; z_axis?: P3 } | undefined;
+  if (!fr?.origin || !fr.x_axis || !fr.z_axis) return "where it sits didn't come across";
+  const up = (p: P3): [number, number, number] => (c.yUp ? [p.x, -p.z, p.y] : [p.x, p.y, p.z]);
+  const hand = helix.hand?.value === "left" ? "left" : "right";
+  const b = v.output?.boolean ?? {};
+  if ((v.output?.body?.kind ?? "solid") !== "solid") return "it makes a surface, which BetterCad can't rebuild yet";
+  let operation: PlannedCoil["operation"];
+  let targets: string[] = [];
+  if (b.kind === "new_body") operation = "new";
+  else if (b.kind === "apply" && (b.op?.kind === "join" || b.op?.kind === "cut")) {
+    operation = b.op.kind;
+    targets = ((b.targets?.picks?.value ?? []) as Picked[]).flatMap((p) => (p.resolved ?? []).filter((r) => r.kind === "body").map((r) => r.value));
+    if (!targets.length) return "it doesn't say which body it changes";
+  } else return "it makes or changes bodies in a way BetterCad can't rebuild yet";
+  const exprs: Record<string, string> = {};
+  for (const [k, d] of [
+    ["diameter", diameter],
+    ["turns", turns],
+    ["height", height],
+    ["size", size],
+  ] as const)
+    if (d.expr) exprs[k] = d.expr;
+  return {
+    kind: "coil",
+    name: f.name ?? "Coil",
+    frame: { origin: up(fr.origin), x: up(fr.x_axis), normal: up(fr.z_axis) },
+    diameter: diameter.value,
+    turns: turns.value,
+    height: height.value,
+    section: shape,
+    size: size.value,
+    hand,
+    operation,
+    ...(operation === "new" ? { body: newBody() } : {}),
+    targets,
+    ...(Object.keys(exprs).length ? { exprs } : {}),
   };
 }
 
