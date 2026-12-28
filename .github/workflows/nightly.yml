@@ -75,8 +75,9 @@ jobs:
           key: playwright-nightly-${{ runner.os }}-${{ hashFiles('package-lock.json') }}
       - run: npx playwright install --with-deps chromium webkit
       # Straight to the web workspace, as CI's e2e does: through the root script npm took these flags as its own, so
-      # every shard ran the whole suite and a grep did nothing.
-      - run: npm run e2e -w web -- --project=chromium --project=webkit --shard=${{ matrix.shard }}/4 ${GREP:+--grep "$GREP"}
+      # every shard ran the whole suite and a grep did nothing. The list reporter as well prints how long each test
+      # took, so a test that has grown close to its time limit on a runner shows before it starts failing.
+      - run: npm run e2e -w web -- --project=chromium --project=webkit --shard=${{ matrix.shard }}/4 --reporter=github,list ${GREP:+--grep "$GREP"}
         env:
           CI: "1"
           PW_WEBKIT: "1"

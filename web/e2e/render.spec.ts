@@ -4,6 +4,12 @@ import { expect, test } from "@playwright/test";
 // Close the page ourselves: SwiftShader can leave the context's own close waiting long enough to stall the next test.
 test.afterEach(async ({ page }) => page.close());
 
+// The path tracer's work grows with the picture's pixels, and on a runner's software GPU it is slow: the status said
+// "2 of 2 samples" while the samples were still queued, and the first read of the picture then waited over a minute
+// for them (2026-12-28, timed in the nightly). Half the pixels of the default 1280 × 720 view halve that wait, with
+// the same tools on screen.
+test.use({ viewport: { width: 900, height: 512 } });
+
 /**
  * The Render view opens stopped: press Start. The path tracer's first look can freeze a software GPU's page while its
  * shader builds, so both steps wait long.
