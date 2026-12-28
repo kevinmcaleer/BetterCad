@@ -80,7 +80,7 @@ jobs:
         env:
           CI: "1"
           PW_WEBKIT: "1"
-          GREP: "render.spec|four layers|resize it|Paper"  # DIAG, revert
+          GREP: "render.spec|four layers|resize it|Paper" # DIAG, revert
       # The page as the failing test last saw it, in the log, so a WebKit-only failure can be read without the artifact.
       - if: failure()
         run: for f in web/test-results/*/error-context.md; do echo "::group::$f"; cat "$f"; echo "::endgroup::"; done
