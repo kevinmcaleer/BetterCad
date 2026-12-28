@@ -11,7 +11,7 @@ import { placeComponents } from "./components";
  * stay as they were in release 1, so nothing comes in wrong.
  */
 
-export type PlannedStep = (PlannedExtrude | PlannedFinish | PlannedCombine | PlannedPattern) & {
+export type PlannedStep = (PlannedExtrude | PlannedFinish | PlannedShell | PlannedCombine | PlannedPattern) & {
   /** Fusion's id for the step it came from, so a later pattern can name it. */
   from?: string;
 };
@@ -56,6 +56,25 @@ export interface PlannedFinish {
   /** Radius or distance, mm. */
   size: number;
   edges: Witness[];
+  exprs?: Record<string, string>;
+}
+
+/** A flat face, by a point on its plane and the plane's normal (Fusion's surface normal, which may point inward). */
+export interface FaceWitness {
+  origin: [number, number, number];
+  normal: [number, number, number];
+}
+
+/** Fusion's shell: the body hollowed to a wall, with the faces it picked left open (none: sealed inside). */
+export interface PlannedShell {
+  kind: "shell";
+  name: string;
+  /** Wall thickness, mm. */
+  size: number;
+  outside: boolean;
+  faces: FaceWitness[];
+  /** The body, by Fusion's id, when no face is open to say which. */
+  body?: string;
   exprs?: Record<string, string>;
 }
 
@@ -136,6 +155,12 @@ export function planSteps(raw: Decoded, c: Converted): Planned {
       const e = finishesOf(f, kind, c, params);
       if (typeof e === "string") return { reason: `${f.name ?? kind}: ${e}` };
       steps.push(...e.map((s) => ({ ...s, from: f.id })));
+      continue;
+    }
+    if (kind === "shell") {
+      const e = shellOf(f, c, params);
+      if (typeof e === "string") return { reason: `${f.name ?? "a shell"}: ${e}` };
+      steps.push({ ...e, from: f.id });
       continue;
     }
     if (kind === "combine") {
@@ -489,6 +514,51 @@ function finishesOf(f: Feature, kind: "fillet" | "chamfer", c: Converted, params
     out.push({ kind, name: f.name ?? (kind === "fillet" ? "Fillet" : "Chamfer"), size: d.value, edges, ...(d.expr ? { exprs: { size: d.expr } } : {}) });
   }
   return out;
+}
+
+/**
+ * Fusion's shell as BetterCad's: one wall, inside or outside, with the flat faces Fusion picked left open. Faces are
+ * found again on the rebuilt body by their plane. Round open faces and walls split both ways don't come across yet.
+ */
+function shellOf(f: Feature, c: Converted, params: Map<string, CadParameter>): PlannedShell | string {
+  const v = (f.definition?.operation?.value ?? {}) as Record<string, unknown>;
+  const th = v.thickness as { kind?: string; value?: { side?: { kind?: string }; value?: CadDimension } } | undefined;
+  if (th?.kind !== "one_side") return "its wall goes both ways, which BetterCad can't rebuild yet";
+  const side = th.value?.side?.kind;
+  if (side !== "inside" && side !== "outside") return "its wall goes a way BetterCad can't rebuild yet";
+  if ((v.join as { kind?: string } | undefined)?.kind !== "sharp") return "its wall's corners are rounded, which BetterCad can't rebuild yet";
+  const d = dimension(th.value?.value, params, c);
+  if (!d || !(d.value > 0)) return "its wall thickness didn't come across";
+  const up = (p: P3): [number, number, number] => (c.yUp ? [p.x, -p.z, p.y] : [p.x, p.y, p.z]);
+  const picks = ((v.removed as { picks?: { kind?: string; value?: unknown } } | undefined)?.picks ?? {}) as { kind?: string; value?: unknown };
+  let seeds: { witness?: { surface?: { kind?: string; origin?: P3; normal?: P3 } } }[] = [];
+  if (picks.kind === "named") seeds = (picks.value ?? []) as typeof seeds;
+  else if (picks.kind === "rule") {
+    const rule = (picks.value ?? {}) as { excluded?: unknown[]; terms?: Record<string, unknown>[] };
+    if (rule.excluded?.length) return "its faces are picked a way BetterCad can't follow";
+    if ((rule.terms ?? []).some((term) => (term.rule as { kind?: string } | undefined)?.kind !== "explicit"))
+      return "its faces are picked by a rule BetterCad can't follow";
+    seeds = (rule.terms ?? []).flatMap((term) => (term.seeds ?? []) as typeof seeds);
+    // Some files keep only the faces the rule found, with no terms.
+    if (!seeds.length) seeds = ((rule as { resolved?: unknown[] }).resolved ?? []) as typeof seeds;
+  } else if (picks.kind !== undefined) return "its faces are picked a way BetterCad can't follow";
+  const faces: FaceWitness[] = [];
+  for (const s of seeds) {
+    const w = s.witness?.surface;
+    if (w?.kind !== "plane" || !w.origin || !w.normal) return "it leaves a round face open, which BetterCad can't rebuild yet";
+    faces.push({ origin: up(w.origin), normal: up(w.normal) });
+  }
+  const body = bodiesIn(v.bodies)[0];
+  if (!faces.length && !body) return "it doesn't say which body it hollows";
+  return {
+    kind: "shell",
+    name: f.name ?? "Shell",
+    size: d.value,
+    outside: side === "outside",
+    faces,
+    ...(body ? { body } : {}),
+    ...(d.expr ? { exprs: { size: d.expr } } : {}),
+  };
 }
 
 function bodiesIn(x: unknown): string[] {

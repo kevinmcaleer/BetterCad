@@ -161,6 +161,27 @@ describe("rebuilding Fusion's steps", () => {
     expect(links.every((l) => l.parts.length === 1)).toBe(true);
   }, 120_000);
 
+  it("rebuilds a shell with the two faces Fusion left open, inside", async () => {
+    const { raw, c, exact, build } = await open("shell_two_faces");
+    const planned = planSteps(raw.decoded, c);
+    if (!("plan" in planned)) throw new Error(planned.reason);
+    const out = await tryRebuild(c, planned.plan, exact, build);
+    if (!("doc" in out)) throw new Error(out.reason);
+    const shell = out.doc.features.find((f) => f.type === "shell");
+    expect(shell && "refs" in shell ? shell.refs.length : -1).toBe(2);
+    expect(shell && "outside" in shell ? shell.outside : undefined).toBeUndefined();
+  }, 120_000);
+
+  it("rebuilds a sealed shell, hollow inside with no face open", async () => {
+    const { raw, c, exact, build } = await open("shell_closed");
+    const planned = planSteps(raw.decoded, c);
+    if (!("plan" in planned)) throw new Error(planned.reason);
+    const out = await tryRebuild(c, planned.plan, exact, build);
+    if (!("doc" in out)) throw new Error(out.reason);
+    const shell = out.doc.features.find((f) => f.type === "shell");
+    expect(shell && "refs" in shell ? shell.refs : null).toEqual([]);
+  }, 120_000);
+
   it("matches bodies by count and volume", () => {
     const a = [
       { name: "A", volume: 100 },
