@@ -3,6 +3,7 @@ import { regions, type Profile } from "@bettercad/sketch";
 import type { CadDimension, CadParameter, Decoded, Feature } from "./cadir";
 import type { Converted } from "./convert";
 import { placeComponents } from "./components";
+import { placeNumber } from "@bettercad/kernel/document";
 
 /**
  * Release 2 of Fusion files (#1051): Fusion's own steps as BetterCad steps, driven by the sketches that came across, so
@@ -18,7 +19,8 @@ export type PlannedStep = (PlannedExtrude | PlannedFinish | PlannedShell | Plann
 
 /**
  * Fusion's rectangular or circular pattern of features (their cuts and joins made again) or of bodies (copied whole).
- * Only runs along the world's axes, and circles round a fixed axis; copies may be left out of one-sided runs (#1072).
+ * Only runs along the world's axes, and circles round a fixed axis; runs go one way or both (Symmetric), and copies
+ * may be left out (#1072), numbered as Pattern's `placeNumber` counts them.
  */
 export interface PlannedPattern {
   kind: "pattern";
@@ -27,8 +29,18 @@ export interface PlannedPattern {
   /** Fusion step ids (features) or body ids (bodies). */
   sources: string[];
   layout:
-    | { kind: "rect"; dir1: "x" | "y" | "z"; count1: number; spacing1: number; dir2: "x" | "y" | "z"; count2: number; spacing2: number }
-    | { kind: "circle"; count: number; angle: number; axis: { origin: [number, number, number]; dir: [number, number, number] } };
+    | {
+        kind: "rect";
+        dir1: "x" | "y" | "z";
+        count1: number;
+        spacing1: number;
+        dir2: "x" | "y" | "z";
+        count2: number;
+        spacing2: number;
+        both1?: boolean;
+        both2?: boolean;
+      }
+    | { kind: "circle"; count: number; angle: number; both?: boolean; axis: { origin: [number, number, number]; dir: [number, number, number] } };
   /** Fusion's ids for the bodies a pattern of bodies makes, copy by copy (none for a copy left out). */
   made: string[];
   /** Copies left out, numbered as BetterCad's Pattern numbers them (#1072). */
@@ -752,33 +764,6 @@ function patternOf(f: Feature, c: Converted, params: Map<string, CadParameter>, 
       if (!d2) return "its second direction is other than X, Y or Z";
       runs.push({ ...second, ...d2 });
     } else if (typeof second === "string" && lay.value?.second?.direction?.resolved) return second;
-    if (runs.some((r) => r.both)) {
-      if (changes.length) return "it leaves out copies on both sides, which BetterCad can't rebuild yet";
-      // Both ways from the original: BetterCad's patterns run one way, so each run is two passes, back then on, and
-      // each pass copies the original and the passes before it. Copies that land twice change nothing.
-      if (of !== "features") return "it copies bodies both ways, which BetterCad can't rebuild yet";
-      const passes: PlannedPattern[] = [];
-      for (const r of runs) {
-        const back = r.both ? Math.floor((r.count - 1) / 2) : 0;
-        const on = r.count - 1 - back;
-        for (const [n, sign] of [
-          [back, -1],
-          [on, 1],
-        ] as const) {
-          if (!n) continue;
-          const other = r.axis === "x" ? "y" : "x";
-          passes.push({
-            kind: "pattern",
-            name: f.name ?? "Pattern",
-            of,
-            sources: [...sources, ...(passes.length ? [f.id] : [])],
-            layout: { kind: "rect", dir1: r.axis, count1: n + 1, spacing1: sign * r.sign * r.step, dir2: other, count2: 1, spacing2: 0 },
-            made: [],
-          });
-        }
-      }
-      return passes;
-    }
     const two = runs[1];
     layout = {
       kind: "rect",
@@ -788,18 +773,23 @@ function patternOf(f: Feature, c: Converted, params: Map<string, CadParameter>, 
       dir2: two?.axis ?? (d1.axis === "x" ? "y" : "x"),
       count2: two?.count ?? 1,
       spacing2: two ? two.sign * two.step : 0,
+      ...(first.both ? { both1: true } : {}),
+      ...(two?.both ? { both2: true } : {}),
     };
     if (first.expr && d1.sign > 0) exprs = { spacing1: first.expr };
     copies = first.count * (two?.count ?? 1);
-    // Fusion numbers a copy by its place along each run; BetterCad counts along the first run, row by row.
+    // Fusion numbers a copy by its steps from the original along each run (back is negative); Pattern counts its
+    // places along the first run, row by row, without the original.
     for (const x of changes) {
       const [i = 0, j = 0] = x.index ?? [];
-      if (i < 0 || j < 0 || i >= first.count || j >= (two?.count ?? 1) || (two === undefined && j > 0)) return "a copy it leaves out didn't come across";
-      skip.push(j * first.count + i);
+      const n = placeNumber(layout, i, j);
+      if (!n || (two === undefined && j)) return "a copy it leaves out didn't come across";
+      skip.push(n);
     }
   } else if (lay.kind === "circular") {
     const a = lay.value?.angular as Run | undefined;
-    if (a?.sides?.kind !== "one") return "its copies go both ways round, which BetterCad can't rebuild yet";
+    const round = a?.sides?.kind === "symmetric";
+    if (!round && a?.sides?.kind !== "one") return "its copies go round a way BetterCad can't rebuild yet";
     const count = countOf(a.spacing?.value?.count, params);
     const span = dimension(a.spacing?.value?.span, params, c);
     if (a.spacing?.kind !== "span" || count === null || !span) return "its count or angle didn't come across";
@@ -807,13 +797,15 @@ function patternOf(f: Feature, c: Converted, params: Map<string, CadParameter>, 
     if (!ax?.origin || !ax.direction) return "its axis didn't come across";
     const up = (p: P3): [number, number, number] => (c.yUp ? [p.x, -p.z, p.y] : [p.x, p.y, p.z]);
     const angle = Math.abs(span.value) * DEG;
-    layout = { kind: "circle", count, angle: Math.min(360, angle), axis: { origin: up(ax.origin), dir: up(ax.direction) } };
-    if (span.value < 0) layout.axis.dir = layout.axis.dir.map((n) => -n) as [number, number, number];
+    layout = { kind: "circle", count, angle: Math.min(360, angle), ...(round ? { both: true } : {}), axis: { origin: up(ax.origin), dir: up(ax.direction) } };
+    // Both ways round, Fusion puts the odd copy back where Pattern puts it on: turn the other way, and count back.
+    const flip = span.value < 0 !== round;
+    if (flip) layout.axis.dir = layout.axis.dir.map((n) => -n) as [number, number, number];
     copies = count;
     for (const x of changes) {
-      const k = x.index?.[0] ?? -1;
-      if (x.index?.length !== 1 || k < 1 || k >= count) return "a copy it leaves out didn't come across";
-      skip.push(k);
+      const n = x.index?.length === 1 ? placeNumber(layout, round ? -x.index[0]! : x.index[0]!) : undefined;
+      if (!n) return "a copy it leaves out didn't come across";
+      skip.push(n);
     }
   } else return "it is a kind of pattern BetterCad can't rebuild yet";
 

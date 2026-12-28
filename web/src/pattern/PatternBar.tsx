@@ -1,7 +1,16 @@
 import { Button, FeatureCheck, FeaturePanel, FeaturePicker, FeatureRow, MenuButton, NumberField, PanelNote, type MenuEntry } from "@bettercad/ui";
 import { useMemo } from "react";
 import { trackFitText } from "@bettercad/kernel/track-fit";
-import { copiesWhat, TRACK_DEFAULTS, type MirrorOf, type MirrorPlane, type PatternFeature, type PatternKind, type WorldAxis } from "../state/document";
+import {
+  copiesWhat,
+  runPlaces,
+  TRACK_DEFAULTS,
+  type MirrorOf,
+  type MirrorPlane,
+  type PatternFeature,
+  type PatternKind,
+  type WorldAxis,
+} from "../state/document";
 import type { PatternSession } from "./usePattern";
 import { fillTrack, TRACK_HELP, trackLayout, type TrackSlot } from "./trackPick";
 
@@ -322,6 +331,12 @@ export function PatternBar({ x, error, onCancel }: { x: PatternSession; error?: 
           <TurnAxis x={x} />
           <NumberField label="Count" value={f.count} unit="none" precision={0} min={2} onCommit={(v) => x.change({ count: Math.round(v) })} />
           <NumberField label="Angle" unit="°" value={f.angle} min={1} max={360} onCommit={(v) => x.change({ angle: v })} />
+          <FeatureCheck
+            label="Both ways round"
+            title="Turn copies both ways from the original, half the count back"
+            on={!!f.both}
+            onChange={(on) => x.change({ both: on || undefined, skip: undefined })}
+          />
         </>
       )}
       {f.kind === "rect" && (
@@ -329,11 +344,23 @@ export function PatternBar({ x, error, onCancel }: { x: PatternSession; error?: 
           <Axes label="Direction" row="Direction" value={f.dir1} onChange={(dir1) => x.change({ dir1 })} />
           <NumberField label="Count" value={f.count1} unit="none" precision={0} min={1} onCommit={(v) => x.change({ count1: Math.round(v) })} />
           <NumberField label="Spacing" unit="mm" value={f.spacing1} onCommit={(v) => x.change({ spacing1: v })} />
+          <FeatureCheck
+            label="Both ways"
+            title="Put copies both sides of the original, half the count back"
+            on={!!f.both1}
+            onChange={(on) => x.change({ both1: on || undefined, skip: undefined })}
+          />
           <NumberField label="Rows" value={f.count2} unit="none" precision={0} min={1} onCommit={(v) => x.change({ count2: Math.round(v) })} />
           {f.count2 > 1 && (
             <>
               <Axes label="Rows along" row="Rows along" value={f.dir2} onChange={(dir2) => x.change({ dir2 })} />
               <NumberField label="Row spacing" unit="mm" value={f.spacing2} onCommit={(v) => x.change({ spacing2: v })} />
+              <FeatureCheck
+                label="Rows both ways"
+                title="Put rows both sides of the original, half the rows back"
+                on={!!f.both2}
+                onChange={(on) => x.change({ both2: on || undefined, skip: undefined })}
+              />
             </>
           )}
         </>
@@ -370,7 +397,7 @@ const COPIES_SHOWN = 60;
 
 /**
  * Leave copies out (#1072): a button per copy, laid out as the pattern is (a grid for rows, a row for a circle). The
- * original is the first, and stays. Pressed means the copy is made.
+ * original is 1, and stays; both ways it sits partway along. Pressed means the copy is made.
  */
 function Copies({ f, change }: { f: PatternFeature; change: (skip: number[] | undefined) => void }) {
   const cols = f.kind === "rect" ? Math.max(1, Math.floor(f.count1)) : Math.max(1, Math.floor(f.count));
@@ -378,6 +405,9 @@ function Copies({ f, change }: { f: PatternFeature; change: (skip: number[] | un
   const total = cols * rows;
   if (total < 2) return null;
   const left = new Set((f.skip ?? []).filter((n) => n >= 1 && n < total));
+  // Both ways (Fusion's Symmetric), the original sits partway along: places before it count from 1, after it on.
+  const origin =
+    f.kind === "rect" ? runPlaces(f.count2, f.both2).indexOf(0) * cols + runPlaces(f.count1, f.both1).indexOf(0) : runPlaces(f.count, f.both).indexOf(0);
   if (total > COPIES_SHOWN)
     return (
       <FeatureRow label="Copies">
@@ -393,7 +423,7 @@ function Copies({ f, change }: { f: PatternFeature; change: (skip: number[] | un
   return (
     <FeatureRow label="Copies">
       <span role="group" aria-label="Copies to make" className="bc-fp-copies" style={{ gridTemplateColumns: `repeat(${cols}, auto)` }}>
-        {Array.from({ length: total }, (_, n) =>
+        {Array.from({ length: total }, (_, s) => (s === origin ? 0 : s < origin ? s + 1 : s)).map((n) =>
           n === 0 ? (
             <Button key={n} size="dense" label="1" on disabled title="The original, always made" />
           ) : (

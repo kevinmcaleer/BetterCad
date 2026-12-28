@@ -303,3 +303,21 @@ test("leave a copy out of a row and put it back", async ({ page }) => {
   await copies.getByRole("button", { name: "3", exact: true }).click();
   await expect(bodyRows(page)).toHaveCount(4);
 });
+
+test("run a row both ways from the original, with the original in the middle of the copies", async ({ page }) => {
+  await addBox(page);
+  await page.getByRole("toolbar", { name: "Model tools" }).getByRole("button", { name: "Pattern", exact: true }).click();
+  await page.getByRole("button", { name: "Rectangle", exact: true }).click();
+  const count = page.getByRole("textbox", { name: "Count" });
+  await count.fill("3");
+  await count.press("Tab");
+  await expect(bodyRows(page)).toHaveCount(3);
+
+  await page.getByRole("checkbox", { name: "Both ways" }).check();
+  // One copy back, one on: the original is the middle button, and the copies keep their numbers round it.
+  const copies = page.getByRole("group", { name: "Copies to make" });
+  await expect(copies.getByRole("button")).toHaveText(["2", "1", "3"]);
+  await expect(bodyRows(page)).toHaveCount(3);
+  await copies.getByRole("button", { name: "2", exact: true }).click();
+  await expect(bodyRows(page)).toHaveCount(2);
+});

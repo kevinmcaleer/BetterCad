@@ -435,6 +435,13 @@ export interface PatternFeature extends FeatureBase {
   dir2: WorldAxis;
   count2: number;
   spacing2: number;
+  /**
+   * Rectangle: copies run both ways along `dir1` (`both1`) or `dir2` (`both2`) from the original, like Fusion's
+   * Symmetric: half the count back (rounded down), the rest on. Circle (`both`): both ways round, the same way.
+   */
+  both1?: boolean;
+  both2?: boolean;
+  both?: boolean;
   /** Circle: `count` round the world `axis` through the origin, over `angle` degrees (360 for all the way round). */
   axis: WorldAxis;
   /** Circle: a construction axis step (#265) to turn round instead of `axis`, where it is now. */
@@ -451,8 +458,9 @@ export interface PatternFeature extends FeatureBase {
   /** Join each copy to its original, for one printable body, instead of keeping separate bodies. */
   join: boolean;
   /**
-   * Rectangle or Circle: the copies left out, by number. The original is 0; a rectangle counts along `dir1` first,
-   * so row r, place i is r × count1 + i; a circle counts round from the original. Other copies keep their ids.
+   * Rectangle or Circle: the copies left out, by number (`patternPlaces`). Places are counted in order along `dir1`
+   * first, row by row (a circle round from the furthest back), and the original's place is skipped, so a one-way
+   * pattern's row r, place i is r × count1 + i. Other copies keep their ids.
    */
   skip?: number[];
 }

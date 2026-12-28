@@ -46,4 +46,5 @@ from the same CC0 set test rebuilding Fusion's steps (`packages/f3d/src/rebuild.
 its outline, `thin_extrude_open_arc_side1`, a thin wall on open lines and an arc (#1061), and `shell_two_faces`
 and `shell_closed`, a box hollowed with its top and bottom open and one hollowed sealed, and `suppressed_grid_middle`
 and `circular_suppressed`, patterns with copies left out (#1072), and `coil_newbody_plane` and `coil_face_cut`, a spring
-on the XY plane and a coil cut into a block (#1073).
+on the XY plane and a coil cut into a block (#1073), and `suppressed_symmetric_both` and `circular_symmetric_optimized`,
+patterns that run both ways (Fusion's Symmetric), one with copies left out.

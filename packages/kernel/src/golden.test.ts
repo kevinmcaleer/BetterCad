@@ -1116,6 +1116,21 @@ const cases: Record<string, (oc: OC) => TopoDS_Shape> = {
   // Copies left out (#1072): the middle of a 3 × 3 grid of pegs, and two arms of six.
   "pattern-rect-skip-middle": (oc) =>
     patterned(oc, "cylinder", { x: 6, y: 6, z: 10 }, 0, { kind: "rect", count1: 3, spacing1: 10, count2: 3, spacing2: 10, skip: [4] }),
+  // Both ways (Fusion's Symmetric): 4 pegs along X, one back and two on, in 3 rows both ways; copy 4, the far end of
+  // the back row, left out.
+  "pattern-rect-both-ways": (oc) =>
+    patterned(oc, "cylinder", { x: 6, y: 6, z: 10 }, 0, {
+      kind: "rect",
+      count1: 4,
+      spacing1: 10,
+      both1: true,
+      count2: 3,
+      spacing2: 10,
+      both2: true,
+      skip: [4],
+    }),
+  // Five arms over 90° both ways round Z: two back, the original, two on, each 22.5° apart.
+  "pattern-circle-both-ways": (oc) => patterned(oc, "box", { x: 20, y: 4, z: 3 }, 12, { kind: "circle", count: 5, angle: 90, both: true }),
   "pattern-circle-skip-two": (oc) => patterned(oc, "box", { x: 20, y: 4, z: 3 }, 12, { kind: "circle", count: 6, angle: 360, skip: [2, 4] }),
   // Arms turned round a hub's round top edge, off the origin: the copies circle the hub, not Z.
   "pattern-circle-round-edge": (oc) => {
