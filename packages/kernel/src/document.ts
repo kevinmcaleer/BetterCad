@@ -444,6 +444,11 @@ export interface PatternFeature extends FeatureBase {
   track?: TrackSpec;
   /** Join each copy to its original, for one printable body, instead of keeping separate bodies. */
   join: boolean;
+  /**
+   * Rectangle or Circle: the copies left out, by number. The original is 0; a rectangle counts along `dir1` first,
+   * so row r, place i is r × count1 + i; a circle counts round from the original. Other copies keep their ids.
+   */
+  skip?: number[];
 }
 export interface MoveFeature extends FeatureBase {
   type: "move";
@@ -1775,7 +1780,11 @@ export function build(doc: ModelDoc, upTo = doc.features.length): Build {
           failed.set(f.id, axis);
           break;
         }
-        const moves = patternMoves(f, plane, axis);
+        const all = patternMoves(f, plane, axis);
+        // Copies left out (#1072) keep their numbers, so the rest keep their ids.
+        const left = new Set(f.kind === "rect" || f.kind === "circle" ? (f.skip ?? []) : []);
+        const kept = all.map((m, k) => ({ m, k })).filter((c) => !left.has(c.k + 1));
+        const moves = kept.map((c) => c.m);
         // The bodies it copies: those picked, those the picked features made, or the component's bodies now.
         let from = f.parts;
         if (of === "component") {
@@ -1823,7 +1832,7 @@ export function build(doc: ModelDoc, upTo = doc.features.length): Build {
           const i = find(from1);
           const src = parts[i];
           if (!src) continue;
-          const copies = moves.map((m, k) => copyPart(src, m, copyId(f, from1, k), copyName(f, src.name, k)));
+          const copies = kept.map(({ m, k }) => copyPart(src, m, copyId(f, from1, k), copyName(f, src.name, k)));
           if (of === "component" && !f.join) for (const c of copies) c.link = f.id;
           if (!f.join) for (const c of copies) copied.set(c.id, src.id);
           component.push(...copies.map((c) => c.id));

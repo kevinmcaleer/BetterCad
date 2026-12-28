@@ -437,3 +437,27 @@ describe("Mirror a mirror", () => {
     for (const p of stubs) expect(kb.solid(p).body.measure.volume).toBeCloseTo(80, 1);
   });
 });
+
+describe("Pattern copies left out (#1072)", () => {
+  const grid = () => {
+    let doc = changeParts(addPart(newDoc(), "box", "a"), ["a"], "size", { x: 4, y: 4, z: 4 });
+    doc = addPattern(doc, { parts: ["a"], kind: "rect", count1: 3, spacing1: 10, count2: 2, spacing2: 10 }, "p");
+    return doc;
+  };
+
+  it("leaves the picked copies out and keeps the others' ids", () => {
+    const all = build(grid()).parts.map((p) => p.id);
+    const doc = updatePattern(grid(), "p", { skip: [1, 4] });
+    const some = build(doc).parts.map((p) => p.id);
+    expect(all).toHaveLength(6);
+    expect(some).toEqual(all.filter((id) => id !== "p.a.0" && id !== "p.a.3"));
+  });
+
+  it("says how many are left out, and refuses leaving every copy out", () => {
+    const doc = updatePattern(grid(), "p", { skip: [2, 5] });
+    const f = doc.features.find((x) => x.id === "p")!;
+    expect(featureSummary(doc, f)).toMatch(/2 left out/);
+    const none = updatePattern(grid(), "p", { skip: [1, 2, 3, 4, 5] });
+    expect(build(none).failed.get("p")).toBe("Leave at least one copy in");
+  });
+});

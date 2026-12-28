@@ -44,4 +44,5 @@ from the same CC0 set test rebuilding Fusion's steps (`packages/f3d/src/rebuild.
 `combine_pattern_copies` (a pattern of bodies, then combined); and two for components: `occurrence_creation_placements`
 (four components, three of them moved) and `timeline_marker_after_occurrence` (a rolled-back timeline marker); and `thin_extrude_center`, a thin extrude centred on
 its outline, `thin_extrude_open_arc_side1`, a thin wall on open lines and an arc (#1061), and `shell_two_faces`
-and `shell_closed`, a box hollowed with its top and bottom open and one hollowed sealed.
+and `shell_closed`, a box hollowed with its top and bottom open and one hollowed sealed, and `suppressed_grid_middle`
+and `circular_suppressed`, patterns with copies left out (#1072).

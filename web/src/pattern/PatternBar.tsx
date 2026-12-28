@@ -1,7 +1,7 @@
 import { Button, FeatureCheck, FeaturePanel, FeaturePicker, FeatureRow, MenuButton, NumberField, PanelNote, type MenuEntry } from "@bettercad/ui";
 import { useMemo } from "react";
 import { trackFitText } from "@bettercad/kernel/track-fit";
-import { copiesWhat, TRACK_DEFAULTS, type MirrorOf, type MirrorPlane, type PatternKind, type WorldAxis } from "../state/document";
+import { copiesWhat, TRACK_DEFAULTS, type MirrorOf, type MirrorPlane, type PatternFeature, type PatternKind, type WorldAxis } from "../state/document";
 import type { PatternSession } from "./usePattern";
 import { fillTrack, TRACK_HELP, trackLayout, type TrackSlot } from "./trackPick";
 
@@ -338,6 +338,7 @@ export function PatternBar({ x, error, onCancel }: { x: PatternSession; error?: 
           )}
         </>
       )}
+      {(f.kind === "rect" || f.kind === "circle") && <Copies f={f} change={(skip) => x.change({ skip })} />}
       {/* Copied features land on the same body; only bodies a feature made have copies to join. */}
       {f.kind !== "track" && (of !== "features" || f.parts.length > 0) && (
         <FeatureCheck label="Join" title="Join each copy to its original, for one printable body" on={f.join} onChange={(join) => x.change({ join })} />
@@ -361,5 +362,53 @@ export function PatternBar({ x, error, onCancel }: { x: PatternSession; error?: 
       </PanelNote>
       {error && <PanelNote tone="error">{error}</PanelNote>}
     </FeaturePanel>
+  );
+}
+
+/** Most copies the Copies row lays out as buttons; past it, the row says so. */
+const COPIES_SHOWN = 60;
+
+/**
+ * Leave copies out (#1072): a button per copy, laid out as the pattern is (a grid for rows, a row for a circle). The
+ * original is the first, and stays. Pressed means the copy is made.
+ */
+function Copies({ f, change }: { f: PatternFeature; change: (skip: number[] | undefined) => void }) {
+  const cols = f.kind === "rect" ? Math.max(1, Math.floor(f.count1)) : Math.max(1, Math.floor(f.count));
+  const rows = f.kind === "rect" ? Math.max(1, Math.floor(f.count2)) : 1;
+  const total = cols * rows;
+  if (total < 2) return null;
+  const left = new Set((f.skip ?? []).filter((n) => n >= 1 && n < total));
+  if (total > COPIES_SHOWN)
+    return (
+      <FeatureRow label="Copies">
+        <PanelNote>{`${total} copies is too many to list. Use fewer to leave some out.`}</PanelNote>
+      </FeatureRow>
+    );
+  const toggle = (n: number) => {
+    const next = new Set(left);
+    if (next.has(n)) next.delete(n);
+    else next.add(n);
+    change(next.size ? [...next].sort((a, b) => a - b) : undefined);
+  };
+  return (
+    <FeatureRow label="Copies">
+      <span role="group" aria-label="Copies to make" className="bc-fp-copies" style={{ gridTemplateColumns: `repeat(${cols}, auto)` }}>
+        {Array.from({ length: total }, (_, n) =>
+          n === 0 ? (
+            <Button key={n} size="dense" label="1" on disabled title="The original, always made" />
+          ) : (
+            <Button
+              key={n}
+              size="dense"
+              label={String(n + 1)}
+              on={!left.has(n)}
+              title={left.has(n) ? `Copy ${n + 1} is left out. Click to make it.` : `Copy ${n + 1}. Click to leave it out.`}
+              onClick={() => toggle(n)}
+            />
+          ),
+        )}
+      </span>
+      {left.size > 0 && <span className="bc-fp-copies-note">{`${left.size} left out`}</span>}
+    </FeatureRow>
   );
 }

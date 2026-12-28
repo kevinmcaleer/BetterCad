@@ -1104,6 +1104,10 @@ const cases: Record<string, (oc: OC) => TopoDS_Shape> = {
   },
   "pattern-rect-pegs": (oc) => patterned(oc, "cylinder", { x: 6, y: 6, z: 10 }, 0, { kind: "rect", count1: 3, spacing1: 10, count2: 2, spacing2: 10 }),
   "pattern-circle-arms": (oc) => patterned(oc, "box", { x: 20, y: 4, z: 3 }, 12, { kind: "circle", count: 6, angle: 360 }),
+  // Copies left out (#1072): the middle of a 3 × 3 grid of pegs, and two arms of six.
+  "pattern-rect-skip-middle": (oc) =>
+    patterned(oc, "cylinder", { x: 6, y: 6, z: 10 }, 0, { kind: "rect", count1: 3, spacing1: 10, count2: 3, spacing2: 10, skip: [4] }),
+  "pattern-circle-skip-two": (oc) => patterned(oc, "box", { x: 20, y: 4, z: 3 }, 12, { kind: "circle", count: 6, angle: 360, skip: [2, 4] }),
   // Arms turned round a hub's round top edge, off the origin: the copies circle the hub, not Z.
   "pattern-circle-round-edge": (oc) => {
     let doc = changeParts(addPart(newDoc(), "cylinder", "hub"), ["hub"], "size", { x: 10, y: 10, z: 6 });

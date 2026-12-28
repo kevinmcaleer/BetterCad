@@ -18,7 +18,7 @@ export type PlannedStep = (PlannedExtrude | PlannedFinish | PlannedShell | Plann
 
 /**
  * Fusion's rectangular or circular pattern of features (their cuts and joins made again) or of bodies (copied whole).
- * Only one-sided runs along the world's axes, and circles round a fixed axis, with no copies left out.
+ * Only runs along the world's axes, and circles round a fixed axis; copies may be left out of one-sided runs (#1072).
  */
 export interface PlannedPattern {
   kind: "pattern";
@@ -29,8 +29,10 @@ export interface PlannedPattern {
   layout:
     | { kind: "rect"; dir1: "x" | "y" | "z"; count1: number; spacing1: number; dir2: "x" | "y" | "z"; count2: number; spacing2: number }
     | { kind: "circle"; count: number; angle: number; axis: { origin: [number, number, number]; dir: [number, number, number] } };
-  /** Fusion's ids for the bodies a pattern of bodies makes, copy by copy. */
+  /** Fusion's ids for the bodies a pattern of bodies makes, copy by copy (none for a copy left out). */
   made: string[];
+  /** Copies left out, numbered as BetterCad's Pattern numbers them (#1072). */
+  skip?: number[];
   exprs?: Record<string, string>;
 }
 
@@ -631,7 +633,8 @@ function runOf(r: Run | undefined, params: Map<string, CadParameter>, c: Convert
 
 function patternOf(f: Feature, c: Converted, params: Map<string, CadParameter>, newBody: () => string): PlannedPattern[] | string {
   const v = (f.definition?.operation?.value ?? {}) as Record<string, any>; // eslint-disable-line @typescript-eslint/no-explicit-any
-  if ((v.instances?.value ?? []).length) return "some of its copies are left out, which BetterCad can't rebuild yet";
+  const changes = (v.instances?.value ?? []) as { change?: { kind?: string }; index?: number[] }[];
+  if (changes.some((x) => x.change?.kind !== "skipped")) return "some of its copies are changed, which BetterCad can't rebuild yet";
   const seeds = v.seeds ?? {};
   let of: PlannedPattern["of"];
   let sources: string[];
@@ -650,6 +653,7 @@ function patternOf(f: Feature, c: Converted, params: Map<string, CadParameter>, 
   let layout: PlannedPattern["layout"];
   let copies: number;
   let exprs: Record<string, string> | undefined;
+  const skip: number[] = [];
   if (lay.kind === "linear") {
     const first = runOf(lay.value?.first?.run, params, c);
     if (typeof first === "string") return first;
@@ -663,6 +667,7 @@ function patternOf(f: Feature, c: Converted, params: Map<string, CadParameter>, 
       runs.push({ ...second, ...d2 });
     } else if (typeof second === "string" && lay.value?.second?.direction?.resolved) return second;
     if (runs.some((r) => r.both)) {
+      if (changes.length) return "it leaves out copies on both sides, which BetterCad can't rebuild yet";
       // Both ways from the original: BetterCad's patterns run one way, so each run is two passes, back then on, and
       // each pass copies the original and the passes before it. Copies that land twice change nothing.
       if (of !== "features") return "it copies bodies both ways, which BetterCad can't rebuild yet";
@@ -700,6 +705,12 @@ function patternOf(f: Feature, c: Converted, params: Map<string, CadParameter>, 
     };
     if (first.expr && d1.sign > 0) exprs = { spacing1: first.expr };
     copies = first.count * (two?.count ?? 1);
+    // Fusion numbers a copy by its place along each run; BetterCad counts along the first run, row by row.
+    for (const x of changes) {
+      const [i = 0, j = 0] = x.index ?? [];
+      if (i < 0 || j < 0 || i >= first.count || j >= (two?.count ?? 1) || (two === undefined && j > 0)) return "a copy it leaves out didn't come across";
+      skip.push(j * first.count + i);
+    }
   } else if (lay.kind === "circular") {
     const a = lay.value?.angular as Run | undefined;
     if (a?.sides?.kind !== "one") return "its copies go both ways round, which BetterCad can't rebuild yet";
@@ -713,8 +724,15 @@ function patternOf(f: Feature, c: Converted, params: Map<string, CadParameter>, 
     layout = { kind: "circle", count, angle: Math.min(360, angle), axis: { origin: up(ax.origin), dir: up(ax.direction) } };
     if (span.value < 0) layout.axis.dir = layout.axis.dir.map((n) => -n) as [number, number, number];
     copies = count;
+    for (const x of changes) {
+      const k = x.index?.[0] ?? -1;
+      if (x.index?.length !== 1 || k < 1 || k >= count) return "a copy it leaves out didn't come across";
+      skip.push(k);
+    }
   } else return "it is a kind of pattern BetterCad can't rebuild yet";
 
-  const made = of === "bodies" ? sources.flatMap(() => Array.from({ length: copies - 1 }, newBody)) : [];
-  return [{ kind: "pattern", name: f.name ?? "Pattern", of, sources, layout, made, ...(exprs ? { exprs } : {}) }];
+  const left = [...new Set(skip.filter((n) => n > 0))].sort((a, b) => a - b);
+  if (left.length >= copies - 1) return "it leaves every copy out";
+  const made = of === "bodies" ? sources.flatMap(() => Array.from({ length: copies - 1 - left.length }, newBody)) : [];
+  return [{ kind: "pattern", name: f.name ?? "Pattern", of, sources, layout, made, ...(left.length ? { skip: left } : {}), ...(exprs ? { exprs } : {}) }];
 }

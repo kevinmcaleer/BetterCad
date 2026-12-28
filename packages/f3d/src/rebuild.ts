@@ -66,12 +66,17 @@ export async function rebuiltDesign(
           shape.axisRef = { body: holder, kind: "edge", index: -1, geo: { t: "line", origin: L.axis.origin, dir: L.axis.dir } };
         }
       }
+      if (s.skip?.length) shape.skip = s.skip;
       out = addPattern(out, { ...shape, ...(features ? { of: "features" as const, features } : {}) }, id, i++);
       out = { ...out, features: out.features.map((f) => (f.id === id ? { ...f, name: s.name, ...(s.exprs ? { exprs: s.exprs } : {}) } : f)) };
       note(s.from, id);
       if (s.of === "bodies") {
         const per = s.made.length / s.sources.length;
-        s.sources.forEach((src, j) => s.made.slice(j * per, (j + 1) * per).forEach((m, k) => bodies.set(m, copyId({ id }, bodies.get(src)!, k))));
+        // Fusion makes no body for a copy left out, so its bodies are the kept copies in order.
+        const left = new Set(s.skip ?? []);
+        const all = L.kind === "rect" ? L.count1 * L.count2 : L.count;
+        const kept = Array.from({ length: all - 1 }, (_, k) => k).filter((k) => !left.has(k + 1));
+        s.sources.forEach((src, j) => s.made.slice(j * per, (j + 1) * per).forEach((m, k) => bodies.set(m, copyId({ id }, bodies.get(src)!, kept[k]!))));
       }
       continue;
     }

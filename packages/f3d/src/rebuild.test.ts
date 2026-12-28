@@ -182,6 +182,23 @@ describe("rebuilding Fusion's steps", () => {
     expect(shell && "refs" in shell ? shell.refs : null).toEqual([]);
   }, 120_000);
 
+  it.each([
+    ["suppressed_grid_middle", [4]],
+    ["circular_suppressed", [3, 5]],
+  ])(
+    "rebuilds %s with the copies Fusion left out left out",
+    async (name, skip) => {
+      const { raw, c, exact, build } = await open(name);
+      const planned = planSteps(raw.decoded, c);
+      if (!("plan" in planned)) throw new Error(planned.reason);
+      const out = await tryRebuild(c, planned.plan, exact, build);
+      if (!("doc" in out)) throw new Error(out.reason);
+      const pattern = out.doc.features.find((f) => f.type === "pattern");
+      expect(pattern && "skip" in pattern ? pattern.skip : undefined).toEqual(skip);
+    },
+    120_000,
+  );
+
   it("matches bodies by count and volume", () => {
     const a = [
       { name: "A", volume: 100 },
