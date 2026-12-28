@@ -112,6 +112,7 @@ export function patternProblem(f: PatternFeature): string | null {
     if (of !== "bodies") return "A track copies one body: the track piece";
     return trackProblem(f.track, f.parts.length);
   }
+  if (f.skip?.length && (f.kind === "rect" || f.kind === "circle") && copiesPer(f) > 0 && keptCopies(f).length === 0) return "Leave at least one copy in";
   if (copiesPer(f) * Math.max(f.parts.length, of === "features" ? (f.features?.length ?? 0) : 0) > PATTERN_LIMIT)
     return `That's more than ${PATTERN_LIMIT} copies. Use fewer.`;
   return null;
@@ -123,6 +124,12 @@ export function copiesPer(f: PatternFeature): number {
   if (f.kind === "rect") return Math.max(0, Math.floor(f.count1) * Math.floor(f.count2) - 1);
   if (f.kind === "track") return Math.max(0, Math.min(MAX_TRACK_PIECES, Math.floor(f.track?.count ?? 0)) - 1);
   return Math.max(0, Math.floor(f.count) - 1);
+}
+
+/** The numbers of the copies it makes, 1 up, without those left out (`skip`). */
+export function keptCopies(f: PatternFeature): number[] {
+  const left = new Set(f.kind === "rect" || f.kind === "circle" ? (f.skip ?? []) : []);
+  return Array.from({ length: copiesPer(f) }, (_, k) => k + 1).filter((n) => !left.has(n));
 }
 
 /** An axis a circular pattern turns round, in the world: a point on it and its unit direction. */
@@ -317,8 +324,8 @@ export const copyId = (f: { id: string }, from: string, k: number) => `${f.id}.$
 /** The ids of the parts the step makes (none when the copies are joined to their originals). */
 export function patternCopyIds(f: PatternFeature): string[] {
   if (f.join && f.kind !== "track") return [];
-  const n = copiesPer(f);
-  return f.parts.flatMap((from) => Array.from({ length: n }, (_, k) => copyId(f, from, k)));
+  const kept = f.kind === "track" ? Array.from({ length: copiesPer(f) }, (_, k) => k + 1) : keptCopies(f);
+  return f.parts.flatMap((from) => kept.map((n) => copyId(f, from, n - 1)));
 }
 
 /** A Mirror's plane on its tile: "YZ", "YZ at 5 mm", "a face of Box 2", "Plane 1". `owner` names the face's body or the plane. */
@@ -360,9 +367,11 @@ export function patternSummary(f: PatternFeature, who: string, faceOwner?: strin
     const n = f.track?.wheels.length ?? 0;
     return `${who}, ${f.track?.count ?? 0} pieces round ${n === 1 ? "1 wheel" : `${n} wheels`}`;
   }
+  const left = f.kind === "rect" || f.kind === "circle" ? (f.skip?.filter((n) => n >= 1 && n <= copiesPer(f)).length ?? 0) : 0;
+  const out = left ? `, ${left} left out` : "";
   if (f.kind === "rect") {
     const two = f.count2 > 1 ? ` × ${f.count2} along ${f.dir2.toUpperCase()} at ${f.spacing2} mm` : "";
-    return `${who}, ${f.count1} along ${f.dir1.toUpperCase()} at ${f.spacing1} mm${two}${joined}`;
+    return `${who}, ${f.count1} along ${f.dir1.toUpperCase()} at ${f.spacing1} mm${two}${out}${joined}`;
   }
-  return `${who}, ${f.count} round ${f.axisStep || f.axisRef ? (axisName ?? "an axis") : f.axis.toUpperCase()}${f.angle < 360 ? ` over ${f.angle}°` : ""}${joined}`;
+  return `${who}, ${f.count} round ${f.axisStep || f.axisRef ? (axisName ?? "an axis") : f.axis.toUpperCase()}${f.angle < 360 ? ` over ${f.angle}°` : ""}${out}${joined}`;
 }

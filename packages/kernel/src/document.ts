@@ -4,6 +4,7 @@
  * app's history store keeps immutable revisions of it for undo; the worker turns a revision into solids.
  */
 import { thinLines, thinProfiles, type ThinSide } from "./thin";
+import { coilProblem, type CoilHand, type CoilSection, type CoilSpec } from "./coil";
 import type { Drawing } from "./drawing";
 import type { ElectronicsDesign } from "@bettercad/electronics";
 import { boardSolid } from "@bettercad/electronics/pcb/solid";
@@ -113,6 +114,7 @@ import {
 
 export * from "./extrude";
 export * from "./thin";
+export * from "./coil";
 export * from "./construct";
 export * from "./pattern";
 export * from "./track";
@@ -191,6 +193,8 @@ export interface Part {
   loft?: LoftSpec;
   /** Or shapes pushed along a path (Sweep, #400). */
   sweep?: SweepSpec;
+  /** Or a section wound round an axis (Coil, #1073). */
+  coil?: CoilSpec;
   /** Joins, cuts and intersections made into the part, in its own coordinates, in timeline order. */
   ops?: BodyOp[];
   /** A hole (#64): drawn see-through, and cut away rather than joined when grouped. */
@@ -331,6 +335,8 @@ export interface BodyOp {
   loft?: LoftSpec;
   /** Or a sweep's solid, in the part's own coordinates. */
   sweep?: SweepSpec;
+  /** Or a coil's solid, in the part's own coordinates. */
+  coil?: CoilSpec;
   /** Or everything on the normal's side of a plane (Split body, #406), in the part's own coordinates. */
   half?: Plane;
   /** Or a whole body (Combine, #66), as it stood then, placed in the world. */
@@ -444,6 +450,11 @@ export interface PatternFeature extends FeatureBase {
   track?: TrackSpec;
   /** Join each copy to its original, for one printable body, instead of keeping separate bodies. */
   join: boolean;
+  /**
+   * Rectangle or Circle: the copies left out, by number. The original is 0; a rectangle counts along `dir1` first,
+   * so row r, place i is r × count1 + i; a circle counts round from the original. Other copies keep their ids.
+   */
+  skip?: number[];
 }
 export interface MoveFeature extends FeatureBase {
   type: "move";
@@ -862,6 +873,27 @@ export interface SweepFeature extends FeatureBase {
   targets?: string[];
   body: { id: string; name: string };
 }
+/**
+ * Coil (#1073): a round or square section wound round an axis, like a spring or a thread, placed by clicking a face or
+ * a plane. `frame` is where it was placed, in the world: the axis runs from its origin along its normal.
+ */
+export interface CoilFeature extends FeatureBase {
+  type: "coil";
+  frame: Frame;
+  /** Across the coil, to the middle of the section, mm; may be a parameter, like the other sizes. */
+  diameter: number;
+  turns: number;
+  /** From the first turn to the last, mm. */
+  height: number;
+  section: CoilSection;
+  /** The section's diameter, or the square's side, mm. */
+  size: number;
+  hand: CoilHand;
+  operation: ExtrudeOperation;
+  target?: string;
+  targets?: string[];
+  body: { id: string; name: string };
+}
 /** Which halves a Split keeps: both, or only the one on the plane's front (where its normal points) or back. */
 export type SplitKeep = "both" | "front" | "back";
 /**
@@ -1080,6 +1112,7 @@ export type Feature =
   | RevolveFeature
   | LoftFeature
   | SweepFeature
+  | CoilFeature
   | SplitFeature
   | CombineFeature
   | FinishFeature
@@ -1287,6 +1320,7 @@ export const FEATURE_LABEL: Record<FeatureType, string> = {
   revolve: "Revolve",
   loft: "Loft",
   sweep: "Sweep",
+  coil: "Coil",
   split: "Split",
   separate: "Separate",
   hole: "Hole",
@@ -1425,6 +1459,7 @@ const BUILT = new Set<string>([
   "revolve",
   "loft",
   "sweep",
+  "coil",
   "split",
   "separate",
   "combine",
@@ -1775,7 +1810,11 @@ export function build(doc: ModelDoc, upTo = doc.features.length): Build {
           failed.set(f.id, axis);
           break;
         }
-        const moves = patternMoves(f, plane, axis);
+        const all = patternMoves(f, plane, axis);
+        // Copies left out (#1072) keep their numbers, so the rest keep their ids.
+        const left = new Set(f.kind === "rect" || f.kind === "circle" ? (f.skip ?? []) : []);
+        const kept = all.map((m, k) => ({ m, k })).filter((c) => !left.has(c.k + 1));
+        const moves = kept.map((c) => c.m);
         // The bodies it copies: those picked, those the picked features made, or the component's bodies now.
         let from = f.parts;
         if (of === "component") {
@@ -1823,7 +1862,7 @@ export function build(doc: ModelDoc, upTo = doc.features.length): Build {
           const i = find(from1);
           const src = parts[i];
           if (!src) continue;
-          const copies = moves.map((m, k) => copyPart(src, m, copyId(f, from1, k), copyName(f, src.name, k)));
+          const copies = kept.map(({ m, k }) => copyPart(src, m, copyId(f, from1, k), copyName(f, src.name, k)));
           if (of === "component" && !f.join) for (const c of copies) c.link = f.id;
           if (!f.join) for (const c of copies) copied.set(c.id, src.id);
           component.push(...copies.map((c) => c.id));
@@ -2253,6 +2292,22 @@ export function build(doc: ModelDoc, upTo = doc.features.length): Build {
               feature: f.id,
             },
           ];
+        break;
+      }
+      case "coil": {
+        const spec: CoilSpec = { frame: f.frame, diameter: f.diameter, turns: f.turns, height: f.height, section: f.section, size: f.size, hand: f.hand };
+        const why = coilProblem(spec);
+        if (why) {
+          failed.set(f.id, why);
+          break;
+        }
+        if (f.operation === "new") {
+          if (find(f.body.id) < 0)
+            parts.push({ id: f.body.id, name: f.body.name, kind: "solid", hidden: false, position: { ...ZERO }, size: coilSize(spec), coil: spec });
+          break;
+        }
+        for (const t of profileTargets(f, parts, find, failed))
+          t.ops = [...(t.ops ?? []), { op: f.operation, coil: { ...spec, frame: frameToLocal(spec.frame, t) }, feature: f.id }];
         break;
       }
       case "split": {
@@ -2907,6 +2962,15 @@ function sweepSpecOf(f: SweepFeature, sketchById: Map<string, Sketch>, failed: M
   return { frame: planeFrame(sk.plane), profiles: shapes, path: { frame: planeFrame(ps.plane), segs } };
 }
 
+/** A coil's rough size: its box when its axis runs along the world's Z, turned the way its axis runs. */
+function coilSize(c: CoilSpec): Vec3 {
+  const r = c.diameter / 2 + c.size / 2;
+  const n = c.frame.normal.map(Math.abs);
+  const h = Math.abs(c.height) + c.size;
+  const across = (i: number) => Math.round((2 * r * Math.sqrt(Math.max(0, 1 - n[i]! * n[i]!)) + h * n[i]!) * 1000) / 1000;
+  return { x: across(0), y: across(1), z: across(2) };
+}
+
 /** A sweep's rough size: the box round its path, grown by the shapes' reach either side. */
 function sweepSize(spec: SweepSpec): Vec3 {
   const reach = Math.max(
@@ -2920,7 +2984,7 @@ function sweepSize(spec: SweepSpec): Vec3 {
 
 /** The parts an extrude, revolve or loft changes, as they stand now; notes on the step any that are gone. */
 function profileTargets(
-  f: ExtrudeFeature | RevolveFeature | LoftFeature | SweepFeature,
+  f: ExtrudeFeature | RevolveFeature | LoftFeature | SweepFeature | CoilFeature,
   parts: Part[],
   find: (id: string) => number,
   failed: Map<string, string>,
@@ -2960,7 +3024,10 @@ function usedNames(doc: ModelDoc): Set<string> {
   for (const f of doc.features) {
     if (f.type === "add" || f.type === "insert") names.add(f.part.name);
     if (f.type === "duplicate") f.copies.forEach((c) => names.add(c.name));
-    if (f.type === "convert" || ((f.type === "extrude" || f.type === "revolve" || f.type === "loft" || f.type === "sweep") && f.operation === "new"))
+    if (
+      f.type === "convert" ||
+      ((f.type === "extrude" || f.type === "revolve" || f.type === "loft" || f.type === "sweep" || f.type === "coil") && f.operation === "new")
+    )
       names.add(f.body.name);
     if ((f.type === "split" && f.keep === "both") || f.type === "surface") names.add(f.body.name);
     if (f.type === "separate") f.bodies.forEach((b) => names.add(b.name));
@@ -3215,6 +3282,7 @@ export function featureParts(f: Feature): string[] {
     case "revolve":
     case "loft":
     case "sweep":
+    case "coil":
       return f.operation === "new" ? [f.body.id] : targetsOf(f);
     case "import":
       return f.bodies.map((b) => b.id);
@@ -3254,7 +3322,10 @@ export function featureSummary(doc: ModelDoc, f: Feature): string {
     if (g.type === "add" || g.type === "insert") names.set(g.part.id, g.part.name);
     if (g.type === "duplicate") g.copies.forEach((c) => names.set(c.id, c.name));
     if (g.type === "import") g.bodies.forEach((b) => names.set(b.id, b.name));
-    if (g.type === "convert" || ((g.type === "extrude" || g.type === "revolve" || g.type === "loft" || g.type === "sweep") && g.operation === "new"))
+    if (
+      g.type === "convert" ||
+      ((g.type === "extrude" || g.type === "revolve" || g.type === "loft" || g.type === "sweep" || g.type === "coil") && g.operation === "new")
+    )
       names.set(g.body.id, g.body.name);
     if ((g.type === "split" && g.keep === "both") || g.type === "surface") names.set(g.body.id, g.body.name);
     if (g.type === "separate") g.bodies.forEach((b) => names.set(b.id, b.name));
@@ -3465,6 +3536,10 @@ export function featureSummary(doc: ModelDoc, f: Feature): string {
       const k = f.path?.curves.length ?? 0;
       return `${n === 1 ? "1 shape" : `${n} shapes`} along ${k ? `a path of ${k === 1 ? "1 curve" : `${k} curves`}` : "a path still to pick"}, ${op}`;
     }
+    case "coil": {
+      const op = f.operation === "new" ? "new body" : `${f.operation} ${who(targetsOf(f))}`;
+      return `${mm(f.diameter)} across, ${f.turns} ${f.turns === 1 ? "turn" : "turns"} over ${mm(f.height)}, ${op}`;
+    }
     case "shell": {
       const n = f.refs.length;
       return `${mm(f.size)} wall${f.outside ? " outside" : ""}, ${n ? `${n === 1 ? "1 face" : `${n} faces`} open` : "sealed"}, ${who([f.part])}`;
@@ -3631,6 +3706,21 @@ export function addSweep(doc: ModelDoc, params: SweepParams, id = newId("f"), bo
 /** Changes a Sweep step's settings (the tool edits it live, as one undo step). */
 export function updateSweep(doc: ModelDoc, id: string, change: Partial<SweepParams>): ModelDoc {
   return { ...doc, features: doc.features.map((f) => (f.id === id && f.type === "sweep" ? { ...f, ...change } : f)) };
+}
+
+export type CoilParams = Pick<CoilFeature, "frame" | "diameter" | "turns" | "height" | "section" | "size" | "hand" | "operation" | "target" | "targets">;
+
+/** A new coil's settings: 10 mm across, 5 turns over 20 mm, a 2 mm round wire, right-handed. */
+export const COIL_DEFAULTS: Omit<CoilParams, "frame"> = { diameter: 10, turns: 5, height: 20, section: "circle", size: 2, hand: "right", operation: "new" };
+
+/** Adds a Coil step (#1073). Its new body (when it makes one) gets the part id `bodyId`. */
+export function addCoil(doc: ModelDoc, params: CoilParams, id = newId("f"), bodyId = newId(), at?: number): ModelDoc {
+  return insert(doc, at, { id, type: "coil", name: nextFeatureName(doc, "coil"), ...params, body: { id: bodyId, name: nextName(doc, "solid") } });
+}
+
+/** Changes a Coil step's settings (the tool edits it live, as one undo step). */
+export function updateCoil(doc: ModelDoc, id: string, change: Partial<CoilParams>): ModelDoc {
+  return { ...doc, features: doc.features.map((f) => (f.id === id && f.type === "coil" ? { ...f, ...change } : f)) };
 }
 
 export type SplitParams = Pick<SplitFeature, "part" | "plane" | "offset" | "face" | "step" | "tool" | "extend" | "keep">;
@@ -4533,6 +4623,7 @@ function partsRead(f: Feature): string[] {
       return f.axis?.kind === "ref" && "body" in f.axis.ref ? [...new Set([...targetsOf(f), f.axis.ref.body])] : targetsOf(f);
     case "loft":
     case "sweep":
+    case "coil":
       return targetsOf(f);
     case "combine":
       return [f.target, ...f.tools.map((t) => t.id)];
@@ -4572,7 +4663,8 @@ function partsMade(f: Feature): string[] {
   if (f.type === "gear" || f.type === "convert" || f.type === "surface") return [f.body.id];
   if (f.type === "split") return f.keep === "both" ? [f.body.id] : [];
   if (f.type === "separate") return f.bodies.map((b) => b.id);
-  if ((f.type === "extrude" || f.type === "revolve" || f.type === "loft" || f.type === "sweep") && f.operation === "new") return [f.body.id];
+  if ((f.type === "extrude" || f.type === "revolve" || f.type === "loft" || f.type === "sweep" || f.type === "coil") && f.operation === "new")
+    return [f.body.id];
   return [];
 }
 
@@ -5035,7 +5127,13 @@ export function mirrorableFeatures(doc: ModelDoc, before = doc.features.length):
       (f) =>
         !f.suppressed &&
         (ops.has(f.id) ||
-          ((f.type === "extrude" || f.type === "revolve" || f.type === "loft" || f.type === "sweep" || f.type === "gear" || f.type === "pattern") &&
+          ((f.type === "extrude" ||
+            f.type === "revolve" ||
+            f.type === "loft" ||
+            f.type === "sweep" ||
+            f.type === "coil" ||
+            f.type === "gear" ||
+            f.type === "pattern") &&
             partsMade(f).some((p) => here.has(p)))),
     );
 }

@@ -115,6 +115,8 @@ export const sweep = "M4 20v-8a8 8 0 0 1 8-8h8M2 20h4M20 2v4M8 20v-8a4 4 0 0 1 4
 /** Split body: a block in two pieces along a slanted cut. */
 export const split = "M3 4h9L7 20H3zM16 4h5v16h-10z";
 export const loft = "M3 18h18l-2 3H5zM9 3h6v3H9zM3 18 9 6M21 18 15 6";
+/** Coil (#1073): a spring seen from the side, its turns leaning one way. */
+export const coil = "M6 4c4 0 12 1 12 2.5S6 9 6 10.5 18 13 18 14.5 6 17 6 18.5 14 20 18 20M6 4v0M18 20v0";
 export const chamfer = "M4 20V10l6-6h10v16zM4 10h6V4";
 /** Offset face (#264): a wedge, its slope moved out along an arrow. */
 /** A picture laid on a plane, to trace over (#248). */
@@ -355,6 +357,7 @@ export const ICONS = {
   revolve,
   loft,
   sweep,
+  coil,
   split,
   ruler,
   calculator,

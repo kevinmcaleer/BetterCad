@@ -138,6 +138,17 @@ const DRAW: Record<string, () => string> = {
       `<ellipse cx="5" cy="20" rx="3.3" ry="1.6" fill="${HI}" stroke="${EDGE}" stroke-width="0.9"/><ellipse cx="20" cy="6" rx="1.4" ry="3.2" fill="${TOP}" stroke="${EDGE}" stroke-width="0.9"/>`
     );
   },
+  coil: () => {
+    // Four turns of a round wire: the back halves dark, the front halves lit, with an accent end.
+    let back = "";
+    let front = "";
+    for (let k = 0; k < 4; k++) {
+      const y = 5 + k * 4;
+      back += `M18 ${y}C18 ${y - 2.2} 6 ${y - 0.4} 6 ${y + 1.4}`;
+      front += `M6 ${y + 1.4}C6 ${y + 3.6} 18 ${y + 2.2} 18 ${y + 4}`;
+    }
+    return line(back, EDGE, 3.4) + line(back, DARK, 1.8) + line(front, EDGE, 3.8) + line(front, TOP, 2.2) + hiLine("M18 21v1.5", 2);
+  },
   // Modify
   fillet: () => fillet(true),
   chamfer: () => fillet(false),

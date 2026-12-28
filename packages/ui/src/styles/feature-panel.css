@@ -50,6 +50,10 @@
   overflow-y: auto;
   padding: var(--bc-space-5) var(--bc-space-6);
 }
+/* A tall panel scrolls rather than squashing its rows into each other. */
+.bc-fpanel-body > * {
+  flex-shrink: 0;
+}
 .bc-fpanel-foot {
   display: flex;
   justify-content: flex-end;
@@ -337,4 +341,21 @@
 }
 .bc-edge-key[data-rating="curvature"] {
   background: var(--bc-color-muted);
+}
+
+/* Pattern's Copies row (#1072): a button per copy, laid out as the pattern is. */
+.bc-frow:has(.bc-fp-copies) {
+  align-items: start;
+}
+.bc-fp-copies {
+  display: inline-grid;
+  gap: var(--bc-space-2);
+}
+.bc-fp-copies > .bc-btn {
+  min-inline-size: 28px;
+  padding-inline: var(--bc-space-2);
+}
+.bc-fp-copies-note {
+  flex-basis: 100%;
+  color: var(--bc-color-muted);
 }

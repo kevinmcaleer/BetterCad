@@ -283,3 +283,23 @@ test("mirror a box across a construction plane through its middle", async ({ pag
   await expect(page.getByText("Mirrored 1 body")).toBeVisible();
   await expect(bodyRows(page)).toHaveCount(2);
 });
+
+/** Leave copies out (#1072): pressing a copy in the Copies row takes it away, and pressing it again puts it back. */
+test("leave a copy out of a row and put it back", async ({ page }) => {
+  await addBox(page);
+  await page.getByRole("toolbar", { name: "Model tools" }).getByRole("button", { name: "Pattern", exact: true }).click();
+  await page.getByRole("button", { name: "Rectangle", exact: true }).click();
+  const count = page.getByRole("textbox", { name: "Count" });
+  await count.fill("4");
+  await count.press("Tab");
+  await expect(bodyRows(page)).toHaveCount(4);
+
+  const copies = page.getByRole("group", { name: "Copies to make" });
+  await copies.getByRole("button", { name: "3", exact: true }).click();
+  await expect(copies.getByRole("button", { name: "3", exact: true })).toHaveAttribute("aria-pressed", "false");
+  await expect(page.getByText("1 left out")).toBeVisible();
+  await expect(bodyRows(page)).toHaveCount(3);
+
+  await copies.getByRole("button", { name: "3", exact: true }).click();
+  await expect(bodyRows(page)).toHaveCount(4);
+});

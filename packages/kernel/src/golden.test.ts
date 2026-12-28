@@ -3,6 +3,7 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { beforeAll, describe, expect, it } from "vitest";
 import { loadOCCT, type OC } from "./occt/oc";
+import { coilOf } from "./occt/coil";
 import { loadMeshTools, type MeshTools } from "./mesh/reduce";
 import { cornerMesh, loadMeshCombine, type MeshCombine } from "./mesh/combine";
 import { skinOf } from "./mesh/skin";
@@ -670,6 +671,14 @@ const cases: Record<string, (oc: OC) => TopoDS_Shape> = {
         path: { frame: XY, segs: [{ kind: "line", a: [-20, 0], b: [20, 0] }] },
       }),
     ]),
+  // Coil (#1073): Fusion's sample spring (20 mm across, 3 turns over 15 mm, a 2 mm round wire), a left-handed square
+  // wire, and a 10 mm coil cut into the top of a 40 × 30 × 10 mm block.
+  "coil-spring": (oc) => coilOf(oc, { frame: XY, diameter: 20, turns: 3, height: 15, section: "circle", size: 2, hand: "right" }),
+  "coil-square-left": (oc) => coilOf(oc, { frame: XY, diameter: 16, turns: 2.5, height: 12, section: "square", size: 2, hand: "left" }),
+  "coil-cut": (oc) =>
+    boolean(oc, "cut", box(oc, { x: 40, y: 30, z: 10 }), [
+      coilOf(oc, { frame: { ...XY, origin: [0, 0, 1] }, diameter: 10, turns: 2, height: 8, section: "circle", size: 2, hand: "right" }),
+    ]),
   // Sweep and Loft as surfaces (#870): the walls of a square swept round a ring, and the skin from a square up to a
   // circle, each with no ends.
   "sweep-surface-ring": (oc) =>
@@ -1104,6 +1113,10 @@ const cases: Record<string, (oc: OC) => TopoDS_Shape> = {
   },
   "pattern-rect-pegs": (oc) => patterned(oc, "cylinder", { x: 6, y: 6, z: 10 }, 0, { kind: "rect", count1: 3, spacing1: 10, count2: 2, spacing2: 10 }),
   "pattern-circle-arms": (oc) => patterned(oc, "box", { x: 20, y: 4, z: 3 }, 12, { kind: "circle", count: 6, angle: 360 }),
+  // Copies left out (#1072): the middle of a 3 × 3 grid of pegs, and two arms of six.
+  "pattern-rect-skip-middle": (oc) =>
+    patterned(oc, "cylinder", { x: 6, y: 6, z: 10 }, 0, { kind: "rect", count1: 3, spacing1: 10, count2: 3, spacing2: 10, skip: [4] }),
+  "pattern-circle-skip-two": (oc) => patterned(oc, "box", { x: 20, y: 4, z: 3 }, 12, { kind: "circle", count: 6, angle: 360, skip: [2, 4] }),
   // Arms turned round a hub's round top edge, off the origin: the copies circle the hub, not Z.
   "pattern-circle-round-edge": (oc) => {
     let doc = changeParts(addPart(newDoc(), "cylinder", "hub"), ["hub"], "size", { x: 10, y: 10, z: 6 });

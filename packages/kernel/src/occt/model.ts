@@ -2,6 +2,7 @@ import { sketchView } from "../sketchView";
 import { REMESH_LIMIT, REMESH_SKIN_LIMIT, remeshCount } from "../mesh/remesh";
 import type { TopoDS_Shape } from "replicad-opencascadejs";
 import type { OC } from "./oc";
+import { coilOf } from "./coil";
 import {
   boolean,
   box,
@@ -185,6 +186,7 @@ export const partKey = (p: Part, q: Quality) =>
     p.revolve ?? null,
     p.loft ?? null,
     p.sweep ?? null,
+    p.coil ?? null,
     p.imported ?? null,
     p.catalogue ? [p.catalogue.id, p.catalogue.version, p.catalogue.model] : null,
     p.blocks ?? null,
@@ -332,7 +334,9 @@ const makers = (doc: ModelDoc, id: string) =>
     (x) =>
       (x.type === "add" && x.part.id === id) ||
       (x.type === "surface" && x.body.id === id) ||
-      ((x.type === "extrude" || x.type === "revolve" || x.type === "loft" || x.type === "sweep") && x.operation === "new" && x.body.id === id),
+      ((x.type === "extrude" || x.type === "revolve" || x.type === "loft" || x.type === "sweep" || x.type === "coil") &&
+        x.operation === "new" &&
+        x.body.id === id),
   );
 
 /** A part's own shape, before any join, cut or move. */
@@ -341,6 +345,7 @@ function primitive(oc: OC, p: Part): TopoDS_Shape {
     case "solid":
       if (p.catalogue) return catalogueShape(oc, p.catalogue);
       if (p.blocks) return gatheredShape(oc, p.blocks);
+      if (p.coil) return coilOf(oc, p.coil);
       return p.sweep ? sweepOf(oc, p.sweep) : p.loft ? loftOf(oc, p.loft) : p.revolve ? revolveOf(oc, p.revolve) : prismOf(oc, p.prism!);
     case "box":
       return box(oc, p.size);
@@ -922,13 +927,15 @@ export class ModelBuilder {
       } else
         local =
           p.kind === "solid" && !p.catalogue && !p.blocks
-            ? p.sweep
-              ? sweepOf(oc, p.sweep, namer)
-              : p.loft
-                ? loftOf(oc, p.loft, namer)
-                : p.revolve
-                  ? revolveOf(oc, p.revolve, namer)
-                  : prismOf(oc, p.prism!, namer)
+            ? p.coil
+              ? coilOf(oc, p.coil)
+              : p.sweep
+                ? sweepOf(oc, p.sweep, namer)
+                : p.loft
+                  ? loftOf(oc, p.loft, namer)
+                  : p.revolve
+                    ? revolveOf(oc, p.revolve, namer)
+                    : prismOf(oc, p.prism!, namer)
             : primitive(oc, p);
       // Extrude or Revolve as a surface (#870): the swept walls, without the flat ends.
       if (!kept && sweptOpen) {
@@ -1105,13 +1112,15 @@ export class ModelBuilder {
                 );
             } else if (o.half) tool = frontOf(oc, s, o.half);
             else
-              tool = o.sweep
-                ? sweepOf(oc, o.sweep, namer)
-                : o.loft
-                  ? loftOf(oc, o.loft, namer)
-                  : o.rev
-                    ? revolveOf(oc, o.rev, namer)
-                    : prismOf(oc, o.tool!, namer);
+              tool = o.coil
+                ? coilOf(oc, o.coil)
+                : o.sweep
+                  ? sweepOf(oc, o.sweep, namer)
+                  : o.loft
+                    ? loftOf(oc, o.loft, namer)
+                    : o.rev
+                      ? revolveOf(oc, o.rev, namer)
+                      : prismOf(oc, o.tool!, namer);
             try {
               if (o.op === "stitch") {
                 s = stitch(oc, s, tool, o.size);

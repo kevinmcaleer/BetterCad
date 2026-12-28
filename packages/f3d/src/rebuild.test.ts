@@ -161,6 +161,59 @@ describe("rebuilding Fusion's steps", () => {
     expect(links.every((l) => l.parts.length === 1)).toBe(true);
   }, 120_000);
 
+  it("rebuilds a shell with the two faces Fusion left open, inside", async () => {
+    const { raw, c, exact, build } = await open("shell_two_faces");
+    const planned = planSteps(raw.decoded, c);
+    if (!("plan" in planned)) throw new Error(planned.reason);
+    const out = await tryRebuild(c, planned.plan, exact, build);
+    if (!("doc" in out)) throw new Error(out.reason);
+    const shell = out.doc.features.find((f) => f.type === "shell");
+    expect(shell && "refs" in shell ? shell.refs.length : -1).toBe(2);
+    expect(shell && "outside" in shell ? shell.outside : undefined).toBeUndefined();
+  }, 120_000);
+
+  it("rebuilds a sealed shell, hollow inside with no face open", async () => {
+    const { raw, c, exact, build } = await open("shell_closed");
+    const planned = planSteps(raw.decoded, c);
+    if (!("plan" in planned)) throw new Error(planned.reason);
+    const out = await tryRebuild(c, planned.plan, exact, build);
+    if (!("doc" in out)) throw new Error(out.reason);
+    const shell = out.doc.features.find((f) => f.type === "shell");
+    expect(shell && "refs" in shell ? shell.refs : null).toEqual([]);
+  }, 120_000);
+
+  it.each([
+    ["suppressed_grid_middle", [4]],
+    ["circular_suppressed", [3, 5]],
+  ])(
+    "rebuilds %s with the copies Fusion left out left out",
+    async (name, skip) => {
+      const { raw, c, exact, build } = await open(name);
+      const planned = planSteps(raw.decoded, c);
+      if (!("plan" in planned)) throw new Error(planned.reason);
+      const out = await tryRebuild(c, planned.plan, exact, build);
+      if (!("doc" in out)) throw new Error(out.reason);
+      const pattern = out.doc.features.find((f) => f.type === "pattern");
+      expect(pattern && "skip" in pattern ? pattern.skip : undefined).toEqual(skip);
+    },
+    120_000,
+  );
+
+  it("rebuilds Fusion's coils as Coil steps, a new body and a cut", async () => {
+    for (const [name, op] of [
+      ["coil_newbody_plane", "new"],
+      ["coil_face_cut", "cut"],
+    ] as const) {
+      const { raw, c, exact, build } = await open(name);
+      const planned = planSteps(raw.decoded, c);
+      if (!("plan" in planned)) throw new Error(planned.reason);
+      const out = await tryRebuild(c, planned.plan, exact, build);
+      if (!("doc" in out)) throw new Error(out.reason);
+      const coil = out.doc.features.find((f) => f.type === "coil");
+      expect(coil && "operation" in coil ? coil.operation : undefined).toBe(op);
+    }
+  }, 120_000);
+
   it("matches bodies by count and volume", () => {
     const a = [
       { name: "A", volume: 100 },

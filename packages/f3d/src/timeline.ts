@@ -11,14 +11,14 @@ import { placeComponents } from "./components";
  * stay as they were in release 1, so nothing comes in wrong.
  */
 
-export type PlannedStep = (PlannedExtrude | PlannedFinish | PlannedCombine | PlannedPattern) & {
+export type PlannedStep = (PlannedExtrude | PlannedFinish | PlannedShell | PlannedCoil | PlannedCombine | PlannedPattern) & {
   /** Fusion's id for the step it came from, so a later pattern can name it. */
   from?: string;
 };
 
 /**
  * Fusion's rectangular or circular pattern of features (their cuts and joins made again) or of bodies (copied whole).
- * Only one-sided runs along the world's axes, and circles round a fixed axis, with no copies left out.
+ * Only runs along the world's axes, and circles round a fixed axis; copies may be left out of one-sided runs (#1072).
  */
 export interface PlannedPattern {
   kind: "pattern";
@@ -29,8 +29,10 @@ export interface PlannedPattern {
   layout:
     | { kind: "rect"; dir1: "x" | "y" | "z"; count1: number; spacing1: number; dir2: "x" | "y" | "z"; count2: number; spacing2: number }
     | { kind: "circle"; count: number; angle: number; axis: { origin: [number, number, number]; dir: [number, number, number] } };
-  /** Fusion's ids for the bodies a pattern of bodies makes, copy by copy. */
+  /** Fusion's ids for the bodies a pattern of bodies makes, copy by copy (none for a copy left out). */
   made: string[];
+  /** Copies left out, numbered as BetterCad's Pattern numbers them (#1072). */
+  skip?: number[];
   exprs?: Record<string, string>;
 }
 
@@ -56,6 +58,42 @@ export interface PlannedFinish {
   /** Radius or distance, mm. */
   size: number;
   edges: Witness[];
+  exprs?: Record<string, string>;
+}
+
+/** A flat face, by a point on its plane and the plane's normal (Fusion's surface normal, which may point inward). */
+export interface FaceWitness {
+  origin: [number, number, number];
+  normal: [number, number, number];
+}
+
+/** Fusion's shell: the body hollowed to a wall, with the faces it picked left open (none: sealed inside). */
+export interface PlannedShell {
+  kind: "shell";
+  name: string;
+  /** Wall thickness, mm. */
+  size: number;
+  outside: boolean;
+  faces: FaceWitness[];
+  /** The body, by Fusion's id, when no face is open to say which. */
+  body?: string;
+  exprs?: Record<string, string>;
+}
+
+/** Fusion's coil (#1073): a section wound round an axis placed in the world (mm, Z up). */
+export interface PlannedCoil {
+  kind: "coil";
+  name: string;
+  frame: { origin: [number, number, number]; x: [number, number, number]; normal: [number, number, number] };
+  diameter: number;
+  turns: number;
+  height: number;
+  section: "circle" | "square";
+  size: number;
+  hand: "right" | "left";
+  operation: "new" | "join" | "cut";
+  body?: string;
+  targets: string[];
   exprs?: Record<string, string>;
 }
 
@@ -136,6 +174,18 @@ export function planSteps(raw: Decoded, c: Converted): Planned {
       const e = finishesOf(f, kind, c, params);
       if (typeof e === "string") return { reason: `${f.name ?? kind}: ${e}` };
       steps.push(...e.map((s) => ({ ...s, from: f.id })));
+      continue;
+    }
+    if (kind === "helical_sweep") {
+      const e = coilOf(f, c, params, bodyIn(f));
+      if (typeof e === "string") return { reason: `${f.name ?? "a coil"}: ${e}` };
+      steps.push({ ...e, from: f.id });
+      continue;
+    }
+    if (kind === "shell") {
+      const e = shellOf(f, c, params);
+      if (typeof e === "string") return { reason: `${f.name ?? "a shell"}: ${e}` };
+      steps.push({ ...e, from: f.id });
       continue;
     }
     if (kind === "combine") {
@@ -491,6 +541,114 @@ function finishesOf(f: Feature, kind: "fillet" | "chamfer", c: Converted, params
   return out;
 }
 
+/**
+ * Fusion's shell as BetterCad's: one wall, inside or outside, with the flat faces Fusion picked left open. Faces are
+ * found again on the rebuilt body by their plane. Round open faces and walls split both ways don't come across yet.
+ */
+function shellOf(f: Feature, c: Converted, params: Map<string, CadParameter>): PlannedShell | string {
+  const v = (f.definition?.operation?.value ?? {}) as Record<string, unknown>;
+  const th = v.thickness as { kind?: string; value?: { side?: { kind?: string }; value?: CadDimension } } | undefined;
+  if (th?.kind !== "one_side") return "its wall goes both ways, which BetterCad can't rebuild yet";
+  const side = th.value?.side?.kind;
+  if (side !== "inside" && side !== "outside") return "its wall goes a way BetterCad can't rebuild yet";
+  if ((v.join as { kind?: string } | undefined)?.kind !== "sharp") return "its wall's corners are rounded, which BetterCad can't rebuild yet";
+  const d = dimension(th.value?.value, params, c);
+  if (!d || !(d.value > 0)) return "its wall thickness didn't come across";
+  const up = (p: P3): [number, number, number] => (c.yUp ? [p.x, -p.z, p.y] : [p.x, p.y, p.z]);
+  const picks = ((v.removed as { picks?: { kind?: string; value?: unknown } } | undefined)?.picks ?? {}) as { kind?: string; value?: unknown };
+  let seeds: { witness?: { surface?: { kind?: string; origin?: P3; normal?: P3 } } }[] = [];
+  if (picks.kind === "named") seeds = (picks.value ?? []) as typeof seeds;
+  else if (picks.kind === "rule") {
+    const rule = (picks.value ?? {}) as { excluded?: unknown[]; terms?: Record<string, unknown>[] };
+    if (rule.excluded?.length) return "its faces are picked a way BetterCad can't follow";
+    if ((rule.terms ?? []).some((term) => (term.rule as { kind?: string } | undefined)?.kind !== "explicit"))
+      return "its faces are picked by a rule BetterCad can't follow";
+    seeds = (rule.terms ?? []).flatMap((term) => (term.seeds ?? []) as typeof seeds);
+    // Some files keep only the faces the rule found, with no terms.
+    if (!seeds.length) seeds = ((rule as { resolved?: unknown[] }).resolved ?? []) as typeof seeds;
+  } else if (picks.kind !== undefined) return "its faces are picked a way BetterCad can't follow";
+  const faces: FaceWitness[] = [];
+  for (const s of seeds) {
+    const w = s.witness?.surface;
+    if (w?.kind !== "plane" || !w.origin || !w.normal) return "it leaves a round face open, which BetterCad can't rebuild yet";
+    faces.push({ origin: up(w.origin), normal: up(w.normal) });
+  }
+  const body = bodiesIn(v.bodies)[0];
+  if (!faces.length && !body) return "it doesn't say which body it hollows";
+  return {
+    kind: "shell",
+    name: f.name ?? "Shell",
+    size: d.value,
+    outside: side === "outside",
+    faces,
+    ...(body ? { body } : {}),
+    ...(d.expr ? { exprs: { size: d.expr } } : {}),
+  };
+}
+
+/**
+ * Fusion's coil as BetterCad's Coil: placed where Fusion's frame is, with its diameter, turns and height (by turns and
+ * height only, for now), a round or square section on the centre line, and no taper.
+ */
+function coilOf(f: Feature, c: Converted, params: Map<string, CadParameter>, newBody: () => string): PlannedCoil | string {
+  const v = (f.definition?.operation?.value ?? {}) as Record<string, any>; // eslint-disable-line @typescript-eslint/no-explicit-any
+  const helix = v.helix ?? {};
+  if (helix.shape?.kind !== "helix") return "it isn't a helix BetterCad can rebuild yet";
+  const law = helix.shape.value?.law ?? {};
+  if (law.kind !== "height_turns") return "its size is set a way BetterCad can't rebuild yet";
+  const taper = dimension(helix.shape.value?.taper?.value, params, c);
+  if (taper && Math.abs(taper.value) > 1e-9) return "it tapers, which BetterCad can't rebuild yet";
+  const height = dimension(law.value?.height, params, c);
+  const turns = dimension(law.value?.turns, params, c);
+  const start = helix.start ?? {};
+  if (start.kind !== "radius") return "its size is set a way BetterCad can't rebuild yet";
+  const across = dimension(start.radius?.value, params, c);
+  const diameter = across && start.radius?.kind === "radius" ? { ...across, value: across.value * 2, expr: across.expr && `2 * (${across.expr})` } : across;
+  const sec = v.section ?? {};
+  if (sec.kind !== "generated" || sec.placement !== "center") return "its section sits off the centre line, which BetterCad can't rebuild yet";
+  const shape = sec.shape?.kind;
+  if (shape !== "circle" && shape !== "square") return "its section is a shape BetterCad can't rebuild yet";
+  const size = dimension(shape === "circle" ? sec.shape.value?.diameter : (sec.shape.value?.side ?? sec.shape.value?.size), params, c);
+  if (!height || !turns || !diameter || !size) return "its sizes didn't come across";
+  const fr = helix.placement?.resolved as { origin?: P3; x_axis?: P3; z_axis?: P3 } | undefined;
+  if (!fr?.origin || !fr.x_axis || !fr.z_axis) return "where it sits didn't come across";
+  const up = (p: P3): [number, number, number] => (c.yUp ? [p.x, -p.z, p.y] : [p.x, p.y, p.z]);
+  const hand = helix.hand?.value === "left" ? "left" : "right";
+  const b = v.output?.boolean ?? {};
+  if ((v.output?.body?.kind ?? "solid") !== "solid") return "it makes a surface, which BetterCad can't rebuild yet";
+  let operation: PlannedCoil["operation"];
+  let targets: string[] = [];
+  if (b.kind === "new_body") operation = "new";
+  else if (b.kind === "apply" && (b.op?.kind === "join" || b.op?.kind === "cut")) {
+    operation = b.op.kind;
+    targets = ((b.targets?.picks?.value ?? []) as Picked[]).flatMap((p) => (p.resolved ?? []).filter((r) => r.kind === "body").map((r) => r.value));
+    if (!targets.length) return "it doesn't say which body it changes";
+  } else return "it makes or changes bodies in a way BetterCad can't rebuild yet";
+  const exprs: Record<string, string> = {};
+  for (const [k, d] of [
+    ["diameter", diameter],
+    ["turns", turns],
+    ["height", height],
+    ["size", size],
+  ] as const)
+    if (d.expr) exprs[k] = d.expr;
+  return {
+    kind: "coil",
+    name: f.name ?? "Coil",
+    frame: { origin: up(fr.origin), x: up(fr.x_axis), normal: up(fr.z_axis) },
+    diameter: diameter.value,
+    turns: turns.value,
+    height: height.value,
+    section: shape,
+    size: size.value,
+    hand,
+    operation,
+    ...(operation === "new" ? { body: newBody() } : {}),
+    targets,
+    ...(Object.keys(exprs).length ? { exprs } : {}),
+  };
+}
+
 function bodiesIn(x: unknown): string[] {
   const picks = ((x as { picks?: { value?: Picked[] } } | undefined)?.picks?.value ?? []) as Picked[];
   return picks.flatMap((p) => (p.resolved ?? []).filter((r) => r.kind === "body").map((r) => r.value));
@@ -561,7 +719,8 @@ function runOf(r: Run | undefined, params: Map<string, CadParameter>, c: Convert
 
 function patternOf(f: Feature, c: Converted, params: Map<string, CadParameter>, newBody: () => string): PlannedPattern[] | string {
   const v = (f.definition?.operation?.value ?? {}) as Record<string, any>; // eslint-disable-line @typescript-eslint/no-explicit-any
-  if ((v.instances?.value ?? []).length) return "some of its copies are left out, which BetterCad can't rebuild yet";
+  const changes = (v.instances?.value ?? []) as { change?: { kind?: string }; index?: number[] }[];
+  if (changes.some((x) => x.change?.kind !== "skipped")) return "some of its copies are changed, which BetterCad can't rebuild yet";
   const seeds = v.seeds ?? {};
   let of: PlannedPattern["of"];
   let sources: string[];
@@ -580,6 +739,7 @@ function patternOf(f: Feature, c: Converted, params: Map<string, CadParameter>, 
   let layout: PlannedPattern["layout"];
   let copies: number;
   let exprs: Record<string, string> | undefined;
+  const skip: number[] = [];
   if (lay.kind === "linear") {
     const first = runOf(lay.value?.first?.run, params, c);
     if (typeof first === "string") return first;
@@ -593,6 +753,7 @@ function patternOf(f: Feature, c: Converted, params: Map<string, CadParameter>, 
       runs.push({ ...second, ...d2 });
     } else if (typeof second === "string" && lay.value?.second?.direction?.resolved) return second;
     if (runs.some((r) => r.both)) {
+      if (changes.length) return "it leaves out copies on both sides, which BetterCad can't rebuild yet";
       // Both ways from the original: BetterCad's patterns run one way, so each run is two passes, back then on, and
       // each pass copies the original and the passes before it. Copies that land twice change nothing.
       if (of !== "features") return "it copies bodies both ways, which BetterCad can't rebuild yet";
@@ -630,6 +791,12 @@ function patternOf(f: Feature, c: Converted, params: Map<string, CadParameter>, 
     };
     if (first.expr && d1.sign > 0) exprs = { spacing1: first.expr };
     copies = first.count * (two?.count ?? 1);
+    // Fusion numbers a copy by its place along each run; BetterCad counts along the first run, row by row.
+    for (const x of changes) {
+      const [i = 0, j = 0] = x.index ?? [];
+      if (i < 0 || j < 0 || i >= first.count || j >= (two?.count ?? 1) || (two === undefined && j > 0)) return "a copy it leaves out didn't come across";
+      skip.push(j * first.count + i);
+    }
   } else if (lay.kind === "circular") {
     const a = lay.value?.angular as Run | undefined;
     if (a?.sides?.kind !== "one") return "its copies go both ways round, which BetterCad can't rebuild yet";
@@ -643,8 +810,15 @@ function patternOf(f: Feature, c: Converted, params: Map<string, CadParameter>, 
     layout = { kind: "circle", count, angle: Math.min(360, angle), axis: { origin: up(ax.origin), dir: up(ax.direction) } };
     if (span.value < 0) layout.axis.dir = layout.axis.dir.map((n) => -n) as [number, number, number];
     copies = count;
+    for (const x of changes) {
+      const k = x.index?.[0] ?? -1;
+      if (x.index?.length !== 1 || k < 1 || k >= count) return "a copy it leaves out didn't come across";
+      skip.push(k);
+    }
   } else return "it is a kind of pattern BetterCad can't rebuild yet";
 
-  const made = of === "bodies" ? sources.flatMap(() => Array.from({ length: copies - 1 }, newBody)) : [];
-  return [{ kind: "pattern", name: f.name ?? "Pattern", of, sources, layout, made, ...(exprs ? { exprs } : {}) }];
+  const left = [...new Set(skip.filter((n) => n > 0))].sort((a, b) => a - b);
+  if (left.length >= copies - 1) return "it leaves every copy out";
+  const made = of === "bodies" ? sources.flatMap(() => Array.from({ length: copies - 1 - left.length }, newBody)) : [];
+  return [{ kind: "pattern", name: f.name ?? "Pattern", of, sources, layout, made, ...(left.length ? { skip: left } : {}), ...(exprs ? { exprs } : {}) }];
 }
