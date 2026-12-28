@@ -215,6 +215,23 @@ describe("rebuilding Fusion's steps", () => {
     }
   }, 120_000);
 
+  it("rebuilds Fusion's Box and Cylinder primitives as BetterCad's, joined where Fusion joined them", async () => {
+    for (const [name, kinds, combines] of [
+      ["box_neg", ["box"], 0],
+      ["cylinder_primitive_prefixed_489", ["box", "cylinder"], 0],
+      ["join_box", ["box"], 1],
+    ] as const) {
+      const { raw, c, exact, build } = await open(name);
+      const planned = planSteps(raw.decoded, c);
+      if (!("plan" in planned)) throw new Error(`${name}: ${planned.reason}`);
+      const out = await tryRebuild(c, planned.plan, exact, build);
+      if (!("doc" in out)) throw new Error(`${name}: ${out.reason}`);
+      const parts = out.doc.features.flatMap((f) => (f.type === "add" ? [f.part.kind] : []));
+      expect(parts).toEqual(kinds);
+      expect(out.doc.features.filter((f) => f.type === "combine")).toHaveLength(combines);
+    }
+  }, 120_000);
+
   it("rebuilds Fusion's coils as Coil steps, a new body and a cut", async () => {
     for (const [name, op] of [
       ["coil_newbody_plane", "new"],

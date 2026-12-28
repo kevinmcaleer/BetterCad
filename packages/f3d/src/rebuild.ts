@@ -4,6 +4,7 @@ import {
   addDesign,
   addExtrude,
   addFinish,
+  addPart,
   addPattern,
   copyId,
   makeComponent,
@@ -102,6 +103,28 @@ export async function rebuiltDesign(
       out = addCombine(out, { mode: "combine", target, tools: tools.map((t) => ({ id: t!, op: s.op })), ...(s.keepTools ? { keepTools: true } : {}) }, id, i++);
       out = { ...out, features: out.features.map((f) => (f.id === id ? { ...f, name: s.name } : f)) };
       note(s.from, id);
+      continue;
+    }
+    if (s.kind === "primitive") {
+      const only = new Set(bodies.values());
+      const target = s.targets[0] ? bodies.get(s.targets[0]) : only.size === 1 ? [...only][0] : undefined;
+      if (s.operation !== "new" && !target) throw new Error(`${s.name}: which body it changes didn't come across`);
+      const id = newId("f");
+      const partId = newId();
+      out = addPart(out, s.shape, partId, i++);
+      const [x, y, z] = s.position;
+      const [sx, sy, sz] = s.size;
+      out = {
+        ...out,
+        features: out.features.map((f) =>
+          f.type === "add" && f.part.id === partId
+            ? { ...f, id, name: s.name, part: { ...f.part, name: s.name, position: { x, y, z }, size: { x: sx, y: sy, z: sz } } }
+            : f,
+        ),
+      };
+      note(s.from, id);
+      if (s.operation === "new") bodies.set(s.body!, partId);
+      else out = addCombine(out, { mode: "combine", target: target!, tools: [{ id: partId, op: s.operation }] }, newId("f"), i++);
       continue;
     }
     if (s.kind === "coil") {

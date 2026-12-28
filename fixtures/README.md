@@ -47,4 +47,5 @@ its outline, `thin_extrude_open_arc_side1`, a thin wall on open lines and an arc
 and `shell_closed`, a box hollowed with its top and bottom open and one hollowed sealed, and `suppressed_grid_middle`
 and `circular_suppressed`, patterns with copies left out (#1072), and `coil_newbody_plane` and `coil_face_cut`, a spring
 on the XY plane and a coil cut into a block (#1073), and `suppressed_symmetric_both` and `circular_symmetric_optimized`,
-patterns that run both ways (Fusion's Symmetric), one with copies left out.
+patterns that run both ways (Fusion's Symmetric), one with copies left out, and `box_neg`,
+`cylinder_primitive_prefixed_489` and `join_box`, Fusion's Box and Cylinder primitives, one joined to a body.

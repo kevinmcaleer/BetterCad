@@ -12,7 +12,7 @@ import { placeNumber } from "@bettercad/kernel/document";
  * stay as they were in release 1, so nothing comes in wrong.
  */
 
-export type PlannedStep = (PlannedExtrude | PlannedFinish | PlannedShell | PlannedCoil | PlannedCombine | PlannedPattern) & {
+export type PlannedStep = (PlannedExtrude | PlannedFinish | PlannedShell | PlannedCoil | PlannedPrimitive | PlannedCombine | PlannedPattern) & {
   /** Fusion's id for the step it came from, so a later pattern can name it. */
   from?: string;
 };
@@ -93,6 +93,22 @@ export interface PlannedShell {
 }
 
 /** Fusion's coil (#1073): a section wound round an axis placed in the world (mm, Z up). */
+/**
+ * Fusion's Box or Cylinder primitive, standing square to the world's axes: a Box or Cylinder part, joined to or cut
+ * from a body with a Combine when Fusion did.
+ */
+export interface PlannedPrimitive {
+  kind: "primitive";
+  name: string;
+  shape: "box" | "cylinder";
+  /** Bottom centre and size along X, Y and Z, as a BetterCad part stands. */
+  position: [number, number, number];
+  size: [number, number, number];
+  operation: "new" | "join" | "cut";
+  body?: string;
+  targets: string[];
+}
+
 export interface PlannedCoil {
   kind: "coil";
   name: string;
@@ -186,6 +202,12 @@ export function planSteps(raw: Decoded, c: Converted): Planned {
       const e = finishesOf(f, kind, c, params);
       if (typeof e === "string") return { reason: `${f.name ?? kind}: ${e}` };
       steps.push(...e.map((s) => ({ ...s, from: f.id })));
+      continue;
+    }
+    if (kind === "primitive") {
+      const e = primitiveOf(f, c, params, bodyIn(f));
+      if (typeof e === "string") return { reason: `${f.name ?? "a primitive"}: ${e}` };
+      steps.push({ ...e, from: f.id });
       continue;
     }
     if (kind === "helical_sweep") {
@@ -602,6 +624,65 @@ function shellOf(f: Feature, c: Converted, params: Map<string, CadParameter>): P
  * Fusion's coil as BetterCad's Coil: placed where Fusion's frame is, with its diameter, turns and height (by turns and
  * height only, for now), a round or square section on the centre line, and no taper.
  */
+function primitiveOf(f: Feature, c: Converted, params: Map<string, CadParameter>, newBody: () => string): PlannedPrimitive | string {
+  const v = (f.definition?.operation?.value ?? {}) as Record<string, any>; // eslint-disable-line @typescript-eslint/no-explicit-any
+  const shape = v.shape?.kind;
+  if (shape !== "box" && shape !== "cylinder") return `BetterCad can't rebuild Fusion's ${shape ?? "unknown"} primitive yet`;
+  if ((v.output?.body?.kind ?? "solid") !== "solid") return "it makes a surface, which BetterCad can't rebuild yet";
+  const fr = v.placement?.resolved as { origin?: P3; x_axis?: P3; y_axis?: P3; z_axis?: P3 } | undefined;
+  if (!fr?.origin || !fr.x_axis || !fr.y_axis || !fr.z_axis) return "where it sits didn't come across";
+  const up = (p: P3): [number, number, number] => (c.yUp ? [p.x, -p.z, p.y] : [p.x, p.y, p.z]);
+  const o = up(fr.origin);
+  const axes = [up(fr.x_axis), up(fr.y_axis), up(fr.z_axis)];
+  // Only frames square to the world: each axis is one of ±X, ±Y, ±Z.
+  const along = axes.map((a) => a.findIndex((n) => Math.abs(Math.abs(n) - 1) < 1e-9));
+  if (along.some((k) => k < 0)) return "it stands at an angle, which BetterCad can't rebuild yet";
+  let lo = [...o];
+  let hi = [...o];
+  const reach = (axis: number, length: number) => {
+    const k = along[axis]!;
+    const end = o[k]! + axes[axis]![k]! * length;
+    lo[k] = Math.min(lo[k]!, end);
+    hi[k] = Math.max(hi[k]!, end);
+  };
+  if (shape === "box") {
+    const sizes = ((v.shape.value?.size ?? []) as CadDimension[]).map((d) => dimension(d, params, c));
+    if (sizes.length !== 3 || sizes.some((d) => !d || Math.abs(d.value) < 1e-9)) return "its sizes didn't come across";
+    // Fusion's placement already stands at the corner a negative size grows from, so each size runs along its axis.
+    sizes.forEach((d, k) => reach(k, Math.abs(d!.value)));
+  } else {
+    const height = dimension(v.shape.value?.height, params, c);
+    const r = v.shape.value?.radius ?? {};
+    const across = dimension(r.value, params, c);
+    if (!height || !across || Math.abs(height.value) < 1e-9) return "its sizes didn't come across";
+    const d = r.kind === "diameter" ? Math.abs(across.value) : 2 * Math.abs(across.value);
+    reach(2, Math.abs(height.value));
+    const k = along[2]!;
+    lo = lo.map((n, j) => (j === k ? n : n - d / 2));
+    hi = hi.map((n, j) => (j === k ? n : n + d / 2));
+    if (k !== 2) return "it lies on its side, which BetterCad can't rebuild yet";
+  }
+  const b = v.output?.boolean ?? {};
+  let operation: PlannedPrimitive["operation"] = "new";
+  let targets: string[] = [];
+  if (b.kind === "apply" && (b.op?.kind === "join" || b.op?.kind === "cut")) {
+    operation = b.op.kind;
+    targets = ((b.targets?.picks?.value ?? []) as Picked[]).flatMap((p) => (p.resolved ?? []).filter((r) => r.kind === "body").map((r) => r.value));
+    // Fusion sometimes doesn't keep which body: then the rebuild takes the only one there, or gives up.
+    if (targets.length > 1) return "it changes more than one body, which BetterCad can't rebuild yet";
+  } else if (b.kind !== "new_body") return "it combines a way BetterCad can't rebuild yet";
+  return {
+    kind: "primitive",
+    name: f.name ?? (shape === "box" ? "Box" : "Cylinder"),
+    shape,
+    position: [(lo[0]! + hi[0]!) / 2, (lo[1]! + hi[1]!) / 2, lo[2]!],
+    size: [hi[0]! - lo[0]!, hi[1]! - lo[1]!, hi[2]! - lo[2]!],
+    operation,
+    ...(operation === "new" ? { body: newBody() } : {}),
+    targets,
+  };
+}
+
 function coilOf(f: Feature, c: Converted, params: Map<string, CadParameter>, newBody: () => string): PlannedCoil | string {
   const v = (f.definition?.operation?.value ?? {}) as Record<string, any>; // eslint-disable-line @typescript-eslint/no-explicit-any
   const helix = v.helix ?? {};
