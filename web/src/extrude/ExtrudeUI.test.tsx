@@ -112,6 +112,14 @@ describe("ExtrudeBar", () => {
     expect(screen.queryByRole("group", { name: "Make" })).toBeNull();
   });
 
+  it("says a surface can run along lines and arcs, and how to change them once it does", () => {
+    const { unmount } = render(<ExtrudeBar x={{ ...session({ operation: "new", distance: 10, surface: true }), surfaceMode: true }} parts={parts} />);
+    expect(screen.getByText("Click lines and arcs to run the surface along them instead.")).toBeInTheDocument();
+    unmount();
+    render(<ExtrudeBar x={{ ...session({ operation: "new", distance: 10, surface: true, seeds: [], lines: ["l1"] }), surfaceMode: true }} parts={parts} />);
+    expect(screen.getByText("Click lines and arcs to add them to the surface or take them out.")).toBeInTheDocument();
+  });
+
   it("leans the sides in by a taper, but not through all (#402)", async () => {
     const x = session({ taper: 5 }, ["a"]);
     const { rerender } = render(<ExtrudeBar x={x} parts={parts} />);

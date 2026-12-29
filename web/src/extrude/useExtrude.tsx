@@ -260,7 +260,7 @@ export function useExtrude(d: ExtrudeDeps) {
       const eng = engineOf();
       const L = deps.current;
       const f = live.current.feature;
-      if (!eng || L.kind === "revolve" || (f && (f.type !== "extrude" || !f.thin || f.surface))) return null;
+      if (!eng || L.kind === "revolve" || (f && (f.type !== "extrude" || !(f.thin || f.surface)))) return null;
       let best: (LineHit & { d: number }) | null = null;
       for (const s of L.sketches) {
         if (f && s.id !== f.sketch) continue;
@@ -593,8 +593,9 @@ export function useExtrude(d: ExtrudeDeps) {
             return;
           }
         }
-        // With Thin on, a line under the pointer comes before the shape it bounds; before a step, a shape comes first.
-        const thinOn = live.current.feature?.type === "extrude" && !!live.current.feature.thin;
+        // With Thin or Surface on, a line under the pointer comes before the shape it bounds; before a step, a shape
+        // comes first.
+        const thinOn = live.current.feature?.type === "extrude" && !!(live.current.feature.thin || live.current.feature.surface);
         const line = thinOn ? lineAt(p) : null;
         const h = line ? null : hit(p);
         const l = line ?? (h ? null : lineAt(p));
@@ -619,7 +620,7 @@ export function useExtrude(d: ExtrudeDeps) {
             return true;
           }
         }
-        const thinOn = f?.type === "extrude" && !!f.thin;
+        const thinOn = f?.type === "extrude" && !!(f.thin || f.surface);
         const line = thinOn ? lineAt(p) : null;
         const h = line ? null : hit(p);
         if (h) {

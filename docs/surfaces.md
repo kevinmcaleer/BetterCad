@@ -7,7 +7,7 @@ A surface is a body with no inside: faces joined at their edges, with nothing be
 | Tool | What it does | Where |
 | --- | --- | --- |
 | Offset surface | Copies the faces you click as a surface. 0 mm copies them where they are; a distance puts the copy that far outside them, a minus distance inside. Faces that meet at a corner stay joined, mitred. | Surface tab, Create |
-| Extrude, Revolve, Sweep and Loft | The Model tab's tools, started from here to make only the walls the shape sweeps, with no flat ends. The panel gains a choice between a solid and a surface. Sweep and Loft are in the Create drop-down. | Surface tab, Create |
+| Extrude, Revolve, Sweep and Loft | The Model tab's tools, started from here to make only the walls the shape sweeps, with no flat ends. The panel gains a choice between a solid and a surface. As a surface, Extrude can also run along sketch lines and arcs that don't close: click them in place of a shape. Sweep and Loft are in the Create drop-down. | Surface tab, Create |
 | Ruled surface | A straight strip out from the edges you click, on a solid or a surface: Square to the face beside each edge, or Along it, leaning by an angle. A minus distance goes the other way. | Surface tab, Create |
 | Patch | Fills a gap with a new surface. One click on an open edge finds the whole loop round the gap. A flat loop gets a flat face, any other a smooth one through its edges; Tangent leaves each edge in line with the face beside it. | Surface tab, Create |
 | Thicken | Gives a surface a wall: Out (the side it faces), In, or Both. The result is a solid. | Surface tab, Modify |

@@ -310,6 +310,15 @@ function straightPrism(oc: OC, spec: PrismSpec, t?: Tracker): TopoDS_Shape {
   if (!(Math.abs(depth) > 1e-9)) throw new KernelError("invalid-size", "An extrude needs a distance other than 0 mm.");
   const n = spec.frame.normal;
   const v: [number, number, number] = [n[0] * depth, n[1] * depth, n[2] * depth];
+  // A surface along open lines: the wall the run sweeps, a shell with no ends to take off.
+  if (spec.open?.length) {
+    const run = spec.open;
+    return guard(oc, "open-profile", "Those lines could not be extruded. Check they join end to end.", () => {
+      const wire = outlineWire(oc, spec, run, spec.from);
+      const pm = new oc.BRepPrimAPI_MakePrism(wire, new oc.gp_Vec(...v), false, true);
+      return pm.Shape();
+    });
+  }
   const solidOf = (segs: ProfileSeg[], tag: string) =>
     guard(oc, "open-profile", "This shape could not be filled. Check it is closed and does not cross itself.", () => {
       const named: [TopoDS_Shape, string][] | undefined = t ? [] : undefined;
@@ -384,6 +393,20 @@ export function revolveOf(oc: OC, spec: RevolveSpec, t?: Tracker): TopoDS_Shape 
   const o = lift(toWorld(f, spec.axis.origin));
   const tip = lift(toWorld(f, [spec.axis.origin[0] + spec.axis.dir[0], spec.axis.origin[1] + spec.axis.dir[1]]));
   const dir: [number, number, number] = [tip[0] - o[0], tip[1] - o[1], tip[2] - o[2]];
+  // A surface turned from open lines: the wire itself swept round, a shell with no ends to take off.
+  if (spec.open?.length) {
+    const run = spec.open;
+    return guard(oc, "open-profile", "Those lines could not be revolved. Check they join end to end.", () => {
+      let wire: TopoDS_Shape = outlineWire(oc, spec, run, 0);
+      if (spec.start) {
+        const tr = new oc.gp_Trsf();
+        tr.SetRotation(new oc.gp_Ax1(new oc.gp_Pnt(...o), new oc.gp_Dir(...dir)), spec.start * DEG);
+        wire = new oc.BRepBuilderAPI_Transform(wire, tr, true, false).Shape();
+      }
+      const ax = new oc.gp_Ax1(new oc.gp_Pnt(...o), new oc.gp_Dir(...dir));
+      return new oc.BRepPrimAPI_MakeRevol(wire, ax, spec.angle * DEG, true).Shape();
+    });
+  }
   const solidOf = (segs: ProfileSeg[], tag: string) =>
     guard(oc, "open-profile", "This shape could not be filled. Check it is closed and does not cross itself.", () => {
       let named: [TopoDS_Shape, string][] | undefined = t ? [] : undefined;

@@ -39,7 +39,7 @@ export function ExtrudeBar({ x, parts, error, scope }: { x: ExtrudeSession; part
     ? `The bodies it ${f.operation === "cut" ? "cuts" : "intersects"}. Click bodies in the view or the browser to add or take them out.`
     : "The body it changes. Click a body in the view or the browser to pick it.";
 
-  /** A thin wall on lines alone, with no closed shape (#1061). */
+  /** A thin wall or a surface on lines alone, with no closed shape (#1061). */
   const onLines = f.type === "extrude" && !!f.lines?.length && !f.seeds.length && !f.texts?.length;
   const profile = (
     <>
@@ -49,7 +49,7 @@ export function ExtrudeBar({ x, parts, error, scope }: { x: ExtrudeSession; part
         empty="Pick shapes"
         picking={x.pickingShapes}
         named={onLines ? "1 line" : undefined}
-        title={`The closed shapes it ${x.kind === "revolve" ? "turns" : "pushes"}${f.type === "extrude" && f.thin ? ", and the lines a thin wall runs along" : ""}. Pick them again in the view, or clear them and start over.`}
+        title={`The closed shapes it ${x.kind === "revolve" ? "turns" : "pushes"}${f.type === "extrude" && f.thin ? ", and the lines a thin wall runs along" : f.type === "extrude" && f.surface ? ", and the lines a surface runs along" : ""}. Pick them again in the view, or clear them and start over.`}
         entries={[
           { id: "pick", label: "Pick in the view", checked: x.pickingShapes, onSelect: () => x.repickShapes() },
           { id: "clear", label: "Clear and pick again", onSelect: () => x.repickShapes(true) },
@@ -318,6 +318,11 @@ export function ExtrudeBar({ x, parts, error, scope }: { x: ExtrudeSession; part
             />
           </span>
         </FeatureRow>
+      )}
+      {f.type === "extrude" && f.operation === "new" && f.surface && (
+        <PanelNote>
+          {onLines ? "Click lines and arcs to add them to the surface or take them out." : "Click lines and arcs to run the surface along them instead."}
+        </PanelNote>
       )}
       {f.operation !== "new" &&
         (others.length ? (

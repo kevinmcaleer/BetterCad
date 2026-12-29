@@ -12,7 +12,9 @@ import { placeNumber } from "@bettercad/kernel/document";
  * stay as they were in release 1, so nothing comes in wrong.
  */
 
-export type PlannedStep = (PlannedExtrude | PlannedFinish | PlannedShell | PlannedCoil | PlannedPrimitive | PlannedCombine | PlannedPattern) & {
+export type PlannedStep = (
+  PlannedExtrude | PlannedRevolve | PlannedFinish | PlannedShell | PlannedCoil | PlannedPrimitive | PlannedCombine | PlannedPattern
+) & {
   /** Fusion's id for the step it came from, so a later pattern can name it. */
   from?: string;
 };
@@ -125,6 +127,26 @@ export interface PlannedCoil {
   exprs?: Record<string, string>;
 }
 
+/** Fusion's revolve of sketch shapes round an origin axis or a sketch line, as a solid or a surface. */
+export interface PlannedRevolve {
+  kind: "revolve";
+  name: string;
+  sketch: number;
+  seeds: Vec2[];
+  /** Our id for the sketch line it turns round, or the world axis through the origin. */
+  axis: { line: string } | { origin: "X" | "Y" | "Z" };
+  /** Degrees, all the way round when 360; centred on the sketch when symmetric. */
+  angle: number;
+  symmetric?: true;
+  surface?: true;
+  /** For a surface turned from open lines: our ids for them. */
+  lines?: string[];
+  operation: "new" | "join" | "cut";
+  body?: string;
+  targets: string[];
+  exprs?: Record<string, string>;
+}
+
 export interface PlannedExtrude {
   kind: "extrude";
   /** Fusion's name for the step ("Extrude3"). */
@@ -143,8 +165,10 @@ export interface PlannedExtrude {
   /** A wall along the outlines instead of the filled shapes, and how thick (#1061). */
   thin?: "inside" | "outside" | "centre";
   thickness?: number;
-  /** For a thin wall on open lines: our ids for them. */
+  /** For a thin wall or a surface on open lines: our ids for them. */
   lines?: string[];
+  /** A surface (Fusion's sheet extrude): walls with no ends, a body of its own. */
+  surface?: true;
   operation: "new" | "join" | "cut";
   /** Fusion's body for a new body, or the bodies it joins or cuts, by Fusion's body id. */
   body?: string;
@@ -204,6 +228,9 @@ export function planSteps(raw: Decoded, c: Converted): Planned {
       steps.push(...e.map((s) => ({ ...s, from: f.id })));
       continue;
     }
+    // Reverse Normal only turns which side of a surface is its front; BetterCad's surfaces have no front, so the
+    // shape is the same without it.
+    if (kind === "native" && (f.definition?.operation?.value as { kind?: string } | undefined)?.kind === "f3d:reverse_shape") continue;
     if (kind === "primitive") {
       const e = primitiveOf(f, c, params, bodyIn(f));
       if (typeof e === "string") return { reason: `${f.name ?? "a primitive"}: ${e}` };
@@ -232,6 +259,12 @@ export function planSteps(raw: Decoded, c: Converted): Planned {
       const e = patternOf(f, c, params, bodyIn(f));
       if (typeof e === "string") return { reason: `${f.name ?? "a pattern"}: ${e}` };
       steps.push(...e.map((s) => ({ ...s, from: f.id })));
+      continue;
+    }
+    if (kind === "revolve") {
+      const e = revolveOf(f, c, sketchIndex, params, bodyIn(f));
+      if (typeof e === "string") return { reason: `${f.name ?? "a revolve"}: ${e}` };
+      steps.push({ ...e, from: f.id });
       continue;
     }
     if (kind !== "extrude") return { reason: `BetterCad can't rebuild Fusion's ${kind.replace(/_/g, " ")} steps yet` };
@@ -275,35 +308,33 @@ interface Picked {
   resolved?: { kind: string; value: string }[];
 }
 
-function extrudeOf(
-  f: Feature,
+/**
+ * The shapes a step sweeps: regions of one sketch, by the curves round them, or (where `linesOk`) open lines and arcs
+ * Fusion names one by one. Each region's seed, and its outline corners to tell shapes that touch from ones apart.
+ */
+function profilePicks(
+  v: Record<string, any>, // eslint-disable-line @typescript-eslint/no-explicit-any
   c: Converted,
   sketchIndex: Map<string, number>,
-  params: Map<string, CadParameter>,
-  newBody: () => string,
-): PlannedExtrude[] | string {
-  const v = (f.definition?.operation?.value ?? {}) as Record<string, any>; // eslint-disable-line @typescript-eslint/no-explicit-any
-  const out = v.output?.body ?? {};
-  if (out.kind !== "solid" && out.kind !== "thin") return "only solid extrudes are rebuilt yet";
-  if (v.direction?.kind !== "profile_normal") return "it runs along something other than the sketch's normal";
-
+  linesOk: boolean,
+): { si: number; link: Converted["links"][number]; seeds: Vec2[]; rings: Set<string>[]; lines?: Id[]; onLines: boolean } | string {
   // The shapes: each pick is a region of one sketch, by the curves round it.
   const allPicks = ((v.profile?.picks?.value ?? []) as Picked[]).map((p) => p.target);
   // A thin wall can stand on open lines and arcs instead (#1061): Fusion names each one.
-  const onLines = out.kind === "thin" && allPicks.length > 0 && allPicks.every((p) => p.kind === "sketch_entity");
+  const onLines = linesOk && allPicks.length > 0 && allPicks.every((p) => p.kind === "sketch_entity");
   const picks = onLines ? [] : allPicks;
   let lines: Id[] | undefined;
   let si: number | undefined;
   if (onLines) {
     const names = allPicks.map((p) => p.value as unknown as string);
     si = c.links.findIndex((l) => names.every((x) => l.ids.has(x)));
-    if (si < 0) return "the lines its wall runs along didn't all come across from one sketch";
+    if (si < 0) return "the lines it runs along didn't all come across from one sketch";
     lines = names.map((x) => c.links[si!]!.ids.get(x)!);
   } else {
-    if (!picks.length || picks.some((p) => p.kind !== "sketch_region" && p.kind !== "sketch")) return "it extrudes something other than sketch shapes";
+    if (!picks.length || picks.some((p) => p.kind !== "sketch_region" && p.kind !== "sketch")) return "it sweeps something other than sketch shapes";
     // A whole sketch picked means every shape in it.
     const sketches = new Set(picks.map((p) => (p.kind === "sketch" ? (p.value as unknown as string) : p.value?.sketch)));
-    if (sketches.size !== 1) return "it extrudes shapes from more than one sketch";
+    if (sketches.size !== 1) return "it sweeps shapes from more than one sketch";
     si = sketchIndex.get([...sketches][0] ?? "");
   }
   if (si === undefined) return "its sketch didn't come across";
@@ -329,6 +360,112 @@ function extrudeOf(
     seeds.push(seedIn(pr, sketch));
     rings.push(new Set(pr.points.map(([x, y]) => `${x.toFixed(4)},${y.toFixed(4)}`)));
   }
+
+  return { si, link, seeds, rings, ...(lines ? { lines } : {}), onLines };
+}
+
+function revolveOf(
+  f: Feature,
+  c: Converted,
+  sketchIndex: Map<string, number>,
+  params: Map<string, CadParameter>,
+  newBody: () => string,
+): PlannedRevolve | string {
+  const v = (f.definition?.operation?.value ?? {}) as Record<string, any>; // eslint-disable-line @typescript-eslint/no-explicit-any
+  const out = v.output?.body ?? {};
+  if (out.kind !== "solid" && out.kind !== "sheet" && out.kind !== undefined) return "it makes a kind of body BetterCad can't rebuild yet";
+  const sheet = out.kind === "sheet";
+  const picked = profilePicks(v, c, sketchIndex, sheet);
+  if (typeof picked === "string") return picked;
+  const { si, link, seeds, lines } = picked;
+
+  // What it turns round: a sketch line, or one of the origin's axes.
+  const ax = v.axis ?? {};
+  const targets0 = ((ax.inputs?.[0]?.reference?.value?.picks?.value ?? []) as Picked[]).map((p) => p.target);
+  const lineName = targets0.find((x) => x.kind === "sketch_entity")?.value as unknown as string | undefined;
+  let axis: PlannedRevolve["axis"];
+  let turn = 1;
+  if (lineName) {
+    const id = link.ids.get(lineName);
+    if (!id) return "the line it turns round didn't come across";
+    axis = { line: id };
+  } else {
+    const r = ax.resolved as { origin?: P3; direction?: P3 } | undefined;
+    if (!r?.origin || !r.direction) return "its axis didn't come across";
+    const up = (p: P3): [number, number, number] => (c.yUp ? [p.x, -p.z, p.y] : [p.x, p.y, p.z]);
+    const o = up(r.origin);
+    const d = up(r.direction);
+    const k = d.findIndex((n) => Math.abs(Math.abs(n) - 1) < 1e-9);
+    if (k < 0 || o.some((n, j) => j !== k && Math.abs(n) > 1e-9)) return "it turns round an axis BetterCad can't rebuild yet";
+    axis = { origin: (["X", "Y", "Z"] as const)[k]! };
+    turn = Math.sign(d[k]!);
+  }
+
+  const span = v.span ?? {};
+  let angle: number;
+  let symmetric = false;
+  let exprs: Record<string, string> | undefined;
+  if (span.kind === "full") angle = 360;
+  else {
+    const a = dimension(span.amount as CadDimension, params, c);
+    if (!a) return "its angle can't be read";
+    const deg = Math.abs(a.value) * DEG;
+    if (span.kind === "symmetric") {
+      symmetric = true;
+      angle = span.measure === "total" || span.measure?.kind === "total" ? deg : deg * 2;
+    } else if (span.kind === "one_side" || span.kind === "angle" || span.kind === "amount") {
+      angle = deg;
+      // BetterCad turns one way only: Fusion's other way round keeps exact bodies.
+      if (angle < 360 - 1e-9 && (turn * Math.sign(a.value || 1) < 0 || v.direction?.reversed?.value === true))
+        return "it turns the other way round, which BetterCad can't rebuild yet";
+      if (a.expr && !c.yUp) exprs = { angle: a.expr };
+    } else return "its angle is set a way BetterCad can't rebuild yet";
+  }
+  if (!(angle > 0) || angle > 360 + 1e-9) return "its angle isn't one BetterCad can rebuild";
+
+  const b = v.output?.boolean ?? {};
+  let operation: PlannedRevolve["operation"];
+  let targets: string[] = [];
+  if (b.kind === "new_body") operation = "new";
+  else if (b.kind === "apply" && (b.op?.kind === "join" || b.op?.kind === "cut")) {
+    operation = b.op.kind;
+    targets = ((b.targets?.picks?.value ?? []) as Picked[]).flatMap((p) => (p.resolved ?? []).filter((r) => r.kind === "body").map((r) => r.value));
+    if (!targets.length) return "it doesn't say which body it changes";
+  } else return "it makes or changes bodies in a way BetterCad can't rebuild yet";
+  if (sheet && operation !== "new") return "it joins or cuts with a surface, which BetterCad can't rebuild yet";
+  return {
+    kind: "revolve",
+    name: f.name ?? "Revolve",
+    sketch: si,
+    seeds,
+    axis,
+    angle: Math.min(360, angle),
+    ...(symmetric ? { symmetric: true as const } : {}),
+    ...(sheet ? { surface: true as const } : {}),
+    ...(lines ? { lines } : {}),
+    operation,
+    ...(operation === "new" ? { body: newBody() } : {}),
+    targets,
+    ...(exprs ? { exprs } : {}),
+  };
+}
+
+function extrudeOf(
+  f: Feature,
+  c: Converted,
+  sketchIndex: Map<string, number>,
+  params: Map<string, CadParameter>,
+  newBody: () => string,
+): PlannedExtrude[] | string {
+  const v = (f.definition?.operation?.value ?? {}) as Record<string, any>; // eslint-disable-line @typescript-eslint/no-explicit-any
+  const out = v.output?.body ?? {};
+  if (out.kind !== "solid" && out.kind !== "thin" && out.kind !== "sheet") return "it makes a kind of body BetterCad can't rebuild yet";
+  const sheet = out.kind === "sheet";
+  if (v.direction?.kind !== "profile_normal") return "it runs along something other than the sketch's normal";
+
+  const picked = profilePicks(v, c, sketchIndex, out.kind === "thin" || sheet);
+  if (typeof picked === "string") return picked;
+  const { si, link, seeds, rings, lines, onLines } = picked;
 
   // How far: Fusion gives the two ends along the normal (reversed or not), and where it starts from.
   const n = (v.direction.reversed?.value === true ? -1 : 1) * link.sense;
@@ -427,6 +564,7 @@ function extrudeOf(
     targets = ((b.targets?.picks?.value ?? []) as Picked[]).flatMap((p) => (p.resolved ?? []).filter((r) => r.kind === "body").map((r) => r.value));
     if (!targets.length) return "it doesn't say which body it changes";
   } else return "it makes or changes bodies in a way BetterCad can't rebuild yet";
+  if (sheet && operation !== "new") return "it joins or cuts with a surface, which BetterCad can't rebuild yet";
 
   return groups.map((g) => ({
     kind: "extrude" as const,
@@ -441,6 +579,7 @@ function extrudeOf(
     ...(taper ? { taper } : {}),
     ...(thin ? { thin: thin.side, thickness: thin.thickness } : {}),
     ...(lines ? { lines } : {}),
+    ...(sheet ? { surface: true as const } : {}),
     operation,
     ...(operation === "new" ? { body: newBody() } : {}),
     targets,

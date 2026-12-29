@@ -109,6 +109,8 @@ export interface PrismSpec {
   pierced?: boolean;
   /** A surface (#870): the walls the outline sweeps, with no end caps. Only for a body of its own. */
   surface?: true;
+  /** A surface along open sketch lines and arcs, end to end, instead of closed shapes (Fusion's sheet extrude). */
+  open?: ProfileSeg[];
 }
 
 /** Revolve's geometry (#62): profiles turned round a line in their sketch plane. */
@@ -126,6 +128,8 @@ export interface RevolveSpec {
   start?: number;
   /** A surface (#870): what the outline sweeps, with no flat ends. Only for a body of its own. */
   surface?: true;
+  /** A surface turned from open sketch lines and arcs, end to end, instead of closed shapes. */
+  open?: ProfileSeg[];
 }
 
 /**
@@ -262,7 +266,7 @@ export function pathSegs(sketch: Sketch, curves: string[]): ProfileSeg[] | strin
 }
 
 /** Whether any picked shape lies on both sides of the axis (touching it along a line is fine). */
-export function crossesAxis(list: Profile[], axis: { origin: Vec2; dir: Vec2 }): boolean {
+export function crossesAxis(list: Pick<Profile, "points">[], axis: { origin: Vec2; dir: Vec2 }): boolean {
   return list.some((pr) => {
     const side = pr.points.map((p) => (p[0] - axis.origin[0]) * axis.dir[1] - (p[1] - axis.origin[1]) * axis.dir[0]);
     return side.some((v) => v > 1e-6) && side.some((v) => v < -1e-6);

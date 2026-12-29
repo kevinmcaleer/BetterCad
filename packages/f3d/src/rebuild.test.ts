@@ -232,6 +232,26 @@ describe("rebuilding Fusion's steps", () => {
     }
   }, 120_000);
 
+  it("rebuilds Fusion's sheet extrudes and revolves as surfaces, on closed shapes and open lines", async () => {
+    for (const [name, type, lines] of [
+      ["reverse_normal_two_bodies", "extrude", true],
+      ["open_profile_surface_revolve", "revolve", true],
+      ["symmetric_surface_revolve", "revolve", false],
+    ] as const) {
+      const { raw, c, exact, build } = await open(name);
+      const planned = planSteps(raw.decoded, c);
+      if (!("plan" in planned)) throw new Error(`${name}: ${planned.reason}`);
+      const out = await tryRebuild(c, planned.plan, exact, build);
+      if (!("doc" in out)) throw new Error(`${name}: ${out.reason}`);
+      const steps = out.doc.features.filter((f) => f.type === type);
+      expect(steps.length).toBeGreaterThan(0);
+      for (const s of steps) {
+        expect(s).toMatchObject({ surface: true });
+        expect(!!("lines" in s && s.lines?.length)).toBe(lines);
+      }
+    }
+  }, 120_000);
+
   it("rebuilds Fusion's coils as Coil steps, a new body and a cut", async () => {
     for (const [name, op] of [
       ["coil_newbody_plane", "new"],
@@ -271,5 +291,20 @@ describe("rebuilding Fusion's steps", () => {
         a,
       ),
     ).toBe(false);
+  });
+
+  it("matches surfaces all together, by area and the box round them", () => {
+    const box = (min: number[], max: number[]) => ({ min, max });
+    // Fusion's two sheets come in from the exact import as one body.
+    const want = [{ name: "Body1", volume: 0, solids: 0, area: 400, bbox: box([0, 0, 0], [20, 10, 10]) }];
+    const two = [
+      { name: "Body1", volume: 0, solids: 0, area: 200, bbox: box([0, 0, 0], [20, 0, 10]) },
+      { name: "Body2", volume: 0, solids: 0, area: 200, bbox: box([0, 10, 0], [20, 10, 10]) },
+    ];
+    expect(sameBodies(two, want)).toBe(true);
+    expect(sameBodies(two.slice(0, 1), want)).toBe(false);
+    // A closed surface still reports the volume inside it.
+    expect(sameBodies(two, [{ ...want[0]!, volume: -1178 }])).toBe(true);
+    expect(sameBodies([...two, { name: "Solid", volume: 50 }], want)).toBe(false);
   });
 });
