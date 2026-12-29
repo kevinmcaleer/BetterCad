@@ -4,6 +4,7 @@ import {
   addDesign,
   addExtrude,
   addFinish,
+  addPart,
   addPattern,
   copyId,
   makeComponent,
@@ -66,13 +67,15 @@ export async function rebuiltDesign(
           dir2: L.dir2,
           count2: L.count2,
           spacing2: L.spacing2,
+          ...(L.both1 ? { both1: true } : {}),
+          ...(L.both2 ? { both2: true } : {}),
         };
       else {
         // Round a world axis through the origin when it is one; otherwise round Fusion's axis, held by a body.
         const world = (["x", "y", "z"] as const).find((_, k) => Math.abs(Math.abs(L.axis.dir[k]!) - 1) < 1e-9 && L.axis.dir[k]! > 0);
         const atOrigin = L.axis.origin.every((v, k) => Math.abs(v) < 1e-9 || (world && ["x", "y", "z"][k] === world));
         const holder = parts[0] ?? [...bodies.values()][0];
-        shape = { kind: "circle", parts: parts as string[], count: L.count, angle: L.angle, axis: world ?? "z" };
+        shape = { kind: "circle", parts: parts as string[], count: L.count, angle: L.angle, axis: world ?? "z", ...(L.both ? { both: true } : {}) };
         if (!(world && atOrigin)) {
           if (!holder) throw new Error(`${s.name} has no body to hold its axis`);
           shape.axisRef = { body: holder, kind: "edge", index: -1, geo: { t: "line", origin: L.axis.origin, dir: L.axis.dir } };
@@ -100,6 +103,28 @@ export async function rebuiltDesign(
       out = addCombine(out, { mode: "combine", target, tools: tools.map((t) => ({ id: t!, op: s.op })), ...(s.keepTools ? { keepTools: true } : {}) }, id, i++);
       out = { ...out, features: out.features.map((f) => (f.id === id ? { ...f, name: s.name } : f)) };
       note(s.from, id);
+      continue;
+    }
+    if (s.kind === "primitive") {
+      const only = new Set(bodies.values());
+      const target = s.targets[0] ? bodies.get(s.targets[0]) : only.size === 1 ? [...only][0] : undefined;
+      if (s.operation !== "new" && !target) throw new Error(`${s.name}: which body it changes didn't come across`);
+      const id = newId("f");
+      const partId = newId();
+      out = addPart(out, s.shape, partId, i++);
+      const [x, y, z] = s.position;
+      const [sx, sy, sz] = s.size;
+      out = {
+        ...out,
+        features: out.features.map((f) =>
+          f.type === "add" && f.part.id === partId
+            ? { ...f, id, name: s.name, part: { ...f.part, name: s.name, position: { x, y, z }, size: { x: sx, y: sy, z: sz } } }
+            : f,
+        ),
+      };
+      note(s.from, id);
+      if (s.operation === "new") bodies.set(s.body!, partId);
+      else out = addCombine(out, { mode: "combine", target: target!, tools: [{ id: partId, op: s.operation }] }, newId("f"), i++);
       continue;
     }
     if (s.kind === "coil") {

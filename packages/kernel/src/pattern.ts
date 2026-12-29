@@ -152,17 +152,54 @@ export function patternMoves(f: PatternFeature, plane?: Plane, axis?: Axis): Cop
   }
   if (f.kind === "rect") {
     const out: CopyMove[] = [];
-    const n2 = Math.max(1, Math.floor(f.count2));
-    for (let j = 0; j < n2; j++)
-      for (let i = 0; i < Math.floor(f.count1); i++)
+    for (const j of runPlaces(f.count2, f.both2))
+      for (const i of runPlaces(f.count1, f.both1))
         if (i || j) out.push({ move: tidy(add(scale(AXIS[f.dir1], i * f.spacing1), scale(AXIS[f.dir2], j * f.spacing2))) });
     return out;
   }
   const n = Math.floor(f.count);
-  // A full circle shares the turn out evenly; a part circle puts the last copy on the end of the angle.
-  const step = f.angle >= 360 ? 360 / n : f.angle / (n - 1);
   const round = axis ? { origin: axis.origin, axis: unit(axis.dir) } : { origin: { x: 0, y: 0, z: 0 }, axis: AXIS[f.axis] };
-  return Array.from({ length: n - 1 }, (_, k) => ({ turn: { ...round, deg: (k + 1) * step } }));
+  return runPlaces(n, f.both)
+    .filter((k) => k)
+    .map((k) => ({ turn: { ...round, deg: k * circleStep(f) } }));
+}
+
+/**
+ * The places along one run, in order, as steps from the original (0): 0 up to count − 1, or both ways, half the count
+ * back (rounded down) and the rest on.
+ */
+export function runPlaces(count: number, both?: boolean): number[] {
+  const n = Math.max(1, Math.floor(count));
+  const back = both ? Math.floor((n - 1) / 2) : 0;
+  return Array.from({ length: n }, (_, k) => k - back);
+}
+
+/**
+ * Degrees between a circle's copies. A full circle shares the turn out evenly; a part circle puts the copies at each
+ * end of the angle (both ways round, the angle is shared out the same, with the original partway along it).
+ */
+export function circleStep(f: Pick<PatternFeature, "count" | "angle">): number {
+  const n = Math.floor(f.count);
+  return f.angle >= 360 ? 360 / n : f.angle / Math.max(1, n - 1);
+}
+
+/** What a pattern's places depend on. */
+export type PatternRuns = Pick<Partial<PatternFeature>, "count1" | "count2" | "count" | "both1" | "both2" | "both"> & { kind: string };
+
+/**
+ * A copy's number (as `skip` counts it) from its place: steps from the original along each run, as Fusion numbers
+ * them. 0 is the original, and undefined is a place outside the pattern.
+ */
+export function placeNumber(f: PatternRuns, i: number, j = 0): number | undefined {
+  if (f.kind !== "rect" && f.kind !== "circle") return undefined;
+  const one = f.kind === "rect" ? runPlaces(f.count1 ?? 1, f.both1) : runPlaces(f.count ?? 1, f.both);
+  const two = f.kind === "rect" ? runPlaces(f.count2 ?? 1, f.both2) : [0];
+  const a = one.indexOf(i);
+  const b = two.indexOf(j);
+  if (a < 0 || b < 0) return undefined;
+  const s = b * one.length + a;
+  const o = two.indexOf(0) * one.length + one.indexOf(0);
+  return s === o ? 0 : s < o ? s + 1 : s;
 }
 
 /**
@@ -370,8 +407,9 @@ export function patternSummary(f: PatternFeature, who: string, faceOwner?: strin
   const left = f.kind === "rect" || f.kind === "circle" ? (f.skip?.filter((n) => n >= 1 && n <= copiesPer(f)).length ?? 0) : 0;
   const out = left ? `, ${left} left out` : "";
   if (f.kind === "rect") {
-    const two = f.count2 > 1 ? ` × ${f.count2} along ${f.dir2.toUpperCase()} at ${f.spacing2} mm` : "";
-    return `${who}, ${f.count1} along ${f.dir1.toUpperCase()} at ${f.spacing1} mm${two}${out}${joined}`;
+    const two = f.count2 > 1 ? ` × ${f.count2} along ${f.dir2.toUpperCase()}${f.both2 ? " both ways" : ""} at ${f.spacing2} mm` : "";
+    return `${who}, ${f.count1} along ${f.dir1.toUpperCase()}${f.both1 ? " both ways" : ""} at ${f.spacing1} mm${two}${out}${joined}`;
   }
-  return `${who}, ${f.count} round ${f.axisStep || f.axisRef ? (axisName ?? "an axis") : f.axis.toUpperCase()}${f.angle < 360 ? ` over ${f.angle}°` : ""}${out}${joined}`;
+  const over = (f.angle < 360 ? ` over ${f.angle}°` : "") + (f.both ? " both ways" : "");
+  return `${who}, ${f.count} round ${f.axisStep || f.axisRef ? (axisName ?? "an axis") : f.axis.toUpperCase()}${over}${out}${joined}`;
 }

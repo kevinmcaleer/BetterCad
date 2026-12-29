@@ -21,7 +21,22 @@ import {
   type PatternFeature,
   type Vec3,
 } from "./document";
-import { copiesPer, copiesWhat, mirrorFace, mirrorPlane, movePoint, moveToLocal, patternMoves, patternProblem, undoMove, type CopyMove } from "./pattern";
+import {
+  copiesPer,
+  copiesWhat,
+  mirrorFace,
+  mirrorPlane,
+  movePoint,
+  moveToLocal,
+  PATTERN_DEFAULTS,
+  patternMoves,
+  patternProblem,
+  patternSummary,
+  placeNumber,
+  runPlaces,
+  undoMove,
+  type CopyMove,
+} from "./pattern";
 import { addConstruct } from "./document";
 import { bodyRef } from "./construct";
 import { loadOCCT, type OC } from "./occt/oc";
@@ -459,5 +474,36 @@ describe("Pattern copies left out (#1072)", () => {
     expect(featureSummary(doc, f)).toMatch(/2 left out/);
     const none = updatePattern(grid(), "p", { skip: [1, 2, 3, 4, 5] });
     expect(build(none).failed.get("p")).toBe("Leave at least one copy in");
+  });
+});
+
+describe("Pattern both ways (Fusion's Symmetric)", () => {
+  const rect = { ...PATTERN_DEFAULTS, id: "p", name: "Pattern 1", type: "pattern", parts: ["a"], kind: "rect" } as PatternFeature;
+
+  it("puts half the count back, rounded down, and the rest on", () => {
+    expect(runPlaces(4, true)).toEqual([-1, 0, 1, 2]);
+    expect(runPlaces(5, true)).toEqual([-2, -1, 0, 1, 2]);
+    expect(runPlaces(3)).toEqual([0, 1, 2]);
+    const moves = patternMoves({ ...rect, dir1: "x", count1: 3, spacing1: 10, both1: true, count2: 1 });
+    expect(moves).toEqual([{ move: { x: -10, y: 0, z: 0 } }, { move: { x: 10, y: 0, z: 0 } }]);
+  });
+
+  it("numbers copies by place, skipping the original, as Fusion's steps from it", () => {
+    const f = { ...rect, count1: 4, both1: true, count2: 3, both2: true };
+    expect(placeNumber(f, 0, 0)).toBe(0);
+    expect(placeNumber(f, -1, -1)).toBe(1);
+    expect(placeNumber(f, 2, -1)).toBe(4);
+    expect(placeNumber(f, -1, 0)).toBe(5);
+    expect(placeNumber(f, 1, 0)).toBe(6);
+    expect(placeNumber(f, 3, 0)).toBeUndefined();
+    // One way, as before: row r, place i is r × count1 + i.
+    expect(placeNumber({ ...rect, count1: 3, count2: 3 }, 1, 1)).toBe(4);
+  });
+
+  it("shares a circle's angle out across both ways and says so", () => {
+    const f = { ...rect, kind: "circle", count: 5, angle: 90, both: true, axis: "z" } as PatternFeature;
+    expect(patternMoves(f).map((m) => ("turn" in m ? m.turn.deg : NaN))).toEqual([-45, -22.5, 22.5, 45]);
+    expect(patternSummary(f, "Arm")).toBe("Arm, 5 round Z over 90° both ways");
+    expect(patternSummary({ ...rect, count1: 3, spacing1: 10, both1: true, count2: 1 }, "Peg")).toBe("Peg, 3 along X both ways at 10 mm");
   });
 });
