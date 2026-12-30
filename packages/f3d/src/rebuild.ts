@@ -6,6 +6,7 @@ import {
   addFinish,
   addPart,
   addPattern,
+  addRevolve,
   copyId,
   makeComponent,
   newDoc,
@@ -102,6 +103,34 @@ export async function rebuiltDesign(
       const id = newId("f");
       out = addCombine(out, { mode: "combine", target, tools: tools.map((t) => ({ id: t!, op: s.op })), ...(s.keepTools ? { keepTools: true } : {}) }, id, i++);
       out = { ...out, features: out.features.map((f) => (f.id === id ? { ...f, name: s.name } : f)) };
+      note(s.from, id);
+      continue;
+    }
+    if (s.kind === "revolve") {
+      const targets = s.targets.map((x) => bodies.get(x));
+      if (targets.some((x) => !x)) throw new Error(`${s.name} changes a body that isn't there`);
+      const id = newId("f");
+      const body = newId();
+      out = addRevolve(
+        out,
+        {
+          sketch: ids.sketches[s.sketch]!,
+          seeds: s.seeds,
+          split: true,
+          axis: "line" in s.axis ? { kind: "line", id: s.axis.line } : { kind: "ref", ref: { origin: s.axis.origin } },
+          angle: s.angle,
+          ...(s.symmetric ? { symmetric: true } : {}),
+          ...(s.surface ? { surface: true as const } : {}),
+          ...(s.lines ? { lines: s.lines } : {}),
+          operation: s.operation,
+          ...(targets.length ? { target: targets[0], targets: targets as string[] } : {}),
+        },
+        id,
+        body,
+        i++,
+      );
+      out = { ...out, features: out.features.map((f) => (f.id === id ? { ...f, name: s.name, ...(s.exprs ? { exprs: s.exprs } : {}) } : f)) };
+      if (s.body) bodies.set(s.body, body);
       note(s.from, id);
       continue;
     }
@@ -204,6 +233,7 @@ export async function rebuiltDesign(
         ...(s.taper ? { taper: s.taper } : {}),
         ...(s.thin ? { thin: s.thin, thickness: s.thickness } : {}),
         ...(s.lines ? { lines: s.lines } : {}),
+        ...(s.surface ? { surface: true as const } : {}),
         operation: s.operation,
         ...(targets.length ? { target: targets[0], targets: targets as string[] } : {}),
       },
@@ -235,14 +265,25 @@ export async function rebuiltDesign(
   return { doc: out, bodies };
 }
 
+type Measured = { name: string; volume: number; centroid?: number[]; area?: number; bbox?: { min: number[]; max: number[] }; solids?: number };
+
 /**
- * Whether the rebuilt bodies are Fusion's: as many, and each one's volume within 0.2% and centre within 0.01 mm of the
- * one with its name (or, nameless, of one not yet matched). `expected` are the exact bodies as release 1 brings them.
+ * Whether the rebuilt bodies are Fusion's: as many solids, and each one's volume within 0.2% and centre within 0.01 mm
+ * of the one with its name (or, nameless, of one not yet matched). Surfaces are matched all together, by their area and
+ * the box round them, as the exact import may hold several of Fusion's surfaces as one body. `expected` are the exact
+ * bodies as release 1 brings them.
  */
-export function sameBodies(
-  built: { name: string; volume: number; centroid?: number[] }[],
-  expected: { name: string; volume: number; centroid?: number[] }[],
-): boolean {
+export function sameBodies(built: Measured[], expected: Measured[]): boolean {
+  // A surface holds no solid; one closed all round still reports the volume inside it, so go by that.
+  const sheet = (b: Measured) => (b.solids === 0 || Math.abs(b.volume) < 1e-9) && (b.area ?? 0) > 0;
+  const builtSheets = built.filter(sheet);
+  const wantSheets = expected.filter(sheet);
+  if (builtSheets.length || wantSheets.length) {
+    if (!builtSheets.length || !wantSheets.length || !sameSheets(builtSheets, wantSheets)) return false;
+    built = built.filter((b) => !sheet(b));
+    expected = expected.filter((b) => !sheet(b));
+    if (!built.length && !expected.length) return true;
+  }
   if (built.length !== expected.length || !built.length) return false;
   const left = [...expected];
   // Within 0.2%: the bodies Fusion's file holds are themselves a little off where it stores a curve as a fitted spline
@@ -258,6 +299,17 @@ export function sameBodies(
     left.splice(k, 1);
   }
   return true;
+}
+
+/** Surfaces, all together: the same area within 0.2%, and the same box round them within 0.01 mm. */
+function sameSheets(built: Measured[], expected: Measured[]): boolean {
+  const area = (bs: Measured[]) => bs.reduce((s, b) => s + (b.area ?? 0), 0);
+  const box = (bs: Measured[]) =>
+    [0, 1, 2].map((k) => [Math.min(...bs.map((b) => b.bbox?.min[k] ?? Infinity)), Math.max(...bs.map((b) => b.bbox?.max[k] ?? -Infinity))]);
+  const [a, b] = [area(built), area(expected)];
+  if (Math.abs(a - b) > Math.max(1e-3, 2e-3 * b)) return false;
+  const [x, y] = [box(built), box(expected)];
+  return x.every((r, k) => r.every((v, j) => Math.abs(v - y[k]![j]!) <= 0.01 + 1e-4 * Math.abs(y[k]![j]!)));
 }
 
 /**
@@ -365,7 +417,7 @@ function toSegment(q: number[], p: Float32Array, o: number): number {
 
 /** A build, as much of it as checking a rebuild needs. */
 export interface Built {
-  bodies: (EdgeBody & { measure: { volume: number; centroid?: number[] } })[];
+  bodies: (EdgeBody & { measure: { volume: number; centroid?: number[]; area?: number; bbox?: { min: number[]; max: number[] }; solids?: number } })[];
   failed: [string, string][];
 }
 
@@ -386,7 +438,14 @@ export async function tryRebuild(c: Converted, plan: Plan, exact: ModelDoc, buil
   }
   const got = await build(made.doc);
   if (got.failed.length) return { reason: `${got.failed[0]![1]}` };
-  const named = (b: Built["bodies"][number], d: ModelDoc) => ({ name: bodyName(d, b.id), volume: b.measure.volume, centroid: b.measure.centroid });
+  const named = (b: Built["bodies"][number], d: ModelDoc) => ({
+    name: bodyName(d, b.id),
+    volume: b.measure.volume,
+    centroid: b.measure.centroid,
+    area: b.measure.area,
+    bbox: b.measure.bbox,
+    solids: b.measure.solids,
+  });
   if (
     !sameBodies(
       got.bodies.map((b) => named(b, made.doc)),

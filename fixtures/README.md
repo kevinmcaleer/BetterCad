@@ -48,4 +48,6 @@ and `shell_closed`, a box hollowed with its top and bottom open and one hollowed
 and `circular_suppressed`, patterns with copies left out (#1072), and `coil_newbody_plane` and `coil_face_cut`, a spring
 on the XY plane and a coil cut into a block (#1073), and `suppressed_symmetric_both` and `circular_symmetric_optimized`,
 patterns that run both ways (Fusion's Symmetric), one with copies left out, and `box_neg`,
-`cylinder_primitive_prefixed_489` and `join_box`, Fusion's Box and Cylinder primitives, one joined to a body.
+`cylinder_primitive_prefixed_489` and `join_box`, Fusion's Box and Cylinder primitives, one joined to a body, and `reverse_normal_two_bodies`,
+`open_profile_surface_revolve` and `symmetric_surface_revolve`, surfaces extruded and revolved from open lines and a
+closed shape.

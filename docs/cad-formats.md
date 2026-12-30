@@ -146,15 +146,18 @@ What this means for BetterCad:
   components named and nested as Fusion's. Joints and rigid groups are left out, since the bodies already stand where
   they put them; a component placed more than once, or a rolled-back timeline marker, keeps the exact bodies. It is
   all or nothing, and kept only when the bodies match Fusion's (count, volume within 0.2%, centre within 0.01 mm); on
-  cadmpeg's 168 samples 106 rebuild, the rest keep exact bodies. Thin extrudes map to Extrude's Thin option (#1061),
+  cadmpeg's 168 samples 114 rebuild, the rest keep exact bodies. Thin extrudes map to Extrude's Thin option (#1061),
   on closed shapes or along open lines and arcs (Fusion's left is BetterCad's inside: the left of the lines as they run
   from their first end). A wall with a hole in it makes one body in BetterCad but two in Fusion, so those keep exact
   bodies. Shell maps to Shell, with the flat faces Fusion left open found again by their plane; a shell with rounded
   corners or a round open face keeps exact bodies. Copies a pattern leaves out map to Pattern's `skip` (#1072), and
   Symmetric runs, in rows or round a circle, to Pattern's Both ways. Box and Cylinder primitives standing square to the
-  world map to Box and Cylinder parts, with a Combine when Fusion joined or cut them. Coils (helical sweeps) map to Coil (#1073), round or
+  world map to Box and Cylinder parts, with a Combine when Fusion joined or cut them. Revolves map to Revolve round an
+  origin axis or a sketch line, and sheet extrudes and revolves to surfaces, on closed shapes or open lines; Reverse
+  Normal is left out, as BetterCad's surfaces have no front or back. Surfaces are checked all together, by their area and
+  the box round them, as the exact import can hold several of Fusion's surfaces as one body. Coils (helical sweeps) map to Coil (#1073), round or
   square, new body, join or cut; a tapered coil keeps exact bodies. Next by how often they block: Fusion's own native
-  steps, surfaces (sheet extrudes and revolves, with Reverse Normal).
+  steps (Tessellate, Fold), extract (copy and paste), and rolled-back timelines.
   When a file won't open, we still say to export STEP AP242 (File, Export), which keeps the most after `.f3d`.
 - **We can read FreeCAD geometry exactly.** Unzip, find the shape files of the visible objects in `Document.xml`,
   read each with OpenCascade's `BRepTools::Read` (in our WASM build today), take colours from `GuiDocument.xml`.

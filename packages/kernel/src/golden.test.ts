@@ -741,6 +741,31 @@ const cases: Record<string, (oc: OC) => TopoDS_Shape> = {
     const spec = { frame: XZ, profiles: [{ outer: rectAt(5, 0, 10, 30), holes: [], area: 300 }], axis: Z_AXIS, angle: 90 };
     return uncapped(oc, revolveOf(oc, spec), { round: revolveAxis(spec) });
   },
+  // Surfaces along open lines (Fusion's sheet extrude and revolve): an L of two lines and a quarter arc pushed up 10 mm,
+  // and a line and an arc turned half way round Z.
+  "extrude-surface-open-lines": (oc) =>
+    prismOf(oc, {
+      frame: XY,
+      profiles: [],
+      from: 0,
+      to: 10,
+      open: [
+        { kind: "line", a: [0, 0], b: [20, 0] },
+        { kind: "arc", a: [20, 0], m: [20 + 5 * Math.SQRT1_2, 5 - 5 * Math.SQRT1_2], b: [25, 5] },
+        { kind: "line", a: [25, 5], b: [25, 20] },
+      ],
+    }),
+  "revolve-surface-open-lines": (oc) =>
+    revolveOf(oc, {
+      frame: XZ,
+      profiles: [],
+      axis: Z_AXIS,
+      angle: 180,
+      open: [
+        { kind: "line", a: [5, 0], b: [10, 0] },
+        { kind: "arc", a: [10, 0], m: [10 + 5 * Math.SQRT1_2, 5 - 5 * Math.SQRT1_2], b: [15, 5] },
+      ],
+    }),
   // Patch (#871) and Stitch (#880): a box with its top and one side off, the gap over the corner filled with a smooth
   // face, and the box with only its top off, patched flat and stitched back into a solid.
   "patch-corner": (oc) => {

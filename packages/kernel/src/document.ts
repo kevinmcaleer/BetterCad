@@ -833,6 +833,8 @@ export interface RevolveFeature extends FeatureBase {
   operation: ExtrudeOperation;
   /** A new body made as a surface (#870): what the shape sweeps, with no flat ends. */
   surface?: true;
+  /** With `surface`, sketch lines and arcs to turn, end to end, instead of closed shapes. */
+  lines?: string[];
   target?: string;
   /** Every body it cuts or intersects (Join takes the first), as for Extrude. */
   targets?: string[];
@@ -2128,12 +2130,30 @@ export function build(doc: ModelDoc, upTo = doc.features.length): Build {
           }
           lineWalls = w;
         }
-        if (!shapes.length && !lineWalls.length) {
+        // A surface along open lines: the run of lines and arcs swept as one wall, with nothing to fill.
+        let open: ProfileSeg[] | undefined;
+        if (f.surface && f.lines?.length) {
+          const run = pathSegs(sk, f.lines);
+          if (typeof run === "string") {
+            failed.set(f.id, run.replace("Pick the lines and arcs of a path to sweep along", "Pick the lines for the surface"));
+            break;
+          }
+          if (f.taper) {
+            failed.set(f.id, "A surface along lines can't taper. Set the taper to 0°.");
+            break;
+          }
+          open = run;
+        }
+        if (!shapes.length && !lineWalls.length && !open) {
           failed.set(f.id, "The shapes it extruded are no longer closed. Close them in the sketch, or edit the extrude.");
           break;
         }
         if (lost) failed.set(f.id, `${lost === 1 ? "One shape" : `${lost} shapes`} it extruded ${lost === 1 ? "is" : "are"} no longer closed`);
-        const picked = regionsPicked.length ? regionsPicked : lineWalls.map((w) => ({ points: w.outer.flatMap(segPoints) }));
+        const picked = regionsPicked.length
+          ? regionsPicked
+          : open
+            ? [{ points: open.flatMap(segPoints) }]
+            : lineWalls.map((w) => ({ points: w.outer.flatMap(segPoints) }));
         let side = f.direction;
         let distance = f.distance;
         // Where it starts along the normal: the sketch's plane unless a start is set.
@@ -2183,14 +2203,19 @@ export function build(doc: ModelDoc, upTo = doc.features.length): Build {
           failed.set(f.id, thinned);
           break;
         }
-        const walls = [...thinned, ...lineWalls];
+        const walls = open ? [] : [...thinned, ...lineWalls];
         const spec: PrismSpec = {
           frame: planeFrame(sk.plane),
           profiles: walls,
           from: span.from + start,
           to: span.to + start,
           ...(f.taper ? { taper: f.taper, base: start } : {}),
+          ...(open ? { open } : {}),
         };
+        if (open && f.operation !== "new") {
+          failed.set(f.id, "A surface is a body of its own. Set the extrude to make a new body.");
+          break;
+        }
         if (f.operation === "new") {
           if (f.surface) spec.surface = true;
           if (find(f.body.id) < 0)
@@ -2210,11 +2235,26 @@ export function build(doc: ModelDoc, upTo = doc.features.length): Build {
           failed.set(f.id, "Its sketch is gone or comes later on the timeline");
           break;
         }
-        const { shapes, lost, picked } = pickProfiles(sk, f.seeds, f.texts, f.split);
-        if (!shapes.length) {
+        const { shapes, lost, picked: regionsPicked } = pickProfiles(sk, f.seeds, f.texts, f.split);
+        // A surface turned from open lines and arcs, end to end.
+        let open: ProfileSeg[] | undefined;
+        if (f.surface && f.lines?.length) {
+          const run = pathSegs(sk, f.lines);
+          if (typeof run === "string") {
+            failed.set(f.id, run.replace("Pick the lines and arcs of a path to sweep along", "Pick the lines for the surface"));
+            break;
+          }
+          if (f.operation !== "new") {
+            failed.set(f.id, "A surface is a body of its own. Set the revolve to make a new body.");
+            break;
+          }
+          open = run;
+        }
+        if (!shapes.length && !open) {
           failed.set(f.id, "The shapes it revolved are no longer closed. Close them in the sketch, or edit the revolve.");
           break;
         }
+        const picked = open ? [{ points: open.flatMap(segPoints) }] : regionsPicked;
         if (lost) failed.set(f.id, `${lost === 1 ? "One shape" : `${lost} shapes`} it revolved ${lost === 1 ? "is" : "are"} no longer closed`);
         if (!f.axis) {
           failed.set(f.id, "Pick an axis to turn it round: an axis, a sketch line or a straight edge");
@@ -2249,7 +2289,14 @@ export function build(doc: ModelDoc, upTo = doc.features.length): Build {
           failed.set(f.id, "Give it an angle from 1° to 360°");
           break;
         }
-        const spec: RevolveSpec = { frame: planeFrame(sk.plane), profiles: shapes, axis, angle, start: f.symmetric && angle < 360 ? -angle / 2 : 0 };
+        const spec: RevolveSpec = {
+          frame: planeFrame(sk.plane),
+          profiles: open ? [] : shapes,
+          axis,
+          angle,
+          start: f.symmetric && angle < 360 ? -angle / 2 : 0,
+          ...(open ? { open } : {}),
+        };
         if (f.operation === "new") {
           if (f.surface) spec.surface = true;
           if (find(f.body.id) < 0)
@@ -2907,7 +2954,7 @@ export function build(doc: ModelDoc, upTo = doc.features.length): Build {
 
 /** A revolve's rough size: the box round the profiles swept a full turn (good enough for the props panel). */
 function revolveSize(spec: RevolveSpec): Vec3 {
-  const pts = spec.profiles.flatMap((p) => p.outer.flatMap(segPoints));
+  const pts = [...spec.profiles.flatMap((p) => p.outer), ...(spec.open ?? [])].flatMap(segPoints);
   const { origin: o, dir: d, offset = 0 } = spec.axis;
   const r = Math.max(0, ...pts.map((p) => Math.hypot((p[0] - o[0]) * d[1] - (p[1] - o[1]) * d[0], offset)));
   const along = pts.map((p) => (p[0] - o[0]) * d[0] + (p[1] - o[1]) * d[1]);
@@ -3015,7 +3062,7 @@ function profileTargets(
 
 /** A prism's rough size along X, Y and Z, for the props panel and the gizmo. */
 function prismSize(spec: PrismSpec): Vec3 {
-  const pts = spec.profiles.flatMap((p) => p.outer.flatMap((g) => segPoints(g)));
+  const pts = [...spec.profiles.flatMap((p) => p.outer), ...(spec.open ?? [])].flatMap((g) => segPoints(g));
   const f = spec.frame;
   const y = [f.normal[1] * f.x[2] - f.normal[2] * f.x[1], f.normal[2] * f.x[0] - f.normal[0] * f.x[2], f.normal[0] * f.x[1] - f.normal[1] * f.x[0]];
   const corners = pts.flatMap(([u, v]) => [spec.from, spec.to].map((w) => [0, 1, 2].map((i) => f.origin[i]! + f.x[i]! * u + y[i]! * v + f.normal[i]! * w)));
@@ -3684,7 +3731,7 @@ export function updateFinish(doc: ModelDoc, id: string, change: Partial<FinishPa
 
 export type RevolveParams = Pick<
   RevolveFeature,
-  "sketch" | "seeds" | "split" | "texts" | "axis" | "angle" | "symmetric" | "operation" | "surface" | "target" | "targets"
+  "sketch" | "seeds" | "split" | "texts" | "axis" | "angle" | "symmetric" | "operation" | "surface" | "lines" | "target" | "targets"
 >;
 
 /** Adds a Revolve step. Its new body (when it makes one) gets the part id `bodyId`. */

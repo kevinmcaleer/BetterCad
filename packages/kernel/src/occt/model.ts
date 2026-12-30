@@ -869,7 +869,7 @@ export class ModelBuilder {
       let open = false;
       // A body made as a surface, or a solid with faces taken off it (Unstitch).
       // A sweep or a loft made as a surface comes without ends; an extrude or a revolve has them taken off.
-      const madeOpen = !!(p.sweep?.surface || p.loft?.surface);
+      const madeOpen = !!(p.sweep?.surface || p.loft?.surface || (!p.sweep && !p.loft && (p.revolve ? p.revolve.open?.length : p.prism?.open?.length)));
       const sweptOpen = madeOpen || (!p.sweep && !p.loft && !!(p.prism?.surface || p.revolve?.surface));
       const surfaced = !!p.sheet || sweptOpen || ops.some((o) => o.op === "unface");
       const failures: [string, string][] = [];
