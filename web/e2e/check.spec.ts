@@ -135,6 +135,8 @@ async function reds(page: import("@playwright/test").Page): Promise<number> {
 // The normals view (#862): a ball with its top left off shows its inside through the hole, hatched in the danger
 // colour, while Normals is on; its outside stays plain.
 test("the normals view hatches the inside of an open ball @journey", async ({ page }) => {
+  // Its own waits (engine, import, check) add up past the 30 s default, so a slow shard ran out at the screenshot.
+  test.setTimeout(90_000);
   await page.setViewportSize({ width: 1400, height: 900 });
   await page.addInitScript(() => localStorage.removeItem("bettercad.toolbar"));
   await page.emulateMedia({ colorScheme: "light" });
