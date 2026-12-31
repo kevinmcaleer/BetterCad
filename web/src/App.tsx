@@ -1,4 +1,4 @@
-import { Suspense, lazy, useEffect, useRef } from "react";
+import { Suspense, lazy, useEffect, useRef, useState } from "react";
 import { kernelStatus } from "@bettercad/kernel";
 import { solverStatus } from "@bettercad/sketch";
 import { Editor } from "./editor/Editor";
@@ -78,6 +78,13 @@ function page(route: Route) {
  */
 export function App() {
   const route = useRoute();
+  // Jigsaw (#1085) is the same editor behind its own front door. Opening a model moves the address on, so it stays
+  // Jigsaw until you choose Open in BetterCad.
+  const [jigsaw, setJigsaw] = useState(false);
+  const atJigsaw = route.page === "editor" && !!route.jigsaw;
+  useEffect(() => {
+    if (atJigsaw) setJigsaw(true);
+  }, [atJigsaw]);
   const pageKey = pageOf(route);
   // Page counts (#111): once per page per session, and nothing about who.
   useEffect(() => {
@@ -106,6 +113,11 @@ export function App() {
           share={route.page === "view" ? route.token : undefined}
           inspect={route.page === "inspect" ? route.model : undefined}
           frame={route.page === "view" && !!route.frame}
+          jigsaw={jigsaw || atJigsaw}
+          onLeaveJigsaw={() => {
+            setJigsaw(false);
+            window.location.hash = "#/";
+          }}
         />
       </div>
     </AccountProvider>

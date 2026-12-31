@@ -4,6 +4,7 @@
  * design is kept: the schematic is still the design, and this is another way to look at it.
  */
 import { ampsPoints, ampsText } from "./amps";
+import { speaksOf } from "./connect";
 import type { BlockSpec } from "./blocks";
 import { removeFromSheet } from "./edit";
 import { key } from "./geom";
@@ -30,6 +31,17 @@ export interface PieceLine {
   amps?: number;
   /** Where the point is on its sheet, for joining it. */
   at?: P2;
+  /** The bus the line is part of (#1082): a piece speaks a bus, it does not give or get it. */
+  bus?: Bus;
+}
+
+export type Bus = "I2C" | "serial" | "SPI";
+/** The bus a point is a line of, by what it speaks; none for power and single pins. */
+export function busOf(p: Pick<BlockPoint, "name" | "note" | "kind" | "speaks">): Bus | undefined {
+  if (p.kind === "i2c-sda" || p.kind === "i2c-scl") return "I2C";
+  if (p.kind !== "signal-in" && p.kind !== "signal-out") return undefined;
+  const s = speaksOf(p);
+  return s?.startsWith("uart") ? "serial" : s?.startsWith("spi") ? "SPI" : undefined;
 }
 
 export interface Piece {
@@ -117,14 +129,26 @@ export function piecesOf(d: ElectronicsDesign, nl: Netlist = netlist(d)): Piece[
         const others = (onNet.get(net) ?? []).filter((m) => m.group !== b.group);
         // A get says who gives; a give says who takes. Failing that, a pin outside the block, then the net's own name.
         const want: PointKind[] = SIDE[p.kind] === "gets" ? ["power-out", "signal-out"] : ["power-in", "signal-in", "load"];
-        const peer = others.find((m) => want.includes(m.point.kind)) ?? (p.kind === "ground" ? undefined : others[0]);
-        const pin = nets.get(net)?.pins.find((x) => inBlock.get(x.part) !== b.group);
-        to = peer ? peer.block : pin && p.kind !== "ground" ? `${refOf.get(pin.part) ?? pin.ref} ${pin.name || pin.pin}` : net;
+        // Two pieces on one bus line, or one supply pin, are both takers: the pin they share says more than each other.
+        const peer = others.find((m) => want.includes(m.point.kind));
+        const pin = p.kind === "ground" ? undefined : nets.get(net)?.pins.find((x) => inBlock.get(x.part) === undefined);
+        const mate = p.kind === "ground" ? undefined : others[0];
+        to = peer ? peer.block : pin ? `${refOf.get(pin.part) ?? pin.ref} ${pin.name || pin.pin}` : mate ? mate.block : net;
       }
       const side = SIDE[p.kind];
       // Only a get can be owed: a give with nothing on it is spare.
       const state: LineState = over.has(`${b.sheet}|${key(at[0], at[1])}`) ? "over" : joined ? "joined" : p.required && side === "gets" ? "open" : "free";
-      piece[side].push({ id: p.label, name: p.name, kind: p.kind, what: whatOf(p), to, state, at, ...(p.amps ? { amps: p.amps } : {}) });
+      piece[side].push({
+        id: p.label,
+        name: p.name,
+        kind: p.kind,
+        what: whatOf(p),
+        to,
+        state,
+        at,
+        ...(p.amps ? { amps: p.amps } : {}),
+        ...(busOf(p) ? { bus: busOf(p)! } : {}),
+      });
     }
     out.push(piece);
   }

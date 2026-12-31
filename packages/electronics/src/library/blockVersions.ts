@@ -22,6 +22,7 @@ export const STARTER_VERSIONS: Readonly<Record<string, number>> = {
   "battery-monitor": 1,
   "button-led": 2,
   "uart-header": 1,
+  "spi-header": 1,
   "rp2350a-core": 1,
   "rp2350b-core": 1,
   "rp2040-core": 1,

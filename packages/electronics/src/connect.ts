@@ -4,7 +4,7 @@
  */
 import { addWires } from "./edit";
 import { key, onSegment, q } from "./geom";
-import type { BlockPoint, ElectronicsDesign, Id, P2, PinType } from "./model";
+import type { BlockPoint, ElectronicsDesign, Id, P2, PinType, Speaks } from "./model";
 import { netAt, netlist, placedPins, type Netlist } from "./nets";
 import { isJoined, pointsJoined, voltRange, voltsOf } from "./points";
 import { pinsByNumber, standardOf, type BoardStandard, type PinJob, type StandardPin } from "./standards";
@@ -275,14 +275,35 @@ const PICO_ADC = new Set([26, 27, 28]);
 const PICO_UART_TX = new Set([0, 4, 8, 12, 16]);
 const PICO_UART_RX = new Set([1, 5, 9, 13, 17]);
 
-/** What a signal point asks of the microcontroller pin it joins: a job from a standard's pin table. */
-export function signalJob(point: Pick<BlockPoint, "name" | "note">): PinJob {
+// The Pico family's SPI pins (same tables), by bus: the clock, the microcontroller's data out (TX) and data in (RX).
+// GP20 to GP22 and GP26 to GP28 can do SPI too; they are left for plain and analogue jobs.
+const PICO_SPI = [
+  { sck: new Set([2, 6, 18]), out: new Set([3, 7, 19]), in: new Set([0, 4, 16]) },
+  { sck: new Set([10, 14]), out: new Set([11, 15]), in: new Set([8, 12]) },
+];
+
+/**
+ * What a signal point speaks (#1082): what its block says, or, for a point placed before blocks said, what its name
+ * and note give away. A point named TX is the microcontroller's TX, so the piece listens on it.
+ */
+export function speaksOf(point: Pick<BlockPoint, "name" | "note" | "speaks">): Speaks | undefined {
+  if (point.speaks) return point.speaks;
   const words = `${point.name} ${point.note ?? ""}`;
-  if (/^TX\b/i.test(point.name)) return "uart-tx";
-  if (/^RX\b/i.test(point.name)) return "uart-rx";
-  if (/ADC|analog/i.test(words)) return "analogue-in";
+  if (/^TX\b/i.test(point.name)) return "uart-rx";
+  if (/^RX\b/i.test(point.name)) return "uart-tx";
+  if (/ADC|analog/i.test(words)) return "analog-out";
   // A servo signal is made by a timer library on any pin, so it does not need one of the host's few PWM pins.
-  return /PWM/i.test(words) && !/servo/i.test(words) ? "pwm" : "digital";
+  return /PWM/i.test(words) && !/servo/i.test(words) ? "pwm-in" : undefined;
+}
+
+/** What a signal point asks of the microcontroller pin it joins: a job from a standard's pin table. Serial crosses. */
+export function signalJob(point: Pick<BlockPoint, "name" | "note" | "speaks">): PinJob {
+  const s = speaksOf(point);
+  if (s === "uart-rx") return "uart-tx";
+  if (s === "uart-tx") return "uart-rx";
+  if (s === "analog-out") return "analogue-in";
+  if (s === "pwm-in") return "pwm";
+  return s === "spi-sck" || s === "spi-sdi" || s === "spi-sdo" ? "spi" : "digital";
 }
 
 const NO_WAY = "I found no clear way for a wire. Move the block closer to what it joins and try again.";
@@ -321,6 +342,8 @@ export function joinAll(
   let next = first.design;
   const joined = [...first.joined];
   const servos = d.sheets.some((s) => s.groups?.some((g) => /servo/i.test(g.block?.def ?? "")));
+  // Which of a Pico's two SPI buses this block's lines are on, once the first one has a pin.
+  let spiBus: number | null = null;
   const points = () => {
     const sheet = next.sheets.find((s) => s.id === sheetId);
     const g = sheet?.groups?.find((x) => x.id === groupId);
@@ -423,14 +446,34 @@ export function joinAll(
       continue;
     }
     // Only a signal the block needs, or one its note says is the microcontroller's, has one clear place to go.
-    if (!point.required && !/microcontroller|GPIO|PWM|ADC/i.test(words)) {
+    if (!point.required && !point.speaks && !/microcontroller|GPIO|PWM|ADC/i.test(words)) {
       leave("It is optional, so I left it. Use Connect to… if you want it.");
       continue;
     }
-    const analogue = /ADC|analog/i.test(words);
-    const uart = /^TX\b/i.test(point.name) ? PICO_UART_TX : /^RX\b/i.test(point.name) ? PICO_UART_RX : null;
+    const speaks = speaksOf(point);
     const job = signalJob(point);
+    const analogue = job === "analogue-in";
+    const uart = job === "uart-tx" ? PICO_UART_TX : job === "uart-rx" ? PICO_UART_RX : null;
     const pwm = job === "pwm";
+    const spi = job === "spi";
+    if (spi) {
+      // SPI is one bus: a piece's clock and data join the lines another piece already put on the microcontroller.
+      const sheet = next.sheets.find((s) => s.id === sheetId)!;
+      const mate = (sheet.groups ?? [])
+        .filter((g) => g.id !== groupId && g.block)
+        .flatMap((g) => pointsJoined(sheet, g).map((p) => ({ ...p, text: `${g.name}: ${p.point.name}` })))
+        .find((p) => p.joined && p.point.speaks === speaks);
+      if (mate) {
+        const was = next;
+        next = joinPoint(next, sheetId, open.at, mate.at);
+        if (next === was) leave(NO_WAY);
+        else joined.push(`${point.name} to ${mate.text}`);
+        continue;
+      }
+    }
+    // The Pico pins that can do an SPI line, on the bus this block's other lines took.
+    const spiPins = (n: number) =>
+      PICO_SPI.some((bus, i) => (spiBus === null || spiBus === i) && bus[speaks === "spi-sck" ? "sck" : speaks === "spi-sdi" ? "out" : "in"].has(n));
     let tooHigh = false;
     // The voltage the pins take where a signal is too high for them, and the module whose pin table was read.
     let takes = logic ?? 3.3;
@@ -466,6 +509,7 @@ export function joinAll(
         return false;
       }
       if (uart) return isPico(def.name) && uart.has(n);
+      if (spi) return isPico(def.name) && spiPins(n);
       return !analogue || (isPico(def.name) && PICO_ADC.has(n));
     });
     // On a host, a plain signal takes the pin with the fewest other jobs, so PWM, analogue and bus pins stay free.
@@ -478,13 +522,13 @@ export function joinAll(
         tooHigh
           ? `It puts out ${point.volts}, and the ${host ? `${host.std.host}'s` : "microcontroller's"} pins take ${takes} V. Put a level shifter between them.`
           : host && !has
-            ? `A ${host.std.host} has no ${analogue ? "analogue" : pwm ? "PWM" : "serial"} pins of its own. Add a chip that does that job.`
+            ? `A ${host.std.host} has no ${analogue ? "analogue" : pwm ? "PWM" : spi ? "SPI" : "serial"} pins of its own. Add a chip that does that job.`
             : host && kept && ![...host.pins.values()].some((x) => can(x, job))
               ? `The ${host.std.host}'s pins for this are best left alone. ${kept.avoid}`
               : host
-                ? `No ${analogue ? "analogue " : pwm ? "PWM " : uart ? "serial " : ""}pin is free on the ${host.std.host}.`
+                ? `No ${analogue ? "analogue " : pwm ? "PWM " : uart ? "serial " : spi ? "SPI " : ""}pin is free on the ${host.std.host}.`
                 : named
-                  ? `No ${analogue ? "analogue " : pwm ? "PWM " : uart ? "serial " : ""}pin is free on the ${named}.`
+                  ? `No ${analogue ? "analogue " : pwm ? "PWM " : uart ? "serial " : spi ? "SPI " : ""}pin is free on the ${named}.`
                   : analogue
                     ? "No analogue pin is free. On a Pico those are GP26, GP27 and GP28."
                     : "No microcontroller pin is free for it. Place a microcontroller first.",
@@ -494,7 +538,11 @@ export function joinAll(
     const was = next;
     next = joinPoint(next, sheetId, open.at, pin.at);
     if (next === was) leave(NO_WAY);
-    else joined.push(`${point.name} to ${pin.text}`);
+    else {
+      joined.push(`${point.name} to ${pin.text}`);
+      const n = spi ? gpio(pin.name) : null;
+      if (n !== null && spiBus === null) spiBus = PICO_SPI.findIndex((bus) => bus.sck.has(n) || bus.out.has(n) || bus.in.has(n));
+    }
   }
   return { design: next, joined, left };
 }

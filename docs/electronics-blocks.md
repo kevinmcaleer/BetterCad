@@ -42,6 +42,7 @@ its `version` and adds a line to `changes`; designs that use the old one then sh
 | --- | --- | --- | --- | --- |
 | Qwiic / STEMMA QT connector | A small 4-pin socket for I2C sensors and displays from SparkFun, Adafruit and Pimoroni. Plug and play. | 3.3 V and an I2C bus (SDA and SCL). | 3V3, SDA, SCL, GND | [SparkFun Qwiic connector pinout: GND, 3.3 V, SDA, SCL](https://www.sparkfun.com/qwiic) |
 | Serial debug header | Four pins for a USB serial adapter, to see your program's messages or load code. | A 3.3 V USB serial adapter. Its TX goes to your RX, and RX to TX. | 3V3, TX, RX, GND | [Common 4-pin serial header: GND, RX, TX, 3.3 V](https://learn.sparkfun.com/tutorials/serial-communication) |
+| SPI header | Six pins for an SPI module, such as a small display, an SD card board or a radio. | A 3.3 V SPI module. Check the order of its pins against the header's before you plug it in. | 3V3, SCK, SDI, SDO, CS, GND | [SPI signals: SCK, SDO, SDI and CS](https://learn.sparkfun.com/tutorials/serial-peripheral-interface-spi) |
 
 ## Sensors and signals
 

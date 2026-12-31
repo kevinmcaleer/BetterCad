@@ -171,6 +171,58 @@ describe("Ask AI", () => {
     expect(screen.getByLabelText("Describe what to build or change")).toBeInTheDocument();
   });
 
+  it("asks before Jigsaw uses a key saved for BetterCad, and remembers a yes (#1096)", async () => {
+    localStorage.setItem("bettercad.ai.adult", "1");
+    localStorage.setItem("bettercad.ai.key.anthropic", "sk-ant-test");
+    localStorage.setItem("bettercad.ai.remember", "1");
+    const store = createStore<ModelDoc>(newDoc());
+    const props = {
+      getDoc: store.get,
+      apply: (fn: (d: ModelDoc) => ModelDoc, label: string, key: string) => store.edit(fn, label, key),
+      seal: store.seal,
+      undoLabel: store.undoLabel,
+      undo: store.undo,
+      show: vi.fn(),
+      onClose: vi.fn(),
+    };
+    // BetterCad itself never asks.
+    const own = render(<AskAi {...props} />);
+    expect(screen.queryByRole("group", { name: "Use your saved AI key in Jigsaw" })).toBeNull();
+    own.unmount();
+    const first = render(<AskAi {...props} guest="Jigsaw" />);
+    const ask = screen.getByRole("group", { name: "Use your saved AI key in Jigsaw" });
+    expect(ask).toHaveTextContent("You saved an AI key for BetterCad.");
+    // Nothing to type into until you say yes; Not now closes Ask AI and uses nothing.
+    expect(screen.queryByRole("textbox")).toBeNull();
+    await userEvent.click(screen.getByRole("button", { name: "Not now" }));
+    expect(props.onClose).toHaveBeenCalled();
+    await userEvent.click(screen.getByRole("button", { name: "Use my saved key" }));
+    expect(screen.queryByRole("group", { name: "Use your saved AI key in Jigsaw" })).toBeNull();
+    expect(screen.getByRole("textbox")).toBeInTheDocument();
+    first.unmount();
+    // The yes is remembered on this device.
+    render(<AskAi {...props} guest="Jigsaw" />);
+    expect(screen.queryByRole("group", { name: "Use your saved AI key in Jigsaw" })).toBeNull();
+  });
+
+  it("does not ask about a key you set up in Jigsaw itself (#1096)", async () => {
+    const store = createStore<ModelDoc>(newDoc());
+    render(
+      <AskAi
+        guest="Jigsaw"
+        getDoc={store.get}
+        apply={(fn, label, key) => store.edit(fn, label, key)}
+        seal={store.seal}
+        undoLabel={store.undoLabel}
+        undo={store.undo}
+        show={vi.fn()}
+        onClose={vi.fn()}
+      />,
+    );
+    expect(screen.getByRole("form", { name: "Set up Ask AI" })).toBeInTheDocument();
+    expect(screen.queryByRole("group", { name: "Use your saved AI key in Jigsaw" })).toBeNull();
+  });
+
   it("opens on the chat once a key is set elsewhere, such as in Settings", () => {
     const store = createStore<ModelDoc>(newDoc());
     const props = {

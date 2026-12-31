@@ -162,7 +162,6 @@ export default function Pieces({
                 icon="sparkle"
                 label="Build it with AI"
                 title="Ask AI picks the pieces, joins them, lays out the board and shows it in 3D. It tells you its plan first."
-                disabled={!wish.trim()}
                 onClick={() => onDescribe(wish.trim())}
               />
             </div>
@@ -311,8 +310,11 @@ function PieceCard({ piece, pins, onRemove }: { piece: Piece; pins: ReturnType<t
         <p className="bc-note">{mine ? `${mine} of its pins are in use. The Pins list says which.` : "None of its pins are in use yet."}</p>
       ) : (
         <>
-          <Lines title="Gets" lines={piece.gets} />
-          <Lines title="Gives" lines={piece.gives} />
+          <Lines title="Gets" lines={piece.gets.filter((l) => !l.bus)} />
+          <Lines title="Gives" lines={piece.gives.filter((l) => !l.bus)} />
+          {(["I2C", "serial", "SPI"] as const).map((bus) => (
+            <Lines key={bus} title={`Speaks ${bus}`} lines={[...piece.gets, ...piece.gives].filter((l) => l.bus === bus)} />
+          ))}
         </>
       )}
     </article>

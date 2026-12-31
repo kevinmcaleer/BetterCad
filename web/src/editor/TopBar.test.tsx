@@ -102,6 +102,25 @@ describe("Account menu", () => {
   });
 });
 
+describe("Jigsaw's front door (#1085)", () => {
+  it("carries its own name, keeps Electronics as the only tab, and opens the model in BetterCad", () => {
+    const onLeaveJigsaw = vi.fn();
+    setup({ ribbon: () => <span>tools</span>, electronicsRibbon: <span>board tools</span>, jigsaw: true, onLeaveJigsaw });
+    expect(screen.getByText("Jigsaw")).toBeInTheDocument();
+    expect(screen.queryByText("BetterCad")).toBeNull();
+    expect(screen.getAllByRole("tab").map((t) => t.textContent)).toEqual(["Electronics"]);
+    fireEvent.click(screen.getByRole("button", { name: "Open in BetterCad" }));
+    expect(onLeaveJigsaw).toHaveBeenCalled();
+  });
+
+  it("is not there in BetterCad itself", () => {
+    setup({ ribbon: () => <span>tools</span> });
+    expect(screen.getByText("BetterCad")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Open in BetterCad" })).toBeNull();
+    expect(screen.getAllByRole("tab").length).toBeGreaterThan(3);
+  });
+});
+
 describe("Ribbon", () => {
   it("shows tabs, and the open tab's tools from the ribbon slot", () => {
     const ribbon = vi.fn((tab: string) => <button type="button">{`${tab} tool`}</button>);

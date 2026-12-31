@@ -46,9 +46,6 @@ describe("the Pieces stage (#1081)", () => {
     );
     await user.click(screen.getByRole("tab", { name: "Pieces" }));
     const build = await screen.findByRole("button", { name: "Build it with AI" });
-    // Nothing to ask yet.
-    await user.click(build);
-    expect(asked).toEqual([]);
     await user.type(
       screen.getByRole("textbox", { name: "Describe your robot" }),
       " A robot with two 6 V DC motors, a LiPo battery and an ultrasonic range finder ",
