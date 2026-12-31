@@ -2251,6 +2251,7 @@ export function Editor({ active = true, model, share: shareToken, sample, robot,
   const thumbBodies = useRef<() => RenderBody[]>(() => []);
   thumbBodies.current = toRender;
   const files = useFiles({
+    brand: jigsaw ? "Jigsaw" : undefined,
     store,
     doc,
     view: vp.ref,

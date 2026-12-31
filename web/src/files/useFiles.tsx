@@ -50,6 +50,8 @@ const leaveCloudRoute = () =>
  * autosave to the browser and the Recover banner.
  */
 export interface FilesDeps {
+  /** The app's name in the tab title: "Jigsaw" at its own front door (#1085). BetterCad when left out. */
+  brand?: string | undefined;
   store: Store<ModelDoc>;
   doc: ModelDoc;
   view: RefObject<View3DHandle>;
@@ -200,8 +202,8 @@ export function useFiles(d: FilesDeps) {
 
   // The tab title shows a dot while there are unsaved changes.
   useEffect(() => {
-    document.title = `${dirty ? "• " : ""}${doc.name} · BetterCad`;
-  }, [dirty, doc.name]);
+    document.title = `${dirty ? "• " : ""}${doc.name} · ${d.brand ?? "BetterCad"}`;
+  }, [dirty, doc.name, d.brand]);
 
   const thumbnail = useCallback(async () => {
     await nextFrame();

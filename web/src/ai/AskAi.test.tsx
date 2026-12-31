@@ -205,6 +205,36 @@ describe("Ask AI", () => {
     expect(screen.queryByRole("group", { name: "Use your saved AI key in Jigsaw" })).toBeNull();
   });
 
+  it("remembers a no from Jigsaw, and lets you change your mind (#1096)", async () => {
+    localStorage.setItem("bettercad.ai.adult", "1");
+    localStorage.setItem("bettercad.ai.key.anthropic", "sk-ant-test");
+    localStorage.setItem("bettercad.ai.remember", "1");
+    const store = createStore<ModelDoc>(newDoc());
+    const props = {
+      guest: "Jigsaw",
+      getDoc: store.get,
+      apply: (fn: (d: ModelDoc) => ModelDoc, label: string, key: string) => store.edit(fn, label, key),
+      seal: store.seal,
+      undoLabel: store.undoLabel,
+      undo: store.undo,
+      show: vi.fn(),
+      onClose: vi.fn(),
+    };
+    const first = render(<AskAi {...props} />);
+    await userEvent.click(screen.getByRole("button", { name: "Never in Jigsaw" }));
+    expect(props.onClose).toHaveBeenCalled();
+    first.unmount();
+    // Next time it does not ask again, and it still uses nothing.
+    render(<AskAi {...props} />);
+    const off = screen.getByRole("group", { name: "Use your saved AI key in Jigsaw" });
+    expect(off).toHaveTextContent("You chose not to use your saved AI key in Jigsaw. You can change that here, or in Settings.");
+    expect(screen.queryByRole("button", { name: "Never in Jigsaw" })).toBeNull();
+    expect(screen.queryByRole("textbox")).toBeNull();
+    await userEvent.click(screen.getByRole("button", { name: "Use my saved key" }));
+    expect(screen.getByRole("textbox")).toBeInTheDocument();
+    expect(localStorage.getItem("bettercad.ai.guest.jigsaw")).toBe("yes");
+  });
+
   it("does not ask about a key you set up in Jigsaw itself (#1096)", async () => {
     const store = createStore<ModelDoc>(newDoc());
     render(
