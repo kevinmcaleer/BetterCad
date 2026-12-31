@@ -1,5 +1,5 @@
 import { boardPads, type BoardPad } from "../board";
-import { REF_SIZE, boardTextLook, penFor, textStrokes, textWidth } from "../fab/font";
+import { REF_SIZE, boardTextLook, penFor, textPen, textStrokes, textWidth } from "../fab/font";
 import { placeOnBoard } from "../geom";
 import type { Board, ElectronicsDesign, Id } from "../model";
 import { netlist, type Netlist } from "../nets";
@@ -32,7 +32,7 @@ export const SILK_HOUSES = [
 /** How tall a text's capitals print: 72% of its size, as the view and the Gerber writer draw it. */
 export const capOf = (t: Pick<Text, "size">): number => t.size * 0.72;
 /** The pen a silkscreen text is drawn with: 15% of a capital's height, and never thinner than the board's own rule. */
-export const strokeOf = (t: Pick<Text, "size">, least = 0): number => Math.max(penFor(capOf(t)), least);
+export const strokeOf = (t: Pick<Text, "size" | "bold">, least = 0): number => textPen(t, capOf(t), least);
 
 export interface PrintProblem {
   house: string;
@@ -65,7 +65,7 @@ export const safeSize = (d: ElectronicsDesign): number => Math.max(sizeFor(1), d
 
 /** The box a text's ink covers: its strokes, as they are drawn and printed, with half the pen all round. */
 export function textBox(t: Text): Box {
-  const pen = penFor(capOf(t)) / 2;
+  const pen = textPen(t, capOf(t)) / 2;
   const pts = textStrokes(t.text, capOf(t), [t.x, t.y], boardTextLook(t)).flat();
   if (!pts.length) return { x1: t.x, y1: t.y, x2: t.x, y2: t.y };
   return {
@@ -149,7 +149,7 @@ export interface SilkResult {
 function place(
   d: ElectronicsDesign,
   kind: string,
-  wanted: { id: string; text: string; layer: Text["layer"]; size: number; own?: Id; places: { x: number; y: number; angle?: number }[] }[],
+  wanted: { id: string; text: string; layer: Text["layer"]; size: number; bold?: boolean; own?: Id; places: { x: number; y: number; angle?: number }[] }[],
   pads: BoardPad[],
 ): SilkResult {
   const kept = d.board!.texts.filter((t) => !isAuto(t, kind));
@@ -159,7 +159,16 @@ function place(
     const g = ground(d, pads, sideOf(w), w.own);
     const others = [...kept, ...made].filter((t) => t.layer === w.layer).map(textBox);
     const fit = w.places
-      .map((p): Text => ({ id: w.id, layer: w.layer, x: round(p.x), y: round(p.y), text: w.text, size: w.size, ...(p.angle ? { angle: p.angle } : {}) }))
+      .map((p): Text => ({
+        id: w.id,
+        layer: w.layer,
+        x: round(p.x),
+        y: round(p.y),
+        text: w.text,
+        size: w.size,
+        ...(p.angle ? { angle: p.angle } : {}),
+        ...(w.bold ? { bold: true } : {}),
+      }))
       .find((t) => {
         const b = textBox(t);
         return g.inside(b) && !g.solid.some((s) => hits(b, s, CLEAR)) && !others.some((o) => hits(b, o, CLEAR));
@@ -272,21 +281,57 @@ export function labelPieces(d: ElectronicsDesign, nl: Netlist = netlist(d)): Sil
 }
 
 /** The board's name and version in a corner (#1084): bottom left first, then the other corners. */
-export function labelBoard(d: ElectronicsDesign, name: string, version = "", nl: Netlist = netlist(d)): SilkResult {
+export type TitleStyle = "plain" | "bold" | "boxed";
+/** The box round a boxed board name: a silkscreen rectangle this far from the ink, drawn with the thinnest line both houses print. */
+export const TITLE_BOX = `${SILK_AUTO}title-box`;
+const BOX_GAP = 0.6;
+const BOX_PEN = 0.15;
+
+/**
+ * Draws, redraws or removes the box round the board's name (#1084). With no `on`, a box that is there is fitted to
+ * the name again, so it follows the name when Tidy moves it or the words change.
+ */
+export function boxTitle(d: ElectronicsDesign, on?: boolean): ElectronicsDesign {
+  if (!d.board) return d;
+  const had = d.board.shapes.some((x) => x.id === TITLE_BOX);
+  const title = d.board.texts.find((t) => t.id === `${SILK_AUTO}title`);
+  const shapes = d.board.shapes.filter((x) => x.id !== TITLE_BOX);
+  if (!(on ?? had) || !title) return had ? { ...d, board: { ...d.board, shapes } } : d;
+  const b = textBox(title);
+  const g = BOX_GAP + BOX_PEN / 2;
+  const box = {
+    id: TITLE_BOX,
+    layer: title.layer,
+    kind: "rect" as const,
+    x1: round(b.x1 - g),
+    y1: round(b.y1 - g),
+    x2: round(b.x2 + g),
+    y2: round(b.y2 + g),
+    width: BOX_PEN,
+  };
+  return { ...d, board: { ...d.board, shapes: [...shapes, box] } };
+}
+/** How the board's name is lettered now. */
+export const titleStyle = (d: ElectronicsDesign): TitleStyle =>
+  d.board?.shapes.some((x) => x.id === TITLE_BOX) ? "boxed" : d.board?.texts.some((t) => t.id === `${SILK_AUTO}title` && t.bold) ? "bold" : "plain";
+
+export function labelBoard(d: ElectronicsDesign, name: string, version = "", nl: Netlist = netlist(d), style: TitleStyle = "plain"): SilkResult {
   const text = [name.trim(), version.trim()].filter(Boolean).join(" ");
   if (!d.board || !text) return { design: d, made: 0, left: 0 };
   const size = Math.max(safeSize(d), 1.5);
   const cap = capOf({ size });
   const w = textWidth(text, cap);
   const e = outlineBox(d.board);
-  const m = 1.5;
+  // A boxed name keeps its box, not just its letters, clear of the edge.
+  const m = style === "boxed" ? 1.5 + BOX_GAP + BOX_PEN : 1.5;
   const places = [0, 2, 4, 6].flatMap((up) => [
     { x: e.x1 + m, y: e.y1 + m + up },
     { x: e.x2 - m - w, y: e.y1 + m + up },
     { x: e.x1 + m, y: e.y2 - m - cap - up },
     { x: e.x2 - m - w, y: e.y2 - m - cap - up },
   ]);
-  return place(d, "title", [{ id: `${SILK_AUTO}title`, text, layer: "silk-top", size, places }], boardPads(d, nl));
+  const r = place(d, "title", [{ id: `${SILK_AUTO}title`, text, layer: "silk-top", size, bold: style === "bold", places }], boardPads(d, nl));
+  return { ...r, design: boxTitle(r.design, r.made > 0 && style === "boxed") };
 }
 
 /**
@@ -353,7 +398,7 @@ export function tidySilk(d: ElectronicsDesign, nl: Netlist = netlist(d)): { desi
     else stuck.push(t.id);
     done.push(to ?? t);
   }
-  return { design: moved.length ? withTexts(d, () => done) : d, moved, stuck };
+  return { design: moved.length ? boxTitle(withTexts(d, () => done)) : d, moved, stuck };
 }
 
 /** How many of the board's texts were written here, by kind. */
@@ -364,4 +409,4 @@ export const autoCounts = (d: ElectronicsDesign) => ({
 });
 
 /** Takes away the labels written here, of one kind or all. */
-export const clearAuto = (d: ElectronicsDesign, kind = ""): ElectronicsDesign => withTexts(d, (ts) => ts.filter((t) => !isAuto(t, kind)));
+export const clearAuto = (d: ElectronicsDesign, kind = ""): ElectronicsDesign => boxTitle(withTexts(d, (ts) => ts.filter((t) => !isAuto(t, kind))));

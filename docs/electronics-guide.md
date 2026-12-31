@@ -296,6 +296,8 @@ In the PCB view, choose **Silkscreen** on the toolbar. It writes the printed wor
 - **Label the pins** prints what is on each pin beside every header, socket and terminal: "5V", "GND", "S1".
 - **Name the pieces** prints each piece's name by its parts.
 - **Add the name** prints the board's name and version in a corner.
+- **Lettering** sets how the board's name is written: plain, bold, or in a box. The box is fitted again when you
+  press Tidy or update the name. Any text can be bold: select it and tick **Bold**.
 - **Add a QR code** prints a code for the link you type, such as your project's page, so a phone can open it from
   the board. It goes in a clear place on top, or underneath when the top is full. Keep the link short: a longer link
   makes a bigger code.
@@ -303,6 +305,9 @@ In the PCB view, choose **Silkscreen** on the toolbar. It writes the printed wor
 
 Each is one step to undo, and making labels again replaces the last ones. **Take them off** removes what was written
 here and leaves the text you wrote yourself.
+
+**Colours** sets the board's colour and the ink's, with a sample of the two together. It warns when the ink would not
+show, such as white ink on a white board. Press 3 to see the whole board in those colours.
 
 **Will it print** checks every silkscreen text against what the two board houses print. PCBWay prints capitals from
 0.8 mm tall and JLCPCB's standard silkscreen from 1 mm, both with lines from 0.15 mm (read from their own pages on

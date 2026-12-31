@@ -815,6 +815,14 @@ export default function BoardProps({
           <option value="copper-top">Top copper</option>
           <option value="copper-bottom">Bottom copper</option>
         </select>
+        <label className="bc-ec-fitted">
+          <input
+            type="checkbox"
+            checked={!!text.bold}
+            onChange={({ target: { checked } }) => change({ bold: checked || undefined }, checked ? "Make the text bold" : "Make the text plain")}
+          />
+          Bold
+        </label>
         {text.layer.startsWith("copper") && <p className="bc-note">Copper text is copper on no net. Tracks and pours keep clear of it.</p>}
       </fieldset>
     );

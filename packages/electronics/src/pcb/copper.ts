@@ -1,5 +1,5 @@
 import { boardPads, outlinePoints, pointInPolygon, type BoardPad } from "../board";
-import { boardTextLook, penFor, textStrokes } from "../fab/font";
+import { boardTextLook, textPen, textStrokes } from "../fab/font";
 import { distToSegment, placeOnBoard, rad, segmentDistance } from "../geom";
 import type { Board, BoardRule, CopperLayer, ElectronicsDesign, Id, NetClass, P2, Rules } from "../model";
 import { layersOf, viaLayers } from "./stack";
@@ -143,7 +143,7 @@ export function copperOf(d: ElectronicsDesign, pads: BoardPad[] = boardPads(d)):
       for (let i = 0; i + 1 < line.length; i += 1)
         out.push({
           pts: [line[i]!, line[i + 1]!],
-          r: penFor(cap) / 2,
+          r: textPen(t, cap) / 2,
           kind: "text",
           net: "",
           layers: [side],

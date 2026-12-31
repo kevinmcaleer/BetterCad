@@ -49,6 +49,11 @@ describe("small losses on the way to and from KiCad (#751)", () => {
     expect(pcbOf(files)).toMatch(/\(gr_text "WIDE"[\s\S]*?\(size 1\.5 2\)[\s\S]*?\(justify left bottom mirror\)/);
     const back = importKicadProject(files, { licence: "CC0" }).design.board!.texts.find((x) => x.text === "WIDE")!;
     expect(back).toMatchObject({ layer: "silk-top", x: 10, y: 35, size: 1.5, width: 2, mirror: true });
+    // Bold goes out as KiCad's bold with a thicker pen, and comes back (#1084).
+    const heavy = kicadProject(setText(d, id, { bold: true }), "bold").files;
+    expect(pcbOf(heavy)).toMatch(/\(gr_text "WIDE"[\s\S]*?\(thickness 0\.3375\)\s+bold\s*\)/);
+    expect(importKicadProject(heavy, { licence: "CC0" }).design.board!.texts.find((x) => x.text === "WIDE")!.bold).toBe(true);
+    expect(back.bold).toBeUndefined();
     // Text on the bottom reads mirrored as it always has, with nothing to say so.
     const under = importKicadProject(kicadProject(addText(sampleBoard(), 10, 35, "BACK", "silk-bottom", 1.5), "b").files, { licence: "CC0" });
     const b = under.design.board!.texts.find((x) => x.text === "BACK")!;

@@ -517,6 +517,9 @@ export function tidyValue(text: string, prefix: string): string {
 
 const onBoard = (d: ElectronicsDesign, change: (b: Board) => Board): ElectronicsDesign => (d.board ? { ...d, board: change(d.board) } : d);
 
+/** Whether a shape is the box drawn round one of these texts: its id is the text's with "-box" after it (#1084). */
+const boxed = (texts: Set<Id>, id: Id): boolean => id.endsWith("-box") && texts.has(id.slice(0, -4));
+
 /** Moves parts (by part id), tracks, vias, holes and text on the board. Locked parts stay put. */
 export function moveOnBoard(d: ElectronicsDesign, ids: Id[], dx: number, dy: number): ElectronicsDesign {
   if (!dx && !dy) return d;
@@ -530,6 +533,8 @@ export function moveOnBoard(d: ElectronicsDesign, ids: Id[], dx: number, dy: num
     holes: b.holes.map((h) => (set.has(h.id) && !h.locked ? at(h) : h)),
     ...(b.marks ? { marks: b.marks.map((m) => (set.has(m.id) ? at(m) : m)) } : {}),
     texts: b.texts.map((t) => (set.has(t.id) ? at(t) : t)),
+    // A text's box (#1084) goes with it.
+    shapes: b.shapes.map((x) => (x.kind === "rect" && boxed(set, x.id) ? { ...x, x1: q(x.x1 + dx), y1: q(x.y1 + dy), x2: q(x.x2 + dx), y2: q(x.y2 + dy) } : x)),
     ...(b.pictures ? { pictures: b.pictures.map((p) => (set.has(p.id) ? at(p) : p)) } : {}),
     pours: b.pours.map((o) => (set.has(o.id) ? { ...o, outline: o.outline.map((p) => [q(p[0] + dx), q(p[1] + dy)] as P2) } : o)),
     keepouts: b.keepouts.map((k) => (set.has(k.id) ? { ...k, outline: k.outline.map((p) => [q(p[0] + dx), q(p[1] + dy)] as P2) } : k)),
@@ -594,6 +599,7 @@ export function removeFromBoard(d: ElectronicsDesign, ids: Id[]): ElectronicsDes
     holes: b.holes.filter((h) => !set.has(h.id) || h.locked),
     ...(b.marks ? { marks: b.marks.filter((m) => !set.has(m.id)) } : {}),
     texts: b.texts.filter((t) => !set.has(t.id)),
+    shapes: b.shapes.filter((x) => !boxed(set, x.id)),
     ...(b.pictures ? { pictures: b.pictures.filter((p) => !set.has(p.id)) } : {}),
     pours: b.pours.filter((p) => !set.has(p.id)),
     ...(b.notes ? { notes: b.notes.filter((n) => !set.has(n.id)) } : {}),

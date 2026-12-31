@@ -135,6 +135,11 @@ export const boardTextLook = (t: { layer: string; size: number; angle?: number; 
 /** The pen width that suits text of a size: 15% of a capital's height. */
 export const penFor = (size: number, least = 0): number => Math.max(least, Math.round(size * 150) / 1000);
 
+/** How much thicker a bold text's pen is. KiCad's bold is 1.6 times its normal pen; ours keeps small letters open. */
+export const BOLD = 1.5;
+/** The pen for a board text whose capitals are `cap` tall: bold text takes a pen half as thick again (#1084). */
+export const textPen = (t: { bold?: boolean }, cap: number, least = 0): number => Math.max(least, Math.round(penFor(cap) * (t.bold ? BOLD : 1) * 1000) / 1000);
+
 /**
  * Text as strokes, mm. `at` is where the text is anchored: its left end, middle or right end along the baseline
  * (`align`), and the baseline itself or the middle of a capital (`middle`). `angle` turns it anticlockwise about the
