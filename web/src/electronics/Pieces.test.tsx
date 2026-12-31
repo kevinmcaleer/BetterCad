@@ -136,4 +136,13 @@ describe("the Pieces stage (#1081)", () => {
     expect(await saved[1]!.text).toContain("def md1_drv8833(speed=0.5, seconds=1):");
     click.mockRestore();
   });
+
+  it("offers the robot made from pieces while the stage is empty (#1092)", async () => {
+    const user = userEvent.setup();
+    const onSample = vi.fn();
+    render(<ElectronicsView design={undefined} edit={() => {}} onSample={onSample} />);
+    await user.click(screen.getByRole("tab", { name: "Pieces" }));
+    await user.click(await screen.findByRole("button", { name: "Open a robot made from pieces" }));
+    expect(onSample).toHaveBeenCalledWith("robot-blocks");
+  });
 });

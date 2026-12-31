@@ -59,6 +59,7 @@ export default function Pieces({
   readOnly,
   onView,
   onDescribe,
+  onSample,
 }: {
   design: ElectronicsDesign;
   edit: EEdit;
@@ -66,6 +67,8 @@ export default function Pieces({
   onView: (v: EView | null) => void;
   /** Opens Ask AI with these words in its box (#1094). */
   onDescribe?: ((text: string) => void) | undefined;
+  /** Opens the robot board made from pieces, to look round a finished one (#1092). */
+  onSample?: (() => void) | undefined;
 }) {
   const nl = useMemo(() => netlist(design), [design]);
   const pieces = useMemo(() => piecesOf(design, nl), [design, nl]);
@@ -222,6 +225,7 @@ export default function Pieces({
             <p className="bc-note">Add a Raspberry Pi Pico, then the pieces your robot needs. Each piece says what it gets and what it gives.</p>
             {!readOnly && <Button variant="primary" label="Add a Raspberry Pi Pico 2" disabled={!pack} onClick={() => addModule("pico-2")} />}
             {!readOnly && <Button label="Build a board step by step" onClick={() => startGuide(design)} />}
+            {onSample && <Button icon="folder" label="Open a robot made from pieces" onClick={onSample} />}
           </div>
         )}
         {pieces.map((p) => (

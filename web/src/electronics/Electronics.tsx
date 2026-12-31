@@ -1202,7 +1202,14 @@ export default function ElectronicsView({
     <div className={cx("bc-electronics", `bc-ec-${view}`)} data-view={pieces ? "pieces" : view}>
       {pieces ? (
         <Suspense fallback={null}>
-          <PiecesView design={design} edit={edit} readOnly={readOnly} onView={go} onDescribe={onDescribe} />
+          <PiecesView
+            design={design}
+            edit={edit}
+            readOnly={readOnly}
+            onView={go}
+            onDescribe={onDescribe}
+            {...(onSample && !design.parts.length ? { onSample: () => onSample("robot-blocks") } : {})}
+          />
         </Suspense>
       ) : view === "schematic" ? (
         <SchematicCanvas key={sheet.id} design={design} sheet={sheet} edit={edit} readOnly={readOnly || !!sheet.use?.master} onAskLabel={setAsk} />
