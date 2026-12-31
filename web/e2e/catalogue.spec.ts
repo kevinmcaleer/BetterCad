@@ -11,6 +11,8 @@ async function click(page: Page, x: number, y: number, z: number) {
 }
 
 test("an SG90 placed on a plate comes in as a reference body", async ({ page }) => {
+  // The engine gets 60 s to load below, so the test needs longer than the default 30 s on a busy runner.
+  test.setTimeout(120_000);
   await page.goto("/");
   await page.getByRole("button", { name: "Library" }).click();
   await page.getByRole("button", { name: "Box", exact: true }).click();
