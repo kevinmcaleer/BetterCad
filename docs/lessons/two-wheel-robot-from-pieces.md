@@ -36,7 +36,7 @@ pieces.
 
 ## Add the motors
 
-On the shelf choose Motors, then Add on Two DC motors (DRV8833). Its card appears, and the note under Left to do
+On the shelf choose Motion, then Add on Two DC motors (DRV8833). Its card appears, and the note under Left to do
 says it joined five of its points: the four that set each motor's direction and speed, and the one that wakes the
 driver. Pins now lists which pin went where.
 
@@ -54,7 +54,7 @@ it. Look at Power: USB-C power in is asked for 2.4 A of the 3 A it gives.
 
 ## Add the distance sensor
 
-On the shelf choose Sensors and signals, then Add on Ultrasonic sensor header (HC-SR04). Its two signal pins join
+On the shelf choose Sensor, then Add on Ultrasonic sensor header (HC-SR04). Its two signal pins join
 by themselves. Left to do asks for its 5 V and offers the supplies already on the board. Choose Join to USB-C power
 in.
 

@@ -27,12 +27,38 @@ import {
 export type Edge = "left" | "right" | "top" | "bottom";
 
 /** A block as it is written in the library: its parts, how they are joined, and its points. */
+/**
+ * What kind of piece a block is, in Jigsaw's words (#1088): Kev's five (sensor, control, power, io, filter) and motion
+ * for the pieces that make a robot move.
+ */
+export type Category = "control" | "power" | "motion" | "sensor" | "io" | "filter";
+export const CATEGORIES: { id: Category; label: string }[] = [
+  { id: "control", label: "Control" },
+  { id: "power", label: "Power" },
+  { id: "motion", label: "Motion" },
+  { id: "sensor", label: "Sensor" },
+  { id: "io", label: "IO" },
+  { id: "filter", label: "Filter" },
+];
+const BY_SHELF: Record<BlockSpec["shelf"], Category> = {
+  Microcontrollers: "control",
+  Power: "power",
+  Motors: "motion",
+  Connectors: "io",
+  "Sensors and signals": "sensor",
+  "Your blocks": "io",
+};
+/** A block's category: its own, or the one its shelf stands for. */
+export const categoryOf = (b: Pick<BlockSpec, "shelf" | "category">): Category => b.category ?? BY_SHELF[b.shelf];
+
 export interface BlockSpec {
   id: string;
   version: number;
   name: string;
   /** The shelf in the Blocks tab. */
   shelf: "Microcontrollers" | "Power" | "Motors" | "Connectors" | "Sensors and signals" | "Your blocks";
+  /** What kind of piece it is (#1088). Left out, `categoryOf` reads it from the shelf. */
+  category?: Category;
   /** What it does, in one line a beginner understands. */
   summary: string;
   /** What it needs to work: "6 to 10 V for the motors, 3.3 V logic". */

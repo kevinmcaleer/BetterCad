@@ -185,3 +185,25 @@ describe("a block's parts packed (#1005)", () => {
     expect(others.every((s) => s.y < chip.y)).toBe(true);
   });
 });
+
+describe("piece categories (#1088)", () => {
+  it("gives every starter block one of Jigsaw's six kinds, the shelf's unless the block says otherwise", async () => {
+    const { STARTER_BLOCKS } = await import("./library/blocks");
+    const { CATEGORIES, categoryOf } = await import("./blocks");
+    const by = (id: string) => categoryOf(STARTER_BLOCKS.find((b) => b.id === id)!);
+    expect(by("drv8833")).toBe("motion");
+    expect(by("rp2040-core")).toBe("control");
+    expect(by("boost-5v")).toBe("power");
+    expect(by("ultrasonic-header")).toBe("sensor");
+    expect(by("imu-module")).toBe("sensor");
+    expect(by("uart-header")).toBe("io");
+    expect(by("button")).toBe("io");
+    expect(by("low-pass-filter")).toBe("filter");
+    // Every kind has at least one piece, so no shelf is empty.
+    for (const c of CATEGORIES)
+      expect(
+        STARTER_BLOCKS.some((b) => categoryOf(b) === c.id),
+        c.id,
+      ).toBe(true);
+  });
+});

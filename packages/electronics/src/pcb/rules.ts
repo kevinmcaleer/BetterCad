@@ -44,7 +44,11 @@ export const RULE_FIELDS: { id: RuleField; label: string; hint: string }[] = [
   { id: "holeToHole", label: "Hole to hole", hint: "The least gap between two holes" },
   { id: "copperToEdge", label: "Copper to edge", hint: "The gap copper keeps from the board's edge" },
   { id: "minSilkWidth", label: "Thinnest silkscreen line", hint: "Thinner lines may not print" },
-  { id: "minSilkHeight", label: "Smallest silkscreen text", hint: "Smaller text may not be readable" },
+  {
+    id: "minSilkHeight",
+    label: "Smallest silkscreen text",
+    hint: "The height of a text's capitals, which is 72% of its size. Part names always print at least this tall",
+  },
   { id: "maskMargin", label: "Solder mask margin", hint: "How far the mask opens beyond a pad" },
 ];
 

@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { netlist, type ElectronicsDesign, type LibraryPack } from "@bettercad/electronics";
 import { ampsText } from "@bettercad/electronics/amps";
-import type { BlockSpec } from "@bettercad/electronics/blocks";
+import { CATEGORIES, categoryOf, type BlockSpec, type Category } from "@bettercad/electronics/blocks";
 import { joinAll, joinPoint } from "@bettercad/electronics/connect";
 import { STARTER_BLOCKS } from "@bettercad/electronics/library/blocks";
 import { piecesOf, pinsOf, railsOf, removePiece, toDo, type Piece, type PieceLine, type ToDo } from "@bettercad/electronics/pieces";
@@ -14,8 +14,8 @@ import { loadStarter } from "./starter";
 import { eui, type EView } from "./ui";
 import "./pieces.css";
 
-const SHELVES = ["All", "Microcontrollers", "Power", "Motors", "Sensors and signals", "Connectors"] as const;
-type Shelf = (typeof SHELVES)[number];
+type Shelf = "all" | Category;
+const SHELVES: { id: Shelf; label: string }[] = [{ id: "all", label: "All" }, ...CATEGORIES];
 const NO_WAY = "I found no clear way for a wire. Open the schematic and move the two closer, then try again.";
 
 /** What a line is joined to, or why it is not, in a few words. */
@@ -89,7 +89,7 @@ export default function Pieces({
         : "Saved main.py. Put it on the microcontroller with pins.py, in Thonny, and run it.",
     );
   };
-  const [shelf, setShelf] = useState<Shelf>("All");
+  const [shelf, setShelf] = useState<Shelf>("all");
   const [pack, setPack] = useState<LibraryPack | null>(null);
   const [said, setSaid] = useState("");
   const [wish, setWish] = useState("");
@@ -152,8 +152,8 @@ export default function Pieces({
     setSaid(`Joined to ${name}.`);
   };
 
-  const specs = STARTER_BLOCKS.filter((b) => shelf === "All" || b.shelf === shelf);
-  const modules = shelf === "All" || shelf === "Microcontrollers" ? Object.entries(MODULES) : [];
+  const specs = STARTER_BLOCKS.filter((b) => shelf === "all" || categoryOf(b) === shelf);
+  const modules = shelf === "all" || shelf === "control" ? Object.entries(MODULES) : [];
   const owed = left.filter((t) => t.fix !== "none").length;
 
   return (
@@ -186,7 +186,7 @@ export default function Pieces({
           <h3 className="bc-pc-title">Add a piece</h3>
           <div className="bc-pc-chips" role="group" aria-label="Kind of piece">
             {SHELVES.map((s) => (
-              <Button key={s} size="dense" label={s} on={shelf === s} onClick={() => setShelf(s)} />
+              <Button key={s.id} size="dense" label={s.label} on={shelf === s.id} onClick={() => setShelf(s.id)} />
             ))}
           </div>
           <ul className="bc-pc-list">
@@ -349,13 +349,19 @@ function saveText(name: string, text: string) {
   setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
 
+/** " · Sensor" for a piece from the library; nothing for one of your own with no category. */
+function kindOf(piece: Piece): string {
+  const spec = STARTER_BLOCKS.find((b) => b.id === piece.def);
+  return spec ? ` · ${CATEGORIES.find((c) => c.id === categoryOf(spec))!.label}` : "";
+}
+
 function PieceCard({ piece, pins, onRemove }: { piece: Piece; pins: ReturnType<typeof pinsOf>; onRemove?: () => void }) {
   const mine = pins.used.filter((u) => u.module === piece.tag).length;
   return (
     <article className="bc-pc-card bc-pc-piece" aria-label={piece.name}>
       <header className="bc-pc-head">
         <div>
-          <div className="bc-pc-kind">{piece.kind === "module" ? `${piece.tag} · Microcontroller` : piece.tag}</div>
+          <div className="bc-pc-kind">{piece.kind === "module" ? `${piece.tag} · Control` : `${piece.tag}${kindOf(piece)}`}</div>
           <h3 className="bc-pc-name">{piece.name}</h3>
         </div>
         {onRemove && <Button size="dense" label="Remove" aria-label={`Remove ${piece.name}`} onClick={onRemove} />}
