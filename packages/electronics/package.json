@@ -16,6 +16,7 @@
     "./tools": "./src/library/tools.ts",
     "./erc": "./src/erc.ts",
     "./purpose": "./src/purpose.ts",
+    "./mistakes": "./src/mistakes.ts",
     "./schematicLayout": "./src/schematicLayout.ts",
     "./checkGroups": "./src/checkGroups.ts",
     "./variants": "./src/variants.ts",

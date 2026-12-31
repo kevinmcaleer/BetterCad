@@ -52,6 +52,7 @@ import {
   tickOff,
   type NeedInput,
 } from "@bettercad/electronics/purpose";
+import { mistakesText, reviewMistakes } from "@bettercad/electronics/mistakes";
 import type { ToolSaid } from "./providers";
 import type { AiTool, ToolOutcome } from "./tools";
 
@@ -213,6 +214,12 @@ export const ELECTRONICS_TOOLS: AiTool[] = [
     name: "lay_out_board",
     description:
       "Lay it out: pours ground on both sides, routes every connection and joins the pours. It can take half a minute. It comes back with how many connections it routed and any it found no way for. Call it after push_to_board.",
+    input_schema: { type: "object", properties: {}, additionalProperties: false },
+  },
+  {
+    name: "check_mistakes",
+    description:
+      "Go through the list of common circuit board mistakes (decoupling, pull-ups, floating pins, reverse battery, supply current and headroom, thin tracks, shared grounds, bulk capacitors, 5 V into 3.3 V pins, fast lines, connectors, holes, test points, silkscreen, part numbers). Each comes back as fine, FOUND with its fix, or for you to judge with what to look at. Call it after check_board, fix what you can, and tell the person about each one that is not fine.",
     input_schema: { type: "object", properties: {}, additionalProperties: false },
   },
   {
@@ -689,6 +696,16 @@ function run(doc: ModelDoc, name: string, a: Record<string, unknown>, pack: Libr
         `Pushed the schematic to a ${size} board.`,
       );
     }
+    case "check_mistakes": {
+      const report = reviewMistakes(d);
+      const found = report.filter((r) => r.state === "found").length;
+      const judge = report.filter((r) => r.state === "judge").length;
+      return {
+        doc,
+        result: mistakesText(report),
+        note: `Went through ${report.length} common mistakes: ${found} found, ${judge} to judge, ${report.length - found - judge} fine or waiting for a board.`,
+      };
+    }
     case "check_board": {
       if (!d.board) throw new ToolError("There is no board yet. Call push_to_board first.");
       const found = checkBoard(d).filter((r) => r.waived === undefined);
@@ -981,7 +998,7 @@ How to build:
   1. explain_parts: shows the person every part and what it is for, and runs the design checks. Fix what they find (add the resistor, the capacitor, the reverse protection block), or say why not.
   2. tick_off: each thing the person asked for, and each thing the board needs to work, with the parts or blocks that deliver it. Add what is missing, then tick_off again.
   3. second_opinion: a reader who never saw your reasons says what the circuit does and what it misses. Fix what you agree with and tick_off again; tell the person about the rest. Ask for one second opinion per answer.
-- Then push_to_board (a new board gets M3 mounting holes in its corners), lay_out_board and check_board. If parts found no room on a shield or HAT, say which blocks do not fit; never suggest making a shield or HAT bigger.
+- Then push_to_board (a new board gets M3 mounting holes in its corners), lay_out_board and check_board. Then check_mistakes: fix each one found that you can, read the circuit for each one left to you to judge, and say in a sentence which are fixed and which need the person. If parts found no room on a shield or HAT, say which blocks do not fit; never suggest making a shield or HAT bigger.
 
 How to answer:
 - If a request is too vague to plan, ask one short question.

@@ -21,6 +21,7 @@ bar) has the tour, tips, keyboard shortcuts, What's new and the Electronics guid
 | [Render](render.md) | Path-traced pictures, the film strip, Draw on and camera move videos |
 | [Electronics guide](electronics-guide.md) | The schematic, the PCB, the 3D board and ordering |
 | [Circuit blocks](electronics-blocks.md) | Ready-made circuits to place on a schematic |
+| [Common circuit board mistakes](electronics-mistakes.md) | The mistakes that stop a first board working, and how each is found |
 | [Ordering a board](electronics-ordering.md) | The files a board house needs |
 | [Offline and installing](offline.md) | Using BetterCad with no connection, and installing it as an app |
 | [Sample models](samples.md) | The samples and how they are built |
