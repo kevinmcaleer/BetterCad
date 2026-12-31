@@ -252,6 +252,7 @@ const WhatsNewCard = lazy(() => import("../whatsnew/WhatsNew").then((m) => ({ de
 const TipsCard = lazy(() => import("../tips/Tips").then((m) => ({ default: m.TipsCard })));
 // "BetterCad is in alpha": once, on your first visit.
 // The welcome card: starting points, community projects and What's new, in its own chunk.
+const JigsawStages = lazy(() => import("../electronics/JigsawStages").then((m) => ({ default: m.JigsawStages })));
 const WelcomeHost = lazy(() => import("../welcome/WelcomeHost").then((m) => ({ default: m.WelcomeHost })));
 const StageNotice = lazy(() => import("../stage/StageNotice").then((m) => ({ default: m.StageNotice })));
 const ReportDialog = lazy(() => import("../report/ReportDialog").then((m) => ({ default: m.ReportDialog })));
@@ -2416,7 +2417,12 @@ export function Editor({ active = true, model, share: shareToken, sample, robot,
   useEffect(() => {
     if (doc.features.length) setFromLink(false);
   }, [doc.features.length]);
-  const welcome = useWelcome(active && emptyState && !fromLink && !frame && !eview && !render, doc.features.length > 0);
+  // Jigsaw's 3D stage puts the board in the model on the way there, unless the model is someone's share.
+  const stageBoard = {
+    inModel: doc.features.some((f) => f.type === "board"),
+    onAddBoard: files.shared ? undefined : () => store.edit((d) => addBoard(d), "Add the board to the model"),
+  };
+  const welcome = useWelcome(active && emptyState && !fromLink && !frame && !eview && !render && !jigsaw, doc.features.length > 0);
   // Ask AI opened from the top bar or Ctrl+I puts the welcome card away, as picking anything on it does.
   const closeWelcome = welcome.close;
   const welcomeOpen = welcome.open;
@@ -2427,7 +2433,7 @@ export function Editor({ active = true, model, share: shareToken, sample, robot,
   }, [aiOnScreen, welcomeOpen, closeWelcome]);
   const showWelcome = welcome.show;
   // Tips wait for the tour, the What's new card and the welcome card.
-  const tips = useTips(active && !share && tour.card === null && !whatsNew.card && !welcome.open && !eview);
+  const tips = useTips(active && !share && tour.card === null && !whatsNew.card && !welcome.open && !eview && !jigsaw);
   const showTips = tips.show;
   // The alpha notice waits for the What's new card, which sits in the same corner. The welcome card says it in its foot.
   const stage = useStageNotice(!whatsNew.card && !welcome.open);
@@ -5079,6 +5085,13 @@ export function Editor({ active = true, model, share: shareToken, sample, robot,
             onLeaveDrawing={() => setDrawing(null)}
             jigsaw={jigsaw}
             onLeaveJigsaw={onLeaveJigsaw}
+            stages={
+              jigsaw && !phone ? (
+                <Suspense fallback={null}>
+                  <JigsawStages design={doc.electronics} {...stageBoard} />
+                </Suspense>
+              ) : undefined
+            }
             onLeaveElectronics={() => showView(null)}
             onElectronics={() => showView(eui.get().last, live.current.doc.electronics)}
             electronicsRibbon={
@@ -5871,6 +5884,11 @@ export function Editor({ active = true, model, share: shareToken, sample, robot,
                 <SketchLabels s={sketch} />
               </Suspense>
             )}
+            {jigsaw && phone && !eview && (
+              <Suspense fallback={null}>
+                <JigsawStages design={doc.electronics} floating {...stageBoard} />
+              </Suspense>
+            )}
             {eview && (
               <Suspense fallback={null}>
                 <ElectronicsView
@@ -5887,6 +5905,7 @@ export function Editor({ active = true, model, share: shareToken, sample, robot,
                   onSample={(id) => files.openSample(id ?? "pico-servo-board")}
                   call={kernel.call}
                   onDescribe={(text) => setAi({ start: text })}
+                  stagesOnTop={jigsaw && !phone}
                 />
               </Suspense>
             )}

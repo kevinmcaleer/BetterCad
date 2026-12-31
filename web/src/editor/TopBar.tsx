@@ -119,6 +119,8 @@ export interface TopBarProps {
   onLeaveElectronics?: () => void;
   /** Jigsaw's front door (#1085): its own name, and Electronics as the only tab. */
   jigsaw?: boolean | undefined;
+  /** Jigsaw's four stages and Order the board, in place of the tabs. Unset on a phone, where the stages float over the view. */
+  stages?: ReactNode;
   /** Open in BetterCad: back to every workspace, with the same model. */
   onLeaveJigsaw?: (() => void) | undefined;
   /** Opens the electronics view used last, or the schematic (#731): choosing the Electronics tab does this. */
@@ -285,45 +287,48 @@ export function TopBar(p: TopBarProps) {
       setFolded(false);
     };
     return (
-      <header className={cx("bc-top bc-top-ribbon", folded && "bc-folded")}>
+      <header className={cx("bc-top bc-top-ribbon", (folded || (p.jigsaw && !over)) && "bc-folded")}>
         <div className="bc-ribbon-bar">
           {title}
           {browserToggle(p)}
           {modelsToggle(p)}
-          <span className="bc-ribbon-tabs" role="tablist" aria-label="Tool tabs">
-            {/* Sketch goes first; an open drawing's own tab stands in for the model's Drawing tab. */}
-            {sketching && !inPlace && overTab}
-            {TABS.filter(([id]) => (p.jigsaw ? id === "electronics" : id !== "render" || p.onRender || over?.id === id)).map(([id, label]) =>
-              id === over?.id ? (
-                <Fragment key={id}>{overTab}</Fragment>
-              ) : (
-                <button
-                  key={id}
-                  type="button"
-                  role="tab"
-                  id={`bc-tab-${id}`}
-                  className="bc-tab"
-                  aria-selected={!sketching && tab === id}
-                  aria-controls="bc-ribbon-tools"
-                  // A sketch keeps you in it until you finish; the Render view, a drawing and the electronics views let you
-                  // go straight to another tab.
-                  disabled={over?.id === "sketch"}
-                  data-tip={folded ? undefined : "Double-click to fold the tools away"}
-                  onClick={() => pick(id)}
-                  onDoubleClick={() => setFolded(!folded)}
-                >
-                  {label}
-                </button>
-              ),
-            )}
-          </span>
+          {p.jigsaw && p.stages}
+          {!(p.jigsaw && p.stages) && (
+            <span className="bc-ribbon-tabs" role="tablist" aria-label="Tool tabs">
+              {/* Sketch goes first; an open drawing's own tab stands in for the model's Drawing tab. */}
+              {sketching && !inPlace && overTab}
+              {TABS.filter(([id]) => (p.jigsaw ? id === "electronics" : id !== "render" || p.onRender || over?.id === id)).map(([id, label]) =>
+                id === over?.id ? (
+                  <Fragment key={id}>{overTab}</Fragment>
+                ) : (
+                  <button
+                    key={id}
+                    type="button"
+                    role="tab"
+                    id={`bc-tab-${id}`}
+                    className="bc-tab"
+                    aria-selected={!sketching && tab === id}
+                    aria-controls="bc-ribbon-tools"
+                    // A sketch keeps you in it until you finish; the Render view, a drawing and the electronics views let you
+                    // go straight to another tab.
+                    disabled={over?.id === "sketch"}
+                    data-tip={folded ? undefined : "Double-click to fold the tools away"}
+                    onClick={() => pick(id)}
+                    onDoubleClick={() => setFolded(!folded)}
+                  >
+                    {label}
+                  </button>
+                ),
+              )}
+            </span>
+          )}
           {leaveJigsaw(p)}
           <span className="bc-grow" />
           {undoRedo(p)}
           <Separator />
           {rightSide(p)}
         </div>
-        {!folded && (
+        {!folded && (over || !p.jigsaw) && (
           <div className="bc-ribbon-tools" id="bc-ribbon-tools" role="tabpanel" aria-labelledby={`bc-tab-${over ? over.id : tab}`}>
             <Toolbar label={over ? `${over.label} tools` : "Model tools"} className="bc-ribbon-groups">
               {over ? over.tools : ribbon(tab)}
@@ -338,10 +343,11 @@ export function TopBar(p: TopBarProps) {
       {title}
       {browserToggle(p)}
       {modelsToggle(p)}
+      {p.jigsaw && p.stages}
       {leaveJigsaw(p)}
       <Separator />
       {undoRedo(p)}
-      {!p.shared && (
+      {!p.shared && !p.jigsaw && (
         <>
           <Separator />
           <Toolbar label="Model tools" className="bc-top-tools">

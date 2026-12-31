@@ -113,6 +113,13 @@ describe("Jigsaw's front door (#1085)", () => {
     expect(onLeaveJigsaw).toHaveBeenCalled();
   });
 
+  it("shows its stages in place of the tabs, with no model tools on the 3D stage", () => {
+    setup({ ribbon: () => <span>tools</span>, jigsaw: true, stages: <span role="tablist" aria-label="Stages" /> });
+    expect(screen.getByRole("tablist", { name: "Stages" })).toBeInTheDocument();
+    expect(screen.queryByRole("tablist", { name: "Tool tabs" })).toBeNull();
+    expect(screen.queryByText("tools")).toBeNull();
+  });
+
   it("is not there in BetterCad itself", () => {
     setup({ ribbon: () => <span>tools</span> });
     expect(screen.getByText("BetterCad")).toBeInTheDocument();
