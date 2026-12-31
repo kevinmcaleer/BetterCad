@@ -52,6 +52,8 @@ export interface BlockSpec {
     net: string;
     kind: PointKind;
     speaks?: Speaks;
+    /** The I2C address the piece answers to, on its SDA point: "0x68". */
+    address?: string;
     edge?: Edge;
     volts?: string;
     note?: string;
@@ -205,6 +207,7 @@ export function buildBlock(spec: BlockSpec, lookup: (id: string) => ComponentDef
         ...(p.required ? { required: true } : {}),
         ...(p.amps ? { amps: p.amps } : {}),
         ...(p.speaks ? { speaks: p.speaks } : {}),
+        ...(p.address ? { address: p.address } : {}),
       });
     });
   return { spec, clip, points, notes, box, ...(layout ? { layout } : {}) };

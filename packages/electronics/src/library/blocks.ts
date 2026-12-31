@@ -1160,6 +1160,100 @@ export const STARTER_BLOCKS: BlockSpec[] = [
     ],
   },
 
+  // ------------------------------------------------------------------ More pieces for robots (#1088)
+  {
+    id: "imu-module",
+    version: 1,
+    name: "Motion sensor (MPU-6050 module)",
+    shelf: "Sensors and signals",
+    tag: "IMU",
+    summary: "A socket for a GY-521 motion sensor module: it tells your robot how it is tilting and turning.",
+    needs: "3.3 V and the two I2C lines. The bus needs one pair of pull-up resistors.",
+    keywords: ["imu", "mpu6050", "mpu-6050", "gy-521", "gyro", "accelerometer", "tilt", "balance", "motion", "i2c"],
+    // Read 2026-12-31: address 0x68, or 0x69 with AD0 high; the module's regulator takes 3 to 5 V.
+    source: { title: "Adafruit: MPU-6050 pinouts and I2C address", url: "https://learn.adafruit.com/mpu6050-6-dof-accelerometer-and-gyro/pinouts.md" },
+    parts: [{ ref: "U1", part: "gy-521", note: "The module. AD0 goes to ground, which gives address 0x68" }],
+    nets: { "3V3": ["U1.VCC"], GND: ["U1.GND", "U1.AD0"], SDA: ["U1.SDA"], SCL: ["U1.SCL"], INT: ["U1.INT"] },
+    open: ["U1.XDA", "U1.XCL"],
+    points: [
+      { name: "3V3", net: "3V3", kind: "power-in", volts: "3.3 V", required: true, amps: 0.01 },
+      { name: "SDA", net: "SDA", kind: "i2c-sda", address: "0x68", required: true },
+      { name: "SCL", net: "SCL", kind: "i2c-scl", required: true },
+      { name: "INT", net: "INT", kind: "signal-out", note: "Optional: to a GPIO pin, goes high when a new reading is ready" },
+      G,
+    ],
+  },
+  {
+    id: "oled-display",
+    version: 1,
+    name: "Small display (SSD1306 OLED)",
+    shelf: "Sensors and signals",
+    tag: "OLED",
+    summary: "A socket for a 0.96 inch OLED display module, for a face, a menu or a battery reading.",
+    needs: "3.3 V and the two I2C lines. Check your module's pin order against the board: makers differ.",
+    keywords: ["display", "oled", "screen", "ssd1306", "128x64", "i2c", "face"],
+    // Read 2026-12-31: address 0x3C, some modules 0x3D; pins GND, VCC, SCL, SDA.
+    source: { title: "Wokwi: SSD1306 OLED module, pins and I2C address", url: "https://docs.wokwi.com/parts/board-ssd1306" },
+    parts: [{ ref: "U1", part: "ssd1306-i2c", note: "The display module: pins GND, VCC, SCL, SDA. Its address is 0x3C" }],
+    nets: { "3V3": ["U1.VCC"], GND: ["U1.GND"], SDA: ["U1.SDA"], SCL: ["U1.SCL"] },
+    points: [
+      { name: "3V3", net: "3V3", kind: "power-in", volts: "3.3 V", required: true, amps: 0.03 },
+      { name: "SDA", net: "SDA", kind: "i2c-sda", address: "0x3C", required: true },
+      { name: "SCL", net: "SCL", kind: "i2c-scl", required: true },
+      G,
+    ],
+  },
+  {
+    id: "wheel-encoders",
+    version: 1,
+    name: "Two wheel encoders",
+    shelf: "Sensors and signals",
+    tag: "ENC",
+    summary: "Two 4 pin headers for the encoders on your drive motors, so your robot knows how far each wheel has turned.",
+    needs: "3.3 V and four GPIO pins. Feed the encoders 3.3 V so their signals are safe for the microcontroller.",
+    keywords: ["encoder", "wheel", "quadrature", "odometry", "hall", "magnetic", "speed", "distance", "n20"],
+    // Read 2026-12-31: 2.7 to 18 V; A and B are pulled up to Vcc through 10 kΩ on the encoder board; pins GND, B, A, Vcc.
+    source: { title: "Pololu magnetic encoder pair kit for micro metal gearmotors", url: "https://www.pololu.com/product/4761" },
+    parts: [
+      { ref: "J1", part: "header-1x04", note: "Left encoder: GND, B, A, Vcc, the order of the first four pins on Pololu's encoder" },
+      { ref: "J2", part: "header-1x04", note: "Right encoder: GND, B, A, Vcc" },
+    ],
+    nets: { GND: ["J1.1", "J2.1"], B1: ["J1.2"], A1: ["J1.3"], B2: ["J2.2"], A2: ["J2.3"], "3V3": ["J1.4", "J2.4"] },
+    points: [
+      { name: "3V3", net: "3V3", kind: "power-in", volts: "3.3 V", required: true, amps: 0.02 },
+      { name: "A1", net: "A1", kind: "signal-out", note: "Left encoder channel A: to a GPIO pin", required: true },
+      { name: "B1", net: "B1", kind: "signal-out", note: "Left encoder channel B: to a GPIO pin", required: true },
+      { name: "A2", net: "A2", kind: "signal-out", note: "Right encoder channel A: to a GPIO pin", required: true },
+      { name: "B2", net: "B2", kind: "signal-out", note: "Right encoder channel B: to a GPIO pin", required: true },
+      G,
+    ],
+  },
+  {
+    id: "low-pass-filter",
+    version: 1,
+    name: "Low-pass filter",
+    shelf: "Sensors and signals",
+    tag: "LPF",
+    summary: "A resistor and a capacitor that smooth a jumpy analogue signal before your microcontroller reads it.",
+    needs: "A signal in and a pin to read it. It passes changes slower than about 160 Hz. Change R1 or C1 to move that.",
+    keywords: ["filter", "low pass", "rc", "smooth", "noise", "analogue", "analog", "adc"],
+    // 1 / (2π × 10 kΩ × 100 nF) = 159 Hz.
+    source: {
+      title: "Passive RC low-pass filter: cutoff = 1 / (2πRC)",
+      url: "https://www.allaboutcircuits.com/technical-articles/low-pass-filter-tutorial-basics-passive-rc-filter/",
+    },
+    parts: [
+      { ref: "R1", part: "resistor", value: "10 kΩ", note: "With C1, sets the cutoff: 159 Hz" },
+      { ref: "C1", part: "capacitor", value: "100 nF", note: "Soaks up fast changes" },
+    ],
+    nets: { IN: ["R1.1"], OUT: ["R1.2", "C1.1"], GND: ["C1.2"] },
+    points: [
+      { name: "IN", net: "IN", kind: "signal-in", note: "The signal to smooth, from a sensor", required: true },
+      { name: "OUT", net: "OUT", kind: "signal-out", speaks: "analog-out", note: "To an analogue pin", edge: "right" },
+      G,
+    ],
+  },
+
   // ------------------------------------------------------------------ Raspberry Pi HATs (#956)
   {
     id: "hat-id-memory",

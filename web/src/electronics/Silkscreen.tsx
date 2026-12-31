@@ -51,6 +51,25 @@ export default function Silkscreen({
     setSaid(`Moved ${n(r.moved.length, "text")} clear.${r.stuck.length ? ` ${n(r.stuck.length, "text")} had nowhere to go.` : ""}`);
   };
   const made = counts.pins + counts.pieces + (counts.title ? 1 : 0);
+  const [link, setLink] = useState("");
+  const hasQr = !!design.board?.pictures?.some((x) => x.id === "sk-qr");
+  /** The QR maker is its own chunk: it loads the first time a code is asked for. */
+  const addCode = async () => {
+    const { addQr } = await import("@bettercad/electronics/pcb/qr");
+    const r = addQr(design, link);
+    if (!r.ok)
+      return setSaid(
+        r.why === "room"
+          ? "No clear place on either side of the board is big enough for the code. Make room, or use a shorter link."
+          : r.why === "long"
+            ? "That link is too long for a code this small. Use a shorter one."
+            : "Type the link first.",
+      );
+    edit((d) => addQr(d, link).design, "Add a QR code");
+    setSaid(
+      `Added a QR code ${Math.round(r.w * 10) / 10} mm wide${r.side === "bottom" ? " underneath, where there was room" : ""}. White ink on a dark board reads best. Move it like any picture.`,
+    );
+  };
 
   return (
     <FeaturePanel
@@ -114,6 +133,41 @@ export default function Silkscreen({
                 onClick={() => {
                   edit((d) => clearAuto(d), "Take the written labels off");
                   setSaid(`Took off ${n(made, "label")}.`);
+                }}
+              />
+            )}
+          </div>
+
+          <FeatureRow label="Link">
+            <input
+              className="bc-text"
+              aria-label="Link for a QR code"
+              value={link}
+              maxLength={100}
+              placeholder="https://www.kevsrobots.com/…"
+              onChange={(e) => setLink(e.target.value)}
+            />
+          </FeatureRow>
+          <div className="bc-ec-silk-row">
+            <Button
+              size="dense"
+              variant="secondary"
+              label={hasQr ? "Update the QR code" : "Add a QR code"}
+              title="Print a QR code that opens this link, such as your project's page"
+              disabled={readOnly || !link.trim()}
+              onClick={() => void addCode()}
+            />
+            {hasQr && (
+              <Button
+                size="dense"
+                label="Take the QR code off"
+                disabled={readOnly}
+                onClick={() => {
+                  edit(
+                    (d) => (d.board ? { ...d, board: { ...d.board, pictures: (d.board.pictures ?? []).filter((x) => x.id !== "sk-qr") } } : d),
+                    "Take the QR code off",
+                  );
+                  setSaid("Took the QR code off.");
                 }}
               />
             )}

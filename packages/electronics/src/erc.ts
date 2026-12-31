@@ -25,6 +25,7 @@ export type RuleId =
   | "block-volts"
   | "block-two-outputs"
   | "i2c-pullups"
+  | "i2c-address"
   | "block-amps"
   | "pwm-pin";
 
@@ -46,6 +47,7 @@ export const RULES: Rule[] = [
   { id: "block-volts", label: "A block gets the wrong voltage", level: "error" },
   { id: "block-two-outputs", label: "Two power outputs are joined", level: "error" },
   { id: "i2c-pullups", label: "An I2C bus has no pull-ups, or too many", level: "warning" },
+  { id: "i2c-address", label: "Two I2C pieces share an address", level: "error" },
   { id: "block-amps", label: "A supply is asked for more current than it gives", level: "warning" },
   { id: "pwm-pin", label: "A motor or servo signal is on a pin that cannot pulse", level: "warning" },
   { id: "power-undriven", label: "A power pin has no power source", level: "warning" },
@@ -374,6 +376,8 @@ function checkBlocks(d: ElectronicsDesign, nl: Netlist, add: Add): void {
   const outs = new Map<string, { block: string; point: string; volts: number | null; sheet: Id; at: P2; parts: Id[] }[]>();
   const ins: { block: string; point: string; range: [number, number]; text: string; net: string; key: string; sheet: Id; at: P2; parts: Id[] }[] = [];
   const buses = new Set<string>();
+  /** Who answers to which address on each I2C data line (#1082). */
+  const answers = new Map<string, { block: string; tag: string; sheet: Id; at: P2; parts: Id[] }[]>();
   for (const sheet of d.sheets)
     for (const g of sheet.groups ?? []) {
       if (!g.block) continue;
@@ -401,6 +405,10 @@ function checkBlocks(d: ElectronicsDesign, nl: Netlist, add: Add): void {
           if (range) ins.push({ block, point: p.name, range, text: p.volts!, net, key, ...where });
         }
         if (p.kind === "i2c-sda" || p.kind === "i2c-scl") buses.add(net);
+        if (p.kind === "i2c-sda" && p.address) {
+          const at2 = `${net}|${p.address.toLowerCase()}`;
+          answers.set(at2, [...(answers.get(at2) ?? []), { block, tag: g.block.tag, ...where }]);
+        }
         // A motor or servo signal is pulsed (PWM). On a microcontroller module only its GPIO pins can do that (#945).
         if (p.kind === "signal-in" && /PWM|servo|speed/i.test(`${p.name} ${p.note ?? ""}`)) {
           const dead = nets
@@ -460,6 +468,19 @@ function checkBlocks(d: ElectronicsDesign, nl: Netlist, add: Add): void {
         ? "That is too much. Put a regulator block between them, such as the 3.3 V regulator, or join it to a lower supply. For signals, use a level shifter block."
         : "That is too little. Join it to a higher supply, or put the 5 V boost block between them.",
       { sheet: p.sheet, at: p.at, parts: p.parts },
+    );
+  }
+
+  // Two pieces with one address on one bus both answer at once, so neither can be read.
+  for (const [key, list] of answers) {
+    if (list.length < 2) continue;
+    const address = key.slice(key.lastIndexOf("|") + 1).replace(/^0x(.*)$/, (_, h: string) => `0x${h.toUpperCase()}`);
+    add(
+      "i2c-address",
+      `${address}|${list.map((o) => o.tag).join("|")}`,
+      `${list.map((o) => o.block).join(" and ")} share the I2C address ${address} on one bus, so your program cannot tell them apart.`,
+      "Put one of them on the microcontroller's other I2C bus, or change one piece's address if it has an address pin.",
+      { sheet: list[0]!.sheet, at: list[0]!.at, parts: list.flatMap((o) => o.parts) },
     );
   }
 

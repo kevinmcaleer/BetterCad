@@ -70,6 +70,7 @@ const MANY: Record<string, (n: number) => string> = {
   "block-volts": (n) => `${n} blocks get the wrong voltage`,
   "block-two-outputs": (n) => `Power outputs are joined in ${n} places`,
   "i2c-pullups": (n) => `${n} I2C buses have no pull-ups, or too many`,
+  "i2c-address": (n) => `${n} I2C addresses are used twice`,
   "power-undriven": (n) => `${n} power pins have no power source`,
   "wire-open": (n) => `${n} wires end in mid air`,
   "net-one-pin": (n) => `${n} nets have only one pin`,

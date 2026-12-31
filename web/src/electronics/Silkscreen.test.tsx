@@ -71,4 +71,20 @@ describe("the Silkscreen card (#1084)", () => {
     expect(screen.getByText("Make the board first. Then come back to label it.")).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Label the pins" })).not.toBeInTheDocument();
   });
+
+  it("adds a QR code for a link as one step, updates it, and takes it off", async () => {
+    const user = userEvent.setup();
+    const { labels, design } = setup(sample());
+    const add = screen.getByRole("button", { name: "Add a QR code" });
+    expect(add).toHaveAttribute("aria-disabled", "true");
+    await user.type(screen.getByRole("textbox", { name: "Link for a QR code" }), "https://www.kevsrobots.com");
+    await user.click(add);
+    expect(await screen.findByRole("button", { name: "Update the QR code" })).toBeInTheDocument();
+    expect(screen.getByRole("status")).toHaveTextContent(/^Added a QR code [\d.]+ mm wide underneath, where there was room\./);
+    expect(design().board!.pictures!.filter((p) => p.id === "sk-qr")).toHaveLength(1);
+    expect(labels.at(-1)).toBe("Add a QR code");
+    await user.click(screen.getByRole("button", { name: "Take the QR code off" }));
+    expect(design().board!.pictures!.some((p) => p.id === "sk-qr")).toBe(false);
+    expect(screen.getByRole("button", { name: "Add a QR code" })).toBeInTheDocument();
+  });
 });

@@ -83,10 +83,14 @@
     "./calc": "./src/calc.ts",
     "./amps": "./src/amps.ts",
     "./pieces": "./src/pieces.ts",
-    "./library/starter.json": "./library/starter.json"
+    "./library/starter.json": "./library/starter.json",
+    "./pcb/qr": "./src/pcb/qr.ts"
   },
   "scripts": {
     "build": "tsc -b"
   },
-  "types": "dist/index.d.ts"
+  "types": "dist/index.d.ts",
+  "dependencies": {
+    "qrcode-generator": "^2.0.4"
+  }
 }
