@@ -20,7 +20,12 @@ export interface ModulePins {
    * How the board is fed, where its own pages say: the range its input pin takes, and the pin that only carries
    * power from the USB socket. Pins by the first name on the symbol. The mistakes list checks both (#1095).
    */
-  power?: { vin?: { pin: string; min: number; max: number }; usbOnly?: string };
+  power?: {
+    vin?: { pin: string; min: number; max: number };
+    usbOnly?: string;
+    /** The USB power pin is not joined to anything until pads under the board are soldered. */
+    usbNeedsPads?: boolean;
+  };
   sources: Sourced[];
 }
 
@@ -197,7 +202,74 @@ export const ARDUINO_NANO_ESP32: ModulePins = {
   ],
 };
 
-export const MODULES: ModulePins[] = [ARDUINO_NANO, ESP32_C3_DEVKITM_1, ARDUINO_NANO_ESP32];
+const I2C_ONLY = "For I2C only: the board's own motion sensor and security chip are on these two lines.";
+const NINA_IN = "An input only, read through the board's radio module, and for 0 to 2.7 V.";
+
+/**
+ * The Arduino Nano RP2040 Connect: the Nano's shape with an RP2040 and a wifi and Bluetooth module, 3.3 V pins.
+ * A4 and A5 ("SDA" and "SCL" here, as on the library symbol) are given I2C alone, and A6 and A7 analogue input alone,
+ * as Arduino's pages say. A6 and A7 are kept back and have no GPIO number: they are on the radio module, not the
+ * RP2040, so code reads them another way and they stop at 2.7 V. The 5 V pin
+ * (VUSB) is off until its pads under the board are soldered.
+ */
+export const ARDUINO_NANO_RP2040_CONNECT: ModulePins = {
+  name: "Arduino Nano RP2040 Connect",
+  volts: 3.3,
+  pins: [
+    p("D0", ["uart-rx"]),
+    p("D1", ["uart-tx"]),
+    p("D2", ["pwm", "digital"]),
+    p("D3", ["pwm", "digital"], { note: "Its inside pull-up cannot be used." }),
+    p("D4", ["pwm", "digital"]),
+    p("D5", ["pwm", "digital"]),
+    p("D6", ["pwm", "digital"]),
+    p("D7", ["pwm", "digital"]),
+    p("D8", ["pwm", "digital"]),
+    p("D9", ["pwm", "digital"]),
+    p("D10", ["spi", "pwm", "digital"]),
+    p("D11", ["spi", "pwm", "digital"]),
+    p("D12", ["spi", "pwm", "digital"]),
+    p("D13", ["spi", "digital"], { note: "Has the board's own light on it." }),
+    p("A0", ["analogue-in", "pwm", "digital"]),
+    p("A1", ["analogue-in", "pwm", "digital"]),
+    p("A2", ["analogue-in", "pwm", "digital"]),
+    p("A3", ["analogue-in", "pwm", "digital"]),
+    p("SDA", ["i2c-sda"], { note: `Printed A4. ${I2C_ONLY}` }),
+    p("SCL", ["i2c-scl"], { note: `Printed A5. ${I2C_ONLY}` }),
+    p("A6", ["analogue-in"], { avoid: NINA_IN }),
+    p("A7", ["analogue-in"], { avoid: NINA_IN }),
+  ],
+  // prettier-ignore
+  gpio: {
+    D0: 1, D1: 0, D2: 25, D3: 15, D4: 16, D5: 17, D6: 18, D7: 19, D8: 20, D9: 21, D10: 5, D11: 7, D12: 4, D13: 6,
+    A0: 26, A1: 27, A2: 28, A3: 29, SDA: 12, SCL: 13,
+  },
+  power: { vin: { pin: "VIN", min: 4, max: 20 }, usbOnly: "VUSB", usbNeedsPads: true },
+  sources: [
+    {
+      title: "Arduino Nano RP2040 Connect datasheet ABX00053: headers, A4 to A7 on the Nina W102, I2C on A4 and A5, 3.3 V, VIN 4 to 20 V",
+      url: "https://docs.arduino.cc/resources/datasheets/ABX00053-datasheet.pdf",
+      checked: "2026-12-31",
+    },
+    {
+      title: "Arduino, Nano RP2040 Connect cheat sheet: PWM on all but A4 to A7, A4 and A5 for I2C only, A6 and A7 inputs only, VUSB pads",
+      url: "https://docs.arduino.cc/tutorials/nano-rp2040-connect/rp2040-01-technical-reference",
+      checked: "2026-12-31",
+    },
+    {
+      title: "Arduino Help Center, About the analog pins on Nano RP2040 Connect: A4 to A7 input only, 0 to 2.7 V",
+      url: "https://support.arduino.cc/hc/en-us/articles/7454007471004-About-the-analog-pins-on-Nano-RP2040-Connect",
+      checked: "2026-12-31",
+    },
+    {
+      title: "OpenMV MicroPython, Arduino Nano RP2040 Connect quick reference: the RP2040 GPIO behind each pin",
+      url: "https://docs.openmv.io/openmvcam/quickref/arduino-nano-rp2040-connect.html",
+      checked: "2026-12-31",
+    },
+  ],
+};
+
+export const MODULES: ModulePins[] = [ARDUINO_NANO, ESP32_C3_DEVKITM_1, ARDUINO_NANO_ESP32, ARDUINO_NANO_RP2040_CONNECT];
 
 /** The pin table of a module, by its name in the library. Only an exact name: a Nano Every is another board. */
 export const moduleOf = (defName: string | undefined): ModulePins | undefined => MODULES.find((m) => m.name === defName);

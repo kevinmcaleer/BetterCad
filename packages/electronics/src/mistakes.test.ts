@@ -108,6 +108,18 @@ describe("common design mistakes (#1095)", () => {
       expect(r.found).toEqual([`Battery pack terminal gives 3 to 5.5 V, and ${a.part.ref}'s VIN pin needs at least 6 V.`]);
     });
 
+    it("finds a piece fed from a 5 V pin that is off until its pads are soldered", () => {
+      const a = placePart(emptyDesign(), "sh1", lookup("arduino-nano-rp2040-connect")!, { x: 0, y: 0 });
+      const r = power(add(a.design, "ultrasonic-header", [90, 40]));
+      expect(r.found).toEqual([
+        `${spec("ultrasonic-header").name} is fed from ${a.part.ref}'s VUSB pin, which is off until its pads under the board are soldered, and then has power only from USB.`,
+      ]);
+      // A 5 V battery pack is inside its VIN pin's 4 to 20 V.
+      const b = placePart(emptyDesign(), "sh1", lookup("arduino-nano-rp2040-connect")!, { x: 0, y: 0 });
+      const fed = toPin(placeBlock(b.design, "sh1", buildBlock(spec("battery-terminal"), lookup), [90, 90]).design, "BAT+", b.part.id, "VIN");
+      expect(power(fed).state).toBe("fine");
+    });
+
     it("finds a piece fed from the USB power pin on a board that runs from its input pin", () => {
       const a = nano();
       let d = add(a.design, "ultrasonic-header", [90, 40]);

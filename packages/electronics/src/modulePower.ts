@@ -5,7 +5,8 @@ import { moduleOf } from "./standards/modules";
 
 /**
  * A microcontroller board fed the wrong way (#1095), in plain words: a supply outside the range its input pin takes,
- * and a piece fed from its USB power pin on a board that runs from the input pin, where that pin has no power. Only
+ * and a piece fed from its USB power pin on a board that runs from the input pin, where that pin has no power (or on
+ * a board whose USB power pin is off until pads are soldered). Only
  * for boards whose pin table states how they are fed, from their own pages.
  */
 export function modulePower(d: ElectronicsDesign, nl: Netlist = netlist(d)): string[] {
@@ -36,7 +37,11 @@ export function modulePower(d: ElectronicsDesign, nl: Netlist = netlist(d)): str
     }
     const usb = power.usbOnly && netOf(power.usbOnly);
     const users = usb ? (takes.get(usb.name) ?? []) : [];
-    if (fed && users.length)
+    if (power.usbNeedsPads && users.length)
+      out.push(
+        `${users.join(", ")} ${users.length === 1 ? "is" : "are"} fed from ${part.ref}'s ${power.usbOnly} pin, which is off until its pads under the board are soldered, and then has power only from USB.`,
+      );
+    else if (fed && users.length)
       out.push(
         `${users.join(", ")} ${users.length === 1 ? "is" : "are"} fed from ${part.ref}'s ${power.usbOnly} pin, which has no power while the board runs from its ${power.vin!.pin} pin.`,
       );
