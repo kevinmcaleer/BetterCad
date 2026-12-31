@@ -374,12 +374,22 @@ export interface SchGroup {
 /** What a connection point is for: its icon and colour, and what the rules check expects of it (#767). */
 export type PointKind = "power-in" | "power-out" | "ground" | "i2c-sda" | "i2c-scl" | "signal-in" | "signal-out" | "load" | "plain";
 
+/**
+ * What a signal point speaks, from the piece's own side (#1082): a piece that sends serial data speaks "uart-tx", and
+ * Join it for me crosses it to the microcontroller's RX. SPI data is named the same way: "spi-sdo" leaves the piece.
+ * "analog-out" is a voltage for an analogue input to read, in the range the point's volts give; "pwm-in" wants a pin
+ * that can make PWM. A point with none is a plain on or off signal.
+ */
+export type Speaks = "uart-tx" | "uart-rx" | "spi-sck" | "spi-sdi" | "spi-sdo" | "spi-cs" | "analog-out" | "pwm-in";
+
 /** A place on a block's outline the rest of the design hooks on. It is a net label on the outline. */
 export interface BlockPoint {
   /** The label that is the point. */
   label: Id;
   name: string;
   kind: PointKind;
+  /** What a signal point speaks (#1082). Points placed before it have none, and are read by their names. */
+  speaks?: Speaks;
   /** "3.3 V", "6 to 10 V". */
   volts?: string;
   /** What it is for, in a few words. */

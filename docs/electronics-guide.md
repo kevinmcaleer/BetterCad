@@ -54,6 +54,10 @@ Press **0**, or choose **Pieces** on the switcher, to see your circuit as pieces
 
 Press **1** at any time to see the real schematic of the same circuit. Parts you draw there by hand stay in the design; Pieces tells you how many are not in a piece.
 
+### Buses
+
+A piece gives and gets power and single pins. A bus it **speaks**: the card lists those lines under Speaks I2C, Speaks serial or Speaks SPI. Join it for me knows each one. Serial crosses, so a piece's sending line goes to the microcontroller's RX. SPI pieces share one clock and two data lines, and each gets a chip select pin of its own. A voltage to measure goes to an analogue pin, and a speed or brightness line to a pin that can make PWM.
+
 ### Describe your robot
 
 At the top of the shelf, type what your robot needs, for example "two 6 V DC motors, a LiPo battery and an ultrasonic range finder", and press **Build it with AI**. Ask AI opens with your words in its box. Send them and it tells you its plan first; when you agree it places the pieces, joins them, lays out the board, checks it against the [list of common mistakes](electronics-mistakes.md) and shows it in 3D. It needs an AI key of your own (see the Ask AI guide).

@@ -6,7 +6,7 @@ import { placePart } from "./edit";
 import { STARTER_BLOCKS } from "./library/blocks";
 import { emptyDesign, type ElectronicsDesign } from "./model";
 import { netlist } from "./nets";
-import { piecesOf, pinsOf, railsOf, removePiece, suppliesFor, toDo } from "./pieces";
+import { busOf, piecesOf, pinsOf, railsOf, removePiece, suppliesFor, toDo } from "./pieces";
 
 const spec = (id: string) => STARTER_BLOCKS.find((b) => b.id === id)!;
 /** A Pico with blocks set down beside it, each joined where it has one clear place to go. */
@@ -118,5 +118,16 @@ describe("a design as pieces (#1081)", () => {
     expect(open(after)).toBe(open(base));
     // The Qwiic socket is still joined.
     expect(piece(after, /Qwiic/).gets.find((l) => l.name === "SDA")!.state).toBe("joined");
+  });
+
+  it("marks bus lines, so a piece speaks I2C, serial or SPI and gives and gets the rest (#1082)", () => {
+    expect(busOf({ name: "SDA", kind: "i2c-sda" })).toBe("I2C");
+    expect(busOf({ name: "TX", kind: "signal-in", speaks: "uart-rx" })).toBe("serial");
+    // A block placed before points said what they speak is read by its names.
+    expect(busOf({ name: "RX", kind: "signal-out" })).toBe("serial");
+    expect(busOf({ name: "CS", kind: "signal-in", speaks: "spi-cs" })).toBe("SPI");
+    expect(busOf({ name: "ADC", kind: "signal-out", speaks: "analog-out" })).toBeUndefined();
+    expect(busOf({ name: "AIN1", kind: "signal-in", speaks: "pwm-in" })).toBeUndefined();
+    expect(busOf({ name: "3V3", kind: "power-in" })).toBeUndefined();
   });
 });

@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { buildBlock, placeBlock } from "./blocks";
 import { lookup } from "./blocks.test";
-import { joinAll, joinI2c, joinPoint, pointsJoined, suggestTargets } from "./connect";
+import { joinAll, joinI2c, joinPoint, pointsJoined, signalJob, speaksOf, suggestTargets } from "./connect";
 import { placePart } from "./edit";
 import { STARTER_BLOCKS } from "./library/blocks";
 import { emptyDesign } from "./model";
@@ -129,6 +129,50 @@ describe("hooking a block up (#770)", () => {
         .joined.slice(0, 2)
         .map((t) => t.replace(/ to \w+ /, " to ")),
     ).toEqual(["TX to GPIO0", "RX to GPIO1"]);
+  });
+
+  it("reads what a point speaks from its block, and from its name on a block placed before (#1082)", () => {
+    // A serial header's TX is the microcontroller's TX: the piece listens there, and the join crosses back to TX.
+    expect(speaksOf({ name: "TX", speaks: "uart-rx" })).toBe("uart-rx");
+    expect(signalJob({ name: "TX", speaks: "uart-rx" })).toBe("uart-tx");
+    // A sensor that sends on a point it calls DATA still gets the microcontroller's RX.
+    expect(signalJob({ name: "DATA", speaks: "uart-tx" })).toBe("uart-rx");
+    // No kind on the point: the names still say it, as before.
+    expect(speaksOf({ name: "RX" })).toBe("uart-tx");
+    expect(signalJob({ name: "ADC", note: "To an analogue pin" })).toBe("analogue-in");
+    expect(signalJob({ name: "AIN1", note: "Motor A: a PWM pin" })).toBe("pwm");
+    expect(signalJob({ name: "S1", note: "Servo 1 PWM" })).toBe("digital");
+    expect(signalJob({ name: "CS", speaks: "spi-cs" })).toBe("digital");
+    // Every starter block's serial, analogue and PWM point says what it speaks, so nothing rests on a name.
+    for (const b of STARTER_BLOCKS)
+      for (const p of b.points)
+        if ((p.kind === "signal-in" || p.kind === "signal-out") && !/servo/i.test(`${p.name} ${p.note ?? ""}`))
+          expect(p.speaks, `${b.id} ${p.name}`).toBe(speaksOf({ name: p.name, note: p.note }) ?? p.speaks);
+  });
+
+  it("Join it for me puts an SPI piece on one bus and a second piece on the same lines, each with its own CS (#1082)", () => {
+    const one = picoAnd("spi-header");
+    const first = joinAll(one.d, "sh1", one.g.id);
+    const pins = Object.fromEntries(first.joined.map((t) => [t.slice(0, t.indexOf(" to ")), /GPIO(\d+)/.exec(t)?.[1]]));
+    // Clock, data out and data in of the Pico's SPI0.
+    expect(["2", "6", "18"]).toContain(pins.SCK);
+    expect(["3", "7", "19"]).toContain(pins.SDI);
+    expect(["0", "4", "16"]).toContain(pins.SDO);
+    expect(pins.CS).toBeDefined();
+    expect(first.left.filter((l) => l.name !== "3V3")).toEqual([]);
+    // A second SPI piece shares the three lines and takes a chip select pin of its own.
+    const two = placeBlock(first.design, "sh1", buildBlock(spec("spi-header"), lookup), [60, 100]);
+    const g2 = two.design.sheets[0]!.groups!.find((g) => g.id !== one.g.id && g.block)!;
+    const second = joinAll(two.design, "sh1", g2.id);
+    const said = (name: string) => second.joined.find((t) => t.startsWith(`${name} to `))!;
+    for (const line of ["SCK", "SDI", "SDO"]) expect(said(line), line).not.toMatch(/GPIO/);
+    expect(said("CS")).toMatch(/GPIO\d+/);
+    expect(/GPIO(\d+)/.exec(said("CS"))![1]).not.toBe(pins.CS);
+    // The Pico carries one clock and two data nets for both pieces, and a chip select for each.
+    const nl = netlist(second.design);
+    const pico = second.design.parts.find((p) => p.id === one.pico)!;
+    const sckPin = [...nl.of.entries()].filter(([k, v]) => k.startsWith(`${pico.id}:`) && v).map(([, v]) => v);
+    expect([...new Set(sckPin)].filter((n) => /SPI\d\.(SCK|SDI|SDO|CS)$/.test(n)).sort()).toEqual(["SPI1.CS", "SPI1.SCK", "SPI1.SDI", "SPI1.SDO", "SPI2.CS"]);
   });
 
   it("Join it for me never joins a 5 V output to a pin that takes 3.3 V", () => {

@@ -19,6 +19,7 @@ import {
   type P2,
   type PlacedBlock,
   type PointKind,
+  type Speaks,
   type Sheet,
 } from "./model";
 
@@ -46,7 +47,18 @@ export interface BlockSpec {
   nets: Record<string, string[]>;
   /** Pins left open on purpose. */
   open?: string[];
-  points: { name: string; net: string; kind: PointKind; edge?: Edge; volts?: string; note?: string; required?: boolean; global?: boolean; amps?: number }[];
+  points: {
+    name: string;
+    net: string;
+    kind: PointKind;
+    speaks?: Speaks;
+    edge?: Edge;
+    volts?: string;
+    note?: string;
+    required?: boolean;
+    global?: boolean;
+    amps?: number;
+  }[];
   /**
    * Where the parts go on the board, from the datasheet's layout guide: millimetres and degrees by reference, the
    * first part at the middle. Parts it leaves out are set beside them (#774).
@@ -192,6 +204,7 @@ export function buildBlock(spec: BlockSpec, lookup: (id: string) => ComponentDef
         ...(p.note ? { note: p.note } : {}),
         ...(p.required ? { required: true } : {}),
         ...(p.amps ? { amps: p.amps } : {}),
+        ...(p.speaks ? { speaks: p.speaks } : {}),
       });
     });
   return { spec, clip, points, notes, box, ...(layout ? { layout } : {}) };
