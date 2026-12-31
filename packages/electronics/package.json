@@ -83,6 +83,7 @@
     "./calc": "./src/calc.ts",
     "./amps": "./src/amps.ts",
     "./pieces": "./src/pieces.ts",
+    "./codeOut": "./src/codeOut.ts",
     "./library/starter.json": "./library/starter.json",
     "./pcb/qr": "./src/pcb/qr.ts"
   },

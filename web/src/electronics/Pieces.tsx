@@ -72,6 +72,20 @@ export default function Pieces({
   const left = useMemo(() => toDo(design, pieces, STARTER_BLOCKS, nl), [design, pieces, nl]);
   const rails = useMemo(() => railsOf(design, nl), [design, nl]);
   const pins = useMemo(() => pinsOf(pieces, design), [pieces, design]);
+  const [coded, setCoded] = useState("");
+  /** Code out (#1089): the generator is its own chunk, loaded when a file is asked for. */
+  const code = async (file: "pins" | "main") => {
+    const { codeOut } = await import("@bettercad/electronics/codeOut");
+    const out = codeOut(design, {}, nl);
+    if (out.why) return setCoded(out.why);
+    saveText(file === "pins" ? "pins.py" : "main.py", out[file]);
+    const n = out.count;
+    setCoded(
+      file === "pins"
+        ? `Saved pins.py with ${n} ${n === 1 ? "pin" : "pins"} by name.${out.left.length ? ` ${out.left.length} not on a pin yet: ${out.left.slice(0, 3).join(", ")}.` : ""}`
+        : "Saved main.py. Put it on the microcontroller with pins.py, in Thonny, and run it.",
+    );
+  };
   const [shelf, setShelf] = useState<Shelf>("All");
   const [pack, setPack] = useState<LibraryPack | null>(null);
   const [said, setSaid] = useState("");
@@ -289,10 +303,46 @@ export default function Pieces({
               </li>
             ))}
           </ul>
+          {pins.used.length > 0 && (
+            <>
+              <div className="bc-pc-code">
+                <Button
+                  size="dense"
+                  variant="secondary"
+                  label="Save pins.py"
+                  title="A Python file with every piece's pins by name"
+                  onClick={() => void code("pins")}
+                />
+                <Button
+                  size="dense"
+                  variant="secondary"
+                  label="Save a starter program"
+                  title="A short MicroPython program that tries each piece once"
+                  onClick={() => void code("main")}
+                />
+              </div>
+              {coded && (
+                <p className="bc-note" role="status">
+                  {coded}
+                </p>
+              )}
+            </>
+          )}
         </div>
       </div>
     </section>
   );
+}
+
+function saveText(name: string, text: string) {
+  const url = URL.createObjectURL(new Blob([text], { type: "text/x-python" }));
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = name;
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
 
 function PieceCard({ piece, pins, onRemove }: { piece: Piece; pins: ReturnType<typeof pinsOf>; onRemove?: () => void }) {

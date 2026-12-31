@@ -51,7 +51,7 @@ Press **0**, or choose **Pieces** on the switcher, to see your circuit as pieces
 2. Under **Add a piece**, pick what your robot needs, such as **Two DC motors (DRV8833)**. Each piece joins to free pins by itself.
 3. Read the piece's card. **Gets** is what it needs from the board, such as "VM 2.7 to 10.8 V, 2.4 A". **Gives** is what it offers, such as a 5 V supply or a motor output.
 4. Look at **Left to do**. Each line names what a piece still needs and has a button to fix it: **Join it for me**, **Join to** a supply already on the board, or **Add** a piece that gives enough.
-5. **Power** adds up what each supply is asked for against what it gives. **Pins** lists which microcontroller pin went to which piece.
+5. **Power** adds up what each supply is asked for against what it gives. **Pins** lists which microcontroller pin went to which piece. Under it, **Save pins.py** saves those pins by name for your program, and **Save a starter program** saves a short MicroPython program that tries each piece once: it drives the motors, reads the distance sensor and so on.
 6. When nothing is left, choose **Make the board**.
 
 Press **1** at any time to see the real schematic of the same circuit. Parts you draw there by hand stay in the design; Pieces tells you how many are not in a piece.
