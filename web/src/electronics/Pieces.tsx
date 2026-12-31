@@ -58,11 +58,14 @@ export default function Pieces({
   edit,
   readOnly,
   onView,
+  onDescribe,
 }: {
   design: ElectronicsDesign;
   edit: EEdit;
   readOnly?: boolean | undefined;
   onView: (v: EView | null) => void;
+  /** Opens Ask AI with these words in its box (#1094). */
+  onDescribe?: ((text: string) => void) | undefined;
 }) {
   const nl = useMemo(() => netlist(design), [design]);
   const pieces = useMemo(() => piecesOf(design, nl), [design, nl]);
@@ -72,6 +75,7 @@ export default function Pieces({
   const [shelf, setShelf] = useState<Shelf>("All");
   const [pack, setPack] = useState<LibraryPack | null>(null);
   const [said, setSaid] = useState("");
+  const [wish, setWish] = useState("");
   useEffect(() => {
     let live = true;
     loadStarter().then(
@@ -139,6 +143,30 @@ export default function Pieces({
     <section className="bc-pc" aria-label="Pieces">
       {!readOnly && (
         <div className="bc-pc-card bc-pc-shelf">
+          {onDescribe && (
+            <div className="bc-pc-wish">
+              <label className="bc-pc-title" htmlFor="bc-pc-wish">
+                Describe your robot
+              </label>
+              <textarea
+                id="bc-pc-wish"
+                className="bc-text bc-pc-wish-text"
+                rows={3}
+                value={wish}
+                placeholder="Two 6 V DC motors, a LiPo battery and an ultrasonic range finder"
+                onChange={(e) => setWish(e.target.value)}
+              />
+              <Button
+                variant="primary"
+                size="dense"
+                icon="sparkle"
+                label="Build it with AI"
+                title="Ask AI picks the pieces, joins them, lays out the board and shows it in 3D. It tells you its plan first."
+                disabled={!wish.trim()}
+                onClick={() => onDescribe(wish.trim())}
+              />
+            </div>
+          )}
           <h3 className="bc-pc-title">Add a piece</h3>
           <div className="bc-pc-chips" role="group" aria-label="Kind of piece">
             {SHELVES.map((s) => (

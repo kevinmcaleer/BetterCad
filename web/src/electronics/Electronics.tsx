@@ -1149,6 +1149,8 @@ export interface ElectronicsViewProps {
   onSample?: (id?: string) => void;
   /** The geometry engine, for reading a file picked as a part's 3D body (#628). */
   call?: KernelCall;
+  /** Opens Ask AI with a description of the robot in its box (#1094). None where Ask AI is not offered. */
+  onDescribe?: (text: string) => void;
 }
 
 /**
@@ -1168,6 +1170,7 @@ export default function ElectronicsView({
   onAddBoard,
   onSample,
   call,
+  onDescribe,
 }: ElectronicsViewProps) {
   const ui = useEui();
   // A block placed more than once is one drawing (#757): every change to a master is drawn again on its copies.
@@ -1199,7 +1202,7 @@ export default function ElectronicsView({
     <div className={cx("bc-electronics", `bc-ec-${view}`)} data-view={pieces ? "pieces" : view}>
       {pieces ? (
         <Suspense fallback={null}>
-          <PiecesView design={design} edit={edit} readOnly={readOnly} onView={go} />
+          <PiecesView design={design} edit={edit} readOnly={readOnly} onView={go} onDescribe={onDescribe} />
         </Suspense>
       ) : view === "schematic" ? (
         <SchematicCanvas key={sheet.id} design={design} sheet={sheet} edit={edit} readOnly={readOnly || !!sheet.use?.master} onAskLabel={setAsk} />

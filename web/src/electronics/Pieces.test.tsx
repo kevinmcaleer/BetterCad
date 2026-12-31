@@ -35,6 +35,28 @@ function setup() {
 afterEach(() => eui.reset());
 
 describe("the Pieces stage (#1081)", () => {
+  it("takes a description of the robot to Ask AI (#1094)", async () => {
+    const user = userEvent.setup();
+    const asked: string[] = [];
+    render(
+      <>
+        <ElectronicsRibbon />
+        <ElectronicsView design={undefined} edit={() => {}} onDescribe={(t) => asked.push(t)} />
+      </>,
+    );
+    await user.click(screen.getByRole("tab", { name: "Pieces" }));
+    const build = await screen.findByRole("button", { name: "Build it with AI" });
+    // Nothing to ask yet.
+    await user.click(build);
+    expect(asked).toEqual([]);
+    await user.type(
+      screen.getByRole("textbox", { name: "Describe your robot" }),
+      " A robot with two 6 V DC motors, a LiPo battery and an ultrasonic range finder ",
+    );
+    await user.click(build);
+    expect(asked).toEqual(["A robot with two 6 V DC motors, a LiPo battery and an ultrasonic range finder"]);
+  });
+
   it("is the first view on the switcher, and Schematic leaves it", async () => {
     const user = userEvent.setup();
     setup();

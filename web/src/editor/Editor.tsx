@@ -5874,6 +5874,7 @@ export function Editor({ active = true, model, share: shareToken, sample, robot,
                   onAddBoard={() => store.edit((d) => addBoard(d), "Add the board to the model")}
                   onSample={(id) => files.openSample(id ?? "pico-servo-board")}
                   call={kernel.call}
+                  onDescribe={(text) => setAi({ start: text })}
                 />
               </Suspense>
             )}

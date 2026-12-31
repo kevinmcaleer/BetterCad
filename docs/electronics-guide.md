@@ -54,6 +54,10 @@ Press **0**, or choose **Pieces** on the switcher, to see your circuit as pieces
 
 Press **1** at any time to see the real schematic of the same circuit. Parts you draw there by hand stay in the design; Pieces tells you how many are not in a piece.
 
+### Describe your robot
+
+At the top of the shelf, type what your robot needs, for example "two 6 V DC motors, a LiPo battery and an ultrasonic range finder", and press **Build it with AI**. Ask AI opens with your words in its box. Send them and it tells you its plan first; when you agree it places the pieces, joins them, lays out the board, checks it against the [list of common mistakes](electronics-mistakes.md) and shows it in 3D. It needs an AI key of your own (see the Ask AI guide).
+
 ## Draw the schematic
 
 1. **Place parts.** Press P for Components. Type what you want ("10k", "header 3", "pico"), pick a part and a
