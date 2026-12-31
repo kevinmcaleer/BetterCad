@@ -302,7 +302,7 @@ export function speaksOf(point: Pick<BlockPoint, "name" | "note" | "speaks">): S
  * its name can take any line.
  */
 function spiRoleFits(pinName: string, speaks: Speaks | undefined): boolean {
-  const role = /\/(SCK|COPI|CIPO|MOSI|MISO|CS|SS)\b/i.exec(pinName)?.[1]?.toUpperCase();
+  const role = /(?:^|\/)(SCK|COPI|CIPO|MOSI|MISO|CS|SS)\b/i.exec(pinName)?.[1]?.toUpperCase();
   if (!role) return true;
   if (speaks === "spi-sck") return role === "SCK";
   if (speaks === "spi-sdi") return role === "COPI" || role === "MOSI";

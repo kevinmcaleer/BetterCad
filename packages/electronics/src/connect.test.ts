@@ -6,7 +6,15 @@ import { placePart } from "./edit";
 import { STARTER_BLOCKS } from "./library/blocks";
 import { emptyDesign } from "./model";
 import { netlist } from "./nets";
-import { ARDUINO_NANO, ARDUINO_NANO_ESP32, ARDUINO_NANO_RP2040_CONNECT, ESP32_C3_DEVKITM_1, modulePin, moduleOf } from "./standards/modules";
+import {
+  ARDUINO_NANO,
+  ARDUINO_NANO_EVERY,
+  ARDUINO_NANO_ESP32,
+  ARDUINO_NANO_RP2040_CONNECT,
+  ESP32_C3_DEVKITM_1,
+  modulePin,
+  moduleOf,
+} from "./standards/modules";
 
 const spec = (id: string) => STARTER_BLOCKS.find((b) => b.id === id)!;
 /** A Pico on the left and a block on the right. */
@@ -256,7 +264,7 @@ describe("hooking a block up (#770)", () => {
       const named = def.symbol.pins.filter((x) => /^[AD]\d/.test(x.name)).map((x) => x.name);
       expect(named.length).toBe(22);
       for (const name of named) expect(modulePin(ARDUINO_NANO, name), name).toBeDefined();
-      expect(moduleOf("Arduino Nano Every")).toBeUndefined();
+      expect(moduleOf("Arduino Nano 33 IoT")).toBeUndefined();
       for (const src of ARDUINO_NANO.sources) expect(src.url && src.checked).toBeTruthy();
     });
   });
@@ -422,6 +430,41 @@ describe("hooking a block up (#770)", () => {
       expect(new Set(Object.values(T.gpio!)).size).toBe(20);
       expect(T.sources.length).toBe(4);
       for (const src of T.sources) expect(src.url && src.checked).toBeTruthy();
+    });
+  });
+
+  describe("on an Arduino Nano Every, from its own pin table (#1086)", () => {
+    const T = ARDUINO_NANO_EVERY;
+    const everyAnd = (id: string) => {
+      const mcu = placePart(emptyDesign(), "sh1", lookup("arduino-nano-every")!, { x: 0, y: 0 });
+      const placed = placeBlock(mcu.design, "sh1", buildBlock(spec(id), lookup), [90, 40]);
+      const q = joinAll(placed.design, "sh1", placed.design.sheets[0]!.groups![0]!.id);
+      const on = (re: RegExp) => q.joined.filter((t) => re.test(t) && t.includes(` to ${mcu.part.ref} `)).map((t) => t.split(" ").pop()!);
+      return { q, on };
+    };
+
+    it("puts PWM on the pins that have it and SPI on the pins printed for it, and asks for a level shifter on I2C", () => {
+      const motors = everyAnd("drv8833");
+      const pwm = motors.on(/^[AB]IN\d /);
+      expect(pwm.length, motors.q.joined.join("; ")).toBe(4);
+      for (const n of pwm) expect(["D3", "D5", "D6", "D9", "D10"]).toContain(n);
+      const i2c = everyAnd("qwiic");
+      // A 3.3 V piece is not joined straight to this 5 V board's I2C pins.
+      expect(i2c.q.left.map((x) => x.name)).toEqual(["SDA", "SCL"]);
+      expect(i2c.q.left[0]!.why).toContain("The Arduino Nano Every's I2C pins work at 5 V");
+      const spi = everyAnd("spi-header");
+      expect(spi.on(/^SCK /), spi.q.joined.join("; ")).toEqual(["SCK"]);
+      expect(spi.on(/^(SDI|MOSI|COPI) /)).toEqual(["MOSI"]);
+      expect(spi.on(/^(SDO|MISO|CIPO) /)).toEqual(["MISO"]);
+    });
+
+    it("names every signal pin on the board's symbol", () => {
+      const def = lookup("arduino-nano-every")!;
+      const named = def.symbol.pins.filter((x) => /^([AD]\d|SDA|SCL|TX1|RX1|MOSI|MISO|SCK)/.test(x.name)).map((x) => x.name);
+      expect(named.length).toBe(22);
+      for (const name of named) expect(modulePin(T, name), name).toBeDefined();
+      expect(moduleOf("Arduino Nano Every")).toBe(T);
+      expect(modulePin(T, "D11")).toBeUndefined();
     });
   });
 });
