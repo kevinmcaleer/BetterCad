@@ -39,6 +39,7 @@ The OCCT WASM ships as `assets/replicad_single-*.wasm`; see `packages/kernel/VER
 | meshoptimizer | 0.22.0 | MIT | npm |
 | mp4-muxer | 5.2.2 | MIT | npm |
 | opentype.js | 1.3.4 | MIT | npm |
+| qrcode-generator | 2.0.4 | MIT | npm |
 | react | 18.3.1 | MIT | npm |
 | react-dom | 18.3.1 | MIT | npm |
 | replicad-opencascadejs | 1.2.1 | LGPL-2.1-only | npm |
