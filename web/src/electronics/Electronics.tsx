@@ -22,7 +22,7 @@ import type { Sketch } from "@bettercad/sketch";
 import type { Command } from "../state/commands";
 import type { KernelCall } from "./bodyFile";
 import type { ModelFaces } from "./faceOutline";
-import { GUIDE_TOOLS, eactions, edesign, showView, startGuide, type EEdit } from "./actions";
+import { GUIDE_TOOLS, eactions, edesign, showPieces, showView, startGuide, type EEdit } from "./actions";
 import { SchematicCanvas, commitLabel, type LabelAsk } from "./SchematicCanvas";
 import { ELECTRONICS_GUIDE_URL as GUIDE_URL } from "../help/about";
 import { eui, toggleGrid, type EView, type PcbTool, type SchTool } from "./ui";
@@ -58,6 +58,7 @@ const Calculators = lazy(() => import("./Calculators"));
 const Simulate = lazy(() => import("./Simulate"));
 const Script = lazy(() => import("./Script"));
 const TestBoard = lazy(() => import("./TestBoard"));
+const PiecesView = lazy(() => import("./Pieces"));
 const PartPreview = lazy(() => import("./PartPreview").then((m) => ({ default: m.PartPreview })));
 
 type Card = NonNullable<ReturnType<typeof eui.get>["card"]>;
@@ -90,6 +91,9 @@ const pickPart = () => {
   else eui.set({ card: ui.card === "components" ? null : "components" });
 };
 
+/** The Pieces stage (#1081) draws no wires, so it shows the few tools that work on the whole circuit. */
+const PIECES_TOOLS = ["guide", "checks", "table", "push"];
+
 /** The tools of the open view, in ribbon order. The ribbon and the compact bar both draw from this. */
 function useTools(view: EView, readOnly: boolean): Tool[] {
   const ui = useEui();
@@ -106,7 +110,7 @@ function useTools(view: EView, readOnly: boolean): Tool[] {
     run: () => (eui.get().guide ? eui.set({ guide: null }) : startGuide()),
   };
   // On the guided path (#944) a step shows the few tools it needs, until Show all tools.
-  const few = ui.guide && !ui.guide.tools ? GUIDE_TOOLS[ui.guide.step] : undefined;
+  const few = ui.pieces ? PIECES_TOOLS : ui.guide && !ui.guide.tools ? GUIDE_TOOLS[ui.guide.step] : undefined;
   return [guide, ...all].filter((t) => !few || few.includes(t.id));
 }
 
@@ -587,7 +591,7 @@ function useAllTools(view: EView, readOnly: boolean): Tool[] {
 
 /** The keys and palette entries that only make sense while a view is open. They load, and go, with the view. */
 function commands(design: () => ElectronicsDesign): Command[] {
-  const schematic = () => eui.get().view === "schematic";
+  const schematic = () => eui.get().view === "schematic" && !eui.get().pieces;
   const pcb = () => eui.get().view === "pcb";
   const board: [PcbTool, string, string | undefined, IconName, string][] = [
     ["route", "Route a track", "w", "route", "trace wire copper"],
@@ -616,6 +620,16 @@ function commands(design: () => ElectronicsDesign): Command[] {
   ];
   const e = { scope: "electronics" } as const;
   return [
+    {
+      ...e,
+      id: "electronics.show.pieces",
+      label: "Show the pieces",
+      group: "View",
+      icon: "chip",
+      keys: ["0"],
+      keywords: "jigsaw blocks give get",
+      run: () => showPieces(design()),
+    },
     ...views.map(([view, label, key, icon]): Command => ({
       ...e,
       id: `electronics.show.${view ?? "model"}`,
@@ -988,14 +1002,14 @@ export function ElectronicsRibbon({ readOnly }: { readOnly?: boolean }) {
 }
 
 /** Schematic, PCB, 3D: one switcher, in the same place on every screen. A dot marks a view that is behind. */
-function Switcher({ behind, onView }: { behind: number; onView: (v: EView | null) => void }) {
+function Switcher({ behind, onView, onPieces }: { behind: number; onView: (v: EView | null) => void; onPieces: () => void }) {
   const ui = useEui();
   const item = (id: EView | null, label: string, key: string, dot?: boolean) => (
     <button
       type="button"
       role="tab"
-      aria-selected={ui.view === id}
-      className={cx("bc-ec-switch-item", ui.view === id && "bc-on")}
+      aria-selected={ui.view === id && !ui.pieces}
+      className={cx("bc-ec-switch-item", ui.view === id && !ui.pieces && "bc-on")}
       data-tip={`${label} (${key})`}
       aria-keyshortcuts={key}
       onClick={() => onView(id)}
@@ -1006,6 +1020,17 @@ function Switcher({ behind, onView }: { behind: number; onView: (v: EView | null
   );
   return (
     <div className="bc-ec-switch" role="tablist" aria-label="Electronics views">
+      <button
+        type="button"
+        role="tab"
+        aria-selected={ui.pieces}
+        className={cx("bc-ec-switch-item", ui.pieces && "bc-on")}
+        data-tip="Pieces (0)"
+        aria-keyshortcuts="0"
+        onClick={onPieces}
+      >
+        Pieces
+      </button>
       {item("schematic", "Schematic", "1")}
       {item("pcb", "PCB", "2", behind > 0 && ui.view !== "pcb")}
       {item(null, "3D", "3")}
@@ -1141,6 +1166,7 @@ export default function ElectronicsView({
   useEffect(() => setText(ask?.name ?? ""), [ask]);
   useEscape(!!ask, () => setAsk(null), ESC.overlay);
   const go = (to: EView | null) => showView(to, design);
+  const pieces = ui.pieces && view === "schematic";
   const latest = useRef(design);
   latest.current = design;
   edesign.current = design;
@@ -1149,8 +1175,12 @@ export default function ElectronicsView({
   const size = design.board ? boardSize(design.board) : null;
 
   return (
-    <div className={cx("bc-electronics", `bc-ec-${view}`)} data-view={view}>
-      {view === "schematic" ? (
+    <div className={cx("bc-electronics", `bc-ec-${view}`)} data-view={pieces ? "pieces" : view}>
+      {pieces ? (
+        <Suspense fallback={null}>
+          <PiecesView design={design} edit={edit} readOnly={readOnly} onView={go} />
+        </Suspense>
+      ) : view === "schematic" ? (
         <SchematicCanvas key={sheet.id} design={design} sheet={sheet} edit={edit} readOnly={readOnly || !!sheet.use?.master} onAskLabel={setAsk} />
       ) : (
         <Suspense fallback={null}>
@@ -1158,16 +1188,16 @@ export default function ElectronicsView({
         </Suspense>
       )}
 
-      <Switcher behind={behind} onView={go} />
+      <Switcher behind={behind} onView={go} onPieces={() => showPieces(design)} />
 
-      {view === "schematic" && (!readOnly || design.sheets.length > 1) && (
+      {view === "schematic" && !pieces && (!readOnly || design.sheets.length > 1) && (
         <Suspense fallback={null}>
           <SchSheets design={design} open={sheet.id} edit={edit} readOnly={readOnly} />
         </Suspense>
       )}
 
       {!ribbon && (
-        <Toolbar label={view === "schematic" ? "Schematic tools" : "PCB tools"} className="bc-ec-tools">
+        <Toolbar label={pieces ? "Pieces tools" : view === "schematic" ? "Schematic tools" : "PCB tools"} className="bc-ec-tools">
           {tools.map((t) => (
             <Button
               key={t.id}
@@ -1190,7 +1220,7 @@ export default function ElectronicsView({
           <Button variant="primary" icon="schematic" label="Go to the schematic" onClick={() => go("schematic")} />
         </div>
       )}
-      {view === "schematic" && design.parts.length === 0 && ui.schTool === "select" && !ui.card && !ui.guide && !readOnly && (
+      {view === "schematic" && !pieces && design.parts.length === 0 && ui.schTool === "select" && !ui.card && !ui.guide && !readOnly && (
         <div className="bc-ec-empty" role="status">
           <p>Start with a part.</p>
           <p className="bc-note">Place parts, join their pins with wires, then push the schematic to a PCB.</p>

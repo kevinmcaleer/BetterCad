@@ -1,0 +1,87 @@
+import { render, screen, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { emptyDesign, type ElectronicsDesign } from "@bettercad/electronics";
+import type { EEdit } from "./actions";
+import ElectronicsView, { ElectronicsRibbon } from "./Electronics";
+import { eui } from "./ui";
+
+// The starter library is fetched in the app; here it is read from the file the app would fetch.
+vi.mock("./starter", async () => {
+  const { readFileSync } = await import("node:fs");
+  const { join } = await import("node:path");
+  const pack = JSON.parse(readFileSync(join(__dirname, "../../../packages/electronics/library/starter.json"), "utf8")) as unknown;
+  return { loadStarter: () => Promise.resolve(pack), basicsPack: () => pack };
+});
+
+function setup() {
+  let design: ElectronicsDesign | undefined;
+  const labels: string[] = [];
+  const view = () => (
+    <>
+      <ElectronicsRibbon />
+      <ElectronicsView design={design} edit={edit} />
+    </>
+  );
+  const edit: EEdit = (change, label) => {
+    design = change(design ?? emptyDesign());
+    labels.push(label);
+    ui.rerender(view());
+  };
+  const ui = render(view());
+  return { labels, design: () => design };
+}
+
+afterEach(() => eui.reset());
+
+describe("the Pieces stage (#1081)", () => {
+  it("is the first view on the switcher, and Schematic leaves it", async () => {
+    const user = userEvent.setup();
+    setup();
+    const tabs = within(screen.getByRole("tablist", { name: "Electronics views" })).getAllByRole("tab");
+    expect(tabs.map((t) => t.textContent)).toEqual(["Pieces", "Schematic", "PCB", "3D"]);
+    await user.click(screen.getByRole("tab", { name: "Pieces" }));
+    expect(screen.getByRole("tab", { name: "Pieces" })).toHaveAttribute("aria-selected", "true");
+    expect(screen.getByRole("tab", { name: "Schematic" })).toHaveAttribute("aria-selected", "false");
+    expect(await screen.findByRole("region", { name: "Pieces" })).toBeInTheDocument();
+    // No wire tools here: only the tools that work on the whole circuit.
+    expect(screen.queryByRole("button", { name: /^Wire/ })).not.toBeInTheDocument();
+    expect(screen.getAllByRole("button", { name: /Push to PCB/ }).length).toBeGreaterThan(0);
+    await user.click(screen.getByRole("tab", { name: "Schematic" }));
+    expect(screen.queryByRole("region", { name: "Pieces" })).not.toBeInTheDocument();
+    expect(screen.getByRole("tab", { name: "Schematic" })).toHaveAttribute("aria-selected", "true");
+  });
+
+  it("builds a robot from pieces: a brain, motors, the supply they ask for, then joined", async () => {
+    const user = userEvent.setup();
+    const { labels, design } = setup();
+    await user.click(screen.getByRole("tab", { name: "Pieces" }));
+    await user.click(await screen.findByRole("button", { name: "Add a Raspberry Pi Pico 2" }));
+    expect(await screen.findByRole("article", { name: "Raspberry Pi Pico 2" })).toBeInTheDocument();
+
+    await user.click(screen.getByRole("button", { name: /^Two DC motors \(DRV8833\)/ }));
+    const motors = await screen.findByRole("article", { name: "Two DC motors (DRV8833)" });
+    // Its four direction pins went to the Pico by themselves; its motor supply is owed.
+    expect(within(motors).getAllByText(/GPIO\d+$/).length).toBeGreaterThanOrEqual(4);
+    expect(within(motors).getByText("Not joined")).toBeInTheDocument();
+    const left = screen.getByRole("heading", { name: "Left to do" }).parentElement!;
+    expect(within(left).getByText("Two DC motors (DRV8833) needs VM joined (2.7 to 10.8 V, 2.4 A).")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Make the board" })).not.toBeInTheDocument();
+    expect(screen.getByText(/of 26 used|of \d+ used/)).toBeInTheDocument();
+
+    // Nothing on the board gives 2.4 A, so a supply piece is offered; once it is there, the motors can be joined to it.
+    const supply = within(left).getAllByRole("button", { name: /^Add / })[0]!;
+    const name = supply.textContent!.replace(/^Add /, "");
+    await user.click(supply);
+    expect(await screen.findByRole("article", { name })).toBeInTheDocument();
+    await user.click(await within(left).findByRole("button", { name: `Join to ${name}` }));
+    expect(within(screen.getByRole("article", { name: "Two DC motors (DRV8833)" })).queryByText("Not joined")).not.toBeInTheDocument();
+    expect(labels).toEqual(expect.arrayContaining(["Add Raspberry Pi Pico 2", "Add Two DC motors (DRV8833)", `Add ${name}`, `Join to ${name}`]));
+
+    // Removing a piece takes its parts off the schematic too.
+    const before = design()!.parts.length;
+    await user.click(screen.getByRole("button", { name: "Remove Two DC motors (DRV8833)" }));
+    expect(screen.queryByRole("article", { name: "Two DC motors (DRV8833)" })).not.toBeInTheDocument();
+    expect(design()!.parts.length).toBeLessThan(before);
+  });
+});

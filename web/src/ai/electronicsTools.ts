@@ -56,7 +56,7 @@ import type { ToolSaid } from "./providers";
 import type { AiTool, ToolOutcome } from "./tools";
 
 /** Microcontroller modules the AI may place as a part. Everything else comes as a block. */
-const MODULES: Record<string, string> = {
+export const MODULES: Record<string, string> = {
   pico: "Raspberry Pi Pico",
   "pico-w": "Raspberry Pi Pico W",
   "pico-2": "Raspberry Pi Pico 2",

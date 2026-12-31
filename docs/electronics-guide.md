@@ -41,6 +41,19 @@ A battery board with four servos gets a true warning: the 5 V boost gives about 
 Three AA batteries give about 4.5 V, which suits a Pico and small motors; servos and the distance sensor want 5 V, so
 the card points you to the LiPo battery for those.
 
+## Build from pieces
+
+Press **0**, or choose **Pieces** on the switcher, to see your circuit as pieces that give and get. It is the quickest way to start a robot's board, and the schematic is drawn underneath as you go.
+
+1. Choose **Add a Raspberry Pi Pico 2**. The microcontroller is the brain: it shares out its pins.
+2. Under **Add a piece**, pick what your robot needs, such as **Two DC motors (DRV8833)**. Each piece joins to free pins by itself.
+3. Read the piece's card. **Gets** is what it needs from the board, such as "VM 2.7 to 10.8 V, 2.4 A". **Gives** is what it offers, such as a 5 V supply or a motor output.
+4. Look at **Left to do**. Each line names what a piece still needs and has a button to fix it: **Join it for me**, **Join to** a supply already on the board, or **Add** a piece that gives enough.
+5. **Power** adds up what each supply is asked for against what it gives. **Pins** lists which microcontroller pin went to which piece.
+6. When nothing is left, choose **Make the board**.
+
+Press **1** at any time to see the real schematic of the same circuit. Parts you draw there by hand stay in the design; Pieces tells you how many are not in a piece.
+
 ## Draw the schematic
 
 1. **Place parts.** Press P for Components. Type what you want ("10k", "header 3", "pico"), pick a part and a
@@ -340,7 +353,7 @@ and Nanos and Raspberry Pi HATs get the voltages but no script yet.
 
 | | Schematic | PCB |
 | --- | --- | --- |
-| Views | 1 schematic, 2 PCB, 3 model | the same |
+| Views | 0 pieces, 1 schematic, 2 PCB, 3 model | the same |
 | Place | P Components | Shift+P Components, drag a part |
 | Join | W wire, L net label, J junction, Q not connected | W route, V via, L swap side, / bend the other way |
 | Add | | H hole, T text, P pour |

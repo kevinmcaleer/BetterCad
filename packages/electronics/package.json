@@ -80,6 +80,7 @@
     "./find": "./src/find.ts",
     "./calc": "./src/calc.ts",
     "./amps": "./src/amps.ts",
+    "./pieces": "./src/pieces.ts",
     "./library/starter.json": "./library/starter.json"
   },
   "scripts": {
