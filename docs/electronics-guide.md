@@ -50,7 +50,8 @@ Press **0**, or choose **Pieces** on the switcher, to see your circuit as pieces
 1. Choose **Add a Raspberry Pi Pico 2**. The microcontroller is the brain: it shares out its pins. For wifi, pick a
    Pico W, the **ESP32-C3-DevKitM-1** or the **Arduino Nano ESP32** from the Control shelf instead. The ESP32-C3
    board has eight free pins, so it suits a small robot. The Nano ESP32 has 22, and takes 6 to 21 V on its VIN pin.
-   The **Arduino Nano RP2040 Connect** has 20 and takes 4 to 20 V; its 5 V pin is off until you solder the pads under
+   The **Arduino Nano Every** is a 5 V board with 22 pins that takes 4.5 to 21 V, so a 3.3 V I2C piece needs the level
+   shifter piece. The **Arduino Nano RP2040 Connect** has 20 and takes 4 to 20 V; its 5 V pin is off until you solder the pads under
    the board, so feed 5 V pieces from a supply piece.
 2. Under **Add a piece**, pick what your robot needs, such as **Two DC motors (DRV8833)**. Each piece joins to free pins by itself.
 3. Read the piece's card. **Gets** is what it needs from the board, such as "VM 2.7 to 10.8 V, 2.4 A". **Gives** is what it offers, such as a 5 V supply or a motor output.
@@ -142,7 +143,7 @@ and a LiPo battery". It places the blocks, joins them and runs the rules check, 
    pin for PWM, GP26 to GP28 for analogue, the serial pins for TX and RX). It shows the list first, and says why it
    left the rest: a motor supply that takes a range of voltages, a motor's own connector, or a 5 V output that a
    3.3 V pin must not see.
-   It knows the pins of the Pico family, the Arduino Nano, the Arduino Nano ESP32, the Arduino Nano RP2040 Connect and
+   It knows the pins of the Pico family, the Arduino Nano, the Arduino Nano Every, the Arduino Nano ESP32, the Arduino Nano RP2040 Connect and
    the ESP32-C3-DevKitM-1. On a
    Nano ESP32, I2C goes to A4 and A5, SPI to the pins printed for it (D11 COPI, D12 CIPO, D13 SCK), and the boot pins
    B0 and B1 are left alone; the pins file gives each pin its GPIO number (D2 is GPIO5). On a Nano RP2040 Connect,

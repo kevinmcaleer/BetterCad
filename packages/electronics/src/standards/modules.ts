@@ -269,9 +269,50 @@ export const ARDUINO_NANO_RP2040_CONNECT: ModulePins = {
   ],
 };
 
-export const MODULES: ModulePins[] = [ARDUINO_NANO, ESP32_C3_DEVKITM_1, ARDUINO_NANO_ESP32, ARDUINO_NANO_RP2040_CONNECT];
+/**
+ * The Arduino Nano Every (ATmega4809): the Nano's shape and 5 V, with its own pins for PWM (D11 has none, unlike the
+ * classic Nano) and A6 and A7 usable as on and off pins. Pins are named as on the library symbol.
+ */
+export const ARDUINO_NANO_EVERY: ModulePins = {
+  name: "Arduino Nano Every",
+  volts: 5,
+  pins: [
+    p("RX1", ["uart-rx"]),
+    p("TX1", ["uart-tx"]),
+    p("D2", ["digital"]),
+    p("D3", ["pwm", "digital"]),
+    p("D4", ["digital"]),
+    p("D5", ["pwm", "digital"]),
+    p("D6", ["pwm", "digital"]),
+    p("D7", ["digital"]),
+    p("D8", ["digital"]),
+    p("D9", ["pwm", "digital"]),
+    p("D10", ["pwm", "digital"]),
+    p("MOSI", ["spi", "digital"]),
+    p("MISO", ["spi", "digital"]),
+    p("SCK", ["spi", "digital"]),
+    p("A0", ["analogue-in", "digital"]),
+    p("A1", ["analogue-in", "digital"]),
+    p("A2", ["analogue-in", "digital"]),
+    p("A3", ["analogue-in", "digital"]),
+    p("SDA", ["i2c-sda", "analogue-in", "digital"]),
+    p("SCL", ["i2c-scl", "analogue-in", "digital"]),
+    p("A6", ["analogue-in", "digital"]),
+    p("A7", ["analogue-in", "digital"]),
+  ],
+  power: { vin: { pin: "VIN", min: 4.5, max: 21 } },
+  sources: [
+    {
+      title: "Arduino Nano Every datasheet ABX00028: pin table, PWM on D3, D5, D6, D9, D10, 5 V compatible, regulator input 4.5 to 21 V",
+      url: "https://docs.arduino.cc/resources/datasheets/ABX00028-datasheet.pdf",
+      checked: "2026-12-31",
+    },
+  ],
+};
 
-/** The pin table of a module, by its name in the library. Only an exact name: a Nano Every is another board. */
+export const MODULES: ModulePins[] = [ARDUINO_NANO, ARDUINO_NANO_EVERY, ESP32_C3_DEVKITM_1, ARDUINO_NANO_ESP32, ARDUINO_NANO_RP2040_CONNECT];
+
+/** The pin table of a module, by its name in the library. Only an exact name: each Nano is another board. */
 export const moduleOf = (defName: string | undefined): ModulePins | undefined => MODULES.find((m) => m.name === defName);
 
 /** A module's pin by the name on its symbol: "D0/RX" is D0. */
