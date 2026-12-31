@@ -58,6 +58,7 @@ const Calculators = lazy(() => import("./Calculators"));
 const Simulate = lazy(() => import("./Simulate"));
 const Script = lazy(() => import("./Script"));
 const TestBoard = lazy(() => import("./TestBoard"));
+const Silkscreen = lazy(() => import("./Silkscreen"));
 const PiecesView = lazy(() => import("./Pieces"));
 const PartPreview = lazy(() => import("./PartPreview").then((m) => ({ default: m.PartPreview })));
 
@@ -552,6 +553,16 @@ function useAllTools(view: EView, readOnly: boolean): Tool[] {
       run: toggle("order"),
     },
     {
+      id: "silk",
+      group: "Board",
+      label: "Silkscreen",
+      short: "Silkscreen",
+      icon: "text",
+      tip: "Label the pins, name the pieces and the board, tidy the text, and check it will print at PCBWay and JLCPCB",
+      on: ui.card === "silk",
+      run: toggle("silk"),
+    },
+    {
       id: "test",
       group: "Board",
       label: "Test the board",
@@ -762,6 +773,16 @@ function commands(design: () => ElectronicsDesign): Command[] {
       when: pcb,
       run: toggle("order"),
       keywords: "gerber drill excellon bom bill of materials pick and place centroid cpl jlcpcb pcbway export manufacture fab",
+    },
+    {
+      ...e,
+      id: "electronics.pcb.silk",
+      label: "Silkscreen",
+      group: "Tools",
+      icon: "text",
+      when: pcb,
+      run: toggle("silk"),
+      keywords: "silk screen legend label pins names text print pcbway jlcpcb tidy jigsaw",
     },
     {
       ...e,
@@ -1333,6 +1354,7 @@ export default function ElectronicsView({
               onTest={() => eui.set({ card: "test" })}
             />
           )}
+          {ui.card === "silk" && <Silkscreen design={design} name={name || "Board"} edit={edit} readOnly={readOnly} onClose={() => eui.set({ card: null })} />}
           {ui.card === "test" && <TestBoard design={design} name={name || "Board"} edit={edit} readOnly={readOnly} onClose={() => eui.set({ card: null })} />}
           {ui.card === "board" && (
             <BoardSetup

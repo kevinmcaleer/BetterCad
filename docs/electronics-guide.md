@@ -277,6 +277,23 @@ Press M to measure: click two points to read the distance between them, and its 
 centres, track ends and the board's edge snap. Press Ctrl+F in either view to find a part by its reference, value or
 part number, or a net by its name: choosing a result goes to it, on whichever sheet it is, and picks it.
 
+### Label the board
+
+In the PCB view, choose **Silkscreen** on the toolbar. It writes the printed words a robot board wants:
+
+- **Label the pins** prints what is on each pin beside every header, socket and terminal: "5V", "GND", "S1".
+- **Name the pieces** prints each piece's name by its parts.
+- **Add the name** prints the board's name and version in a corner.
+- **Tidy** moves any text that sits on a pad, a hole, the edge or other text to the nearest clear place.
+
+Each is one step to undo, and making labels again replaces the last ones. **Take them off** removes what was written
+here and leaves the text you wrote yourself.
+
+**Will it print** checks every silkscreen text against what the two board houses print. PCBWay prints capitals from
+0.8 mm tall and JLCPCB's standard silkscreen from 1 mm, both with lines from 0.15 mm (read from their own pages on
+31 December 2026). A text's capitals are about three quarters of its size, so a size of 1.4 mm prints at both. The
+labels written here are that size.
+
 ## Simulate it
 
 Choose Simulate, in the schematic's tools, to run the circuit on ngspice and see the voltage on a net over time. Pick

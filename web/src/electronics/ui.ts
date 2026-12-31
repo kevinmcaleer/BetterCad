@@ -66,6 +66,7 @@ export interface EUi {
     | "sim"
     | "script"
     | "test"
+    | "silk"
     | "standard"
     | null;
   /** A place a check points at: the view brings it into the middle and rings it. On the board its sheet is "board". */

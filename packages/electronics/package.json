@@ -26,6 +26,7 @@
     "./replace": "./src/replace.ts",
     "./pcb/copper": "./src/pcb/copper.ts",
     "./pcb/route": "./src/pcb/route.ts",
+    "./pcb/silk": "./src/pcb/silk.ts",
     "./pcb/pour": "./src/pcb/pour.ts",
     "./pcb/outline": "./src/pcb/outline.ts",
     "./pcb/solid": "./src/pcb/solid.ts",
