@@ -288,7 +288,7 @@ const ASKED: EvalCheck[] = [
   },
 ];
 
-const BUILT: EvalCheck[] = [
+export const BUILT: EvalCheck[] = [
   {
     id: "rules-check",
     label: "The rules check finds no errors",
@@ -342,7 +342,7 @@ const BUILT: EvalCheck[] = [
   },
 ];
 
-const ANSWERED: EvalCheck[] = [
+export const ANSWERED: EvalCheck[] = [
   {
     id: "plan-first",
     label: "The first answer is a plan in words that builds nothing and asks to go ahead",
