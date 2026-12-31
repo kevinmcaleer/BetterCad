@@ -1,3 +1,4 @@
+import { insideCopper } from "./pcb/inside";
 import { key, onSegment, placeOnSheet, q } from "./geom";
 import { GRID } from "./basics";
 import { groupBoxes, placedBox, tidy } from "./groups";
@@ -520,10 +521,16 @@ const onBoard = (d: ElectronicsDesign, change: (b: Board) => Board): Electronics
 /** Whether a shape is the box drawn round one of these texts: its id is the text's with "-box" after it (#1084). */
 const boxed = (texts: Set<Id>, id: Id): boolean => id.endsWith("-box") && texts.has(id.slice(0, -4));
 
-/** Moves parts (by part id), tracks, vias, holes and text on the board. Locked parts stay put. */
+/**
+ * Moves parts (by part id), tracks, vias, holes and text on the board. Locked parts stay put. Tracks and vias that run
+ * only between the moved parts go with them.
+ */
 export function moveOnBoard(d: ElectronicsDesign, ids: Id[], dx: number, dy: number): ElectronicsDesign {
   if (!dx && !dy) return d;
   const set = new Set(ids);
+  // Parts take the tracks that run only between their own pads with them (#1087), so a routed piece moves whole.
+  const moving = d.board?.placements.filter((p) => set.has(p.part) && !p.locked).map((p) => p.part) ?? [];
+  if (moving.length) for (const id of insideCopper(d, moving)) set.add(id);
   const at = <T extends { x: number; y: number }>(o: T): T => ({ ...o, x: q(o.x + dx), y: q(o.y + dy) });
   return onBoard(d, (b) => ({
     ...b,

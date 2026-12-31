@@ -59,7 +59,14 @@ export default function SaveBlock({ design, sheet, group, edit }: { design: Elec
     my.saveBlock(own);
     edit((d) => markAsBlock(d, sheet, group.id, own), mine ? "Save a new version of the block" : "Save as block");
     setOpen(false);
-    setSaid(`${own.spec.name} is on Your blocks${mine ? `, version ${own.spec.version}` : ""}.`);
+    // What it keeps from the board (#1087): where its parts sit, and the tracks that run only between them.
+    const copper = (own.spec.copper?.tracks.length ?? 0) + (own.spec.copper?.vias.length ?? 0);
+    const kept = copper
+      ? ` It keeps its place on the board and ${copper} ${copper === 1 ? "track" : "tracks and vias"} of its own.`
+      : own.spec.layout
+        ? " It keeps where its parts sit on the board."
+        : "";
+    setSaid(`${own.spec.name} is on Your blocks${mine ? `, version ${own.spec.version}` : ""}.${kept}`);
   };
   return (
     <form

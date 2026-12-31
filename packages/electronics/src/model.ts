@@ -406,6 +406,15 @@ export interface BlockPoint {
 }
 
 /** A placed circuit block: which block, which version, and its points. */
+/**
+ * The tracks and vias a piece carries with it (#1087), in the same millimetres as its layout guide. Each names one of
+ * the piece's pins, "part:pin number", and takes whatever net that pin is on where the piece is placed.
+ */
+export interface BlockCopper {
+  tracks: { pin: string; layer: CopperLayer; width: number; pts: P2[]; arcs?: number[] }[];
+  vias: { pin: string; x: number; y: number; diameter: number; drill: number }[];
+}
+
 export interface PlacedBlock {
   def: Id;
   version: number;
@@ -418,6 +427,8 @@ export interface PlacedBlock {
   frame?: { x1: number; y1: number; x2: number; y2: number };
   /** Where its parts go on the board, from the block's layout guide: millimetres from the first part, by part id (#774). */
   layout?: Record<Id, { x: number; y: number; rot: number }>;
+  /** Its own tracks, set down with its parts when they are pushed to the board (#1087). Pins are by part id. */
+  copper?: BlockCopper;
   /** A print of the inside as placed (#773), so a change made by hand shows as Changed. */
   print?: string;
 }

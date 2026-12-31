@@ -11,6 +11,7 @@ import { GROUP_PAD, placedBox, unitOf } from "./groups";
 import { GRID } from "./basics";
 import {
   eid,
+  type BlockCopper,
   type BlockPoint,
   type ComponentDef,
   type ElectronicsDesign,
@@ -92,6 +93,11 @@ export interface BlockSpec {
    * first part at the middle. Parts it leaves out are set beside them (#774).
    */
   layout?: Record<string, [x: number, y: number, rot?: number]>;
+  /**
+   * The piece's own tracks and vias (#1087), in the layout's millimetres, each on a pin named "reference:pin number".
+   * Only used when the layout places every part.
+   */
+  copper?: BlockCopper;
   /** What this version changes, for the Update badge (#773): "C2 is 22 µF now, for a steadier output". */
   changes?: string;
 }
@@ -106,6 +112,8 @@ export interface BuiltBlock {
   notes: Record<Id, string>;
   /** The board layout, by id in the clip. */
   layout?: Record<Id, { x: number; y: number; rot: number }>;
+  /** Its own tracks, with pins by id in the clip. */
+  copper?: BlockCopper;
   /** The outline in the clip's space. */
   box: Box;
 }
@@ -236,7 +244,14 @@ export function buildBlock(spec: BlockSpec, lookup: (id: string) => ComponentDef
         ...(p.address ? { address: p.address } : {}),
       });
     });
-  return { spec, clip, points, notes, box, ...(layout ? { layout } : {}) };
+  // The piece's own copper, when its layout places every part: pins go from references to the clip's part ids.
+  const idOf = new Map(clip.parts.map((p) => [p.ref, p.id]));
+  const pinTo = (pin: string) => `${idOf.get(pin.slice(0, pin.indexOf(":")))}:${pin.slice(pin.indexOf(":") + 1)}`;
+  const whole = !!spec.copper && !!layout && clip.parts.every((p) => layout![p.id]);
+  const copper: BlockCopper | undefined = whole
+    ? { tracks: spec.copper!.tracks.map((t) => ({ ...t, pin: pinTo(t.pin) })), vias: spec.copper!.vias.map((v) => ({ ...v, pin: pinTo(v.pin) })) }
+    : undefined;
+  return { spec, clip, points, notes, box, ...(layout ? { layout } : {}), ...(copper ? { copper } : {}) };
 }
 
 /** How wide a block's rows are at least, mm. */
@@ -331,6 +346,15 @@ export function placeBlock(
     const part = partFor(clipPart);
     if (part) (layout ??= {})[part] = spot;
   }
+  const placedPin = (pin: string) => {
+    const part = partFor(pin.slice(0, pin.indexOf(":")));
+    return part ? `${part}:${pin.slice(pin.indexOf(":") + 1)}` : null;
+  };
+  const carried = built.copper && {
+    tracks: built.copper.tracks.flatMap((t) => (placedPin(t.pin) ? [{ ...t, pin: placedPin(t.pin)! }] : [])),
+    vias: built.copper.vias.flatMap((v) => (placedPin(v.pin) ? [{ ...v, pin: placedPin(v.pin)! }] : [])),
+  };
+  const copper = carried && carried.tracks.length + carried.vias.length ? carried : undefined;
   const first = clip.labels.find((l) => l.id === built.points[0]?.label);
   const frame = first && { x1: built.box.x1 - first.x, y1: built.box.y1 - first.y, x2: built.box.x2 - first.x, y2: built.box.y2 - first.y };
   const group = {
@@ -345,6 +369,7 @@ export function placeBlock(
       notes,
       ...(frame ? { frame } : {}),
       ...(layout ? { layout } : {}),
+      ...(copper ? { copper } : {}),
     },
   };
   const design: ElectronicsDesign = {

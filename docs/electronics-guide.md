@@ -158,6 +158,11 @@ Your design keeps its own copy of each block, so it never changes under you. Whe
 copy shows an Update tag; the card says what changed, and Update swaps it for the new one with its points still
 joined.
 
+A block you save after laying it out keeps more: where its parts sit on the board and the tracks that run only
+between them. Add it to another design and Push to PCB sets it down whole, already routed inside, so only the
+joins to the rest of the board are left to route. The board check still checks those tracks against the new
+board's rules. On the board, parts you move take the tracks between them along, so a routed block moves as one.
+
 On the PCB a block's parts arrive together, laid out the way the block suggests, inside an outline with its name.
 Pick the group from a part's card to move or turn them as one.
 

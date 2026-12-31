@@ -4,7 +4,8 @@
  */
 import { buildBlock, nextTag, type BlockSpec, type BuiltBlock } from "./blocks";
 import { insidePrint } from "./blockUpdate";
-import { eid, isPower, type ComponentDef, type ElectronicsDesign, type Id, type PointKind, type Sheet } from "./model";
+import { eid, isPower, type ComponentDef, type ElectronicsDesign, type Id, type P2, type Part, type PointKind, type Sheet } from "./model";
+import { insideCopper } from "./pcb/inside";
 import { byRef, netlist, type Netlist } from "./nets";
 import { voltsOf } from "./points";
 
@@ -176,8 +177,60 @@ export function blockFromGroup(
       ...(p.global ? { global: true } : {}),
       ...(p.kind === "power-in" || p.kind === "ground" ? { required: true } : {}),
     })),
+    ...boardOf(d, real, nl),
   };
   return { spec, defs };
+}
+
+/**
+ * What a saved piece keeps from the board (#1087), when every one of its parts is on the top of it: where the parts
+ * sit, from the first one, and the tracks and vias that run only between them. So the piece lands on the next board
+ * laid out and routed inside as it was here.
+ */
+function boardOf(d: ElectronicsDesign, real: Part[], nl: Netlist): Pick<BlockSpec, "layout" | "copper"> {
+  const at = new Map((d.board?.placements ?? []).map((p) => [p.part, p]));
+  const first = at.get(real[0]?.id ?? "");
+  if (!first || !real.every((p) => at.get(p.id)?.side === "top")) return {};
+  const r = (v: number) => Math.round(v * 1000) / 1000;
+  const layout: NonNullable<BlockSpec["layout"]> = {};
+  for (const p of real) {
+    const a = at.get(p.id)!;
+    layout[p.ref] = [r(a.x - first.x), r(a.y - first.y), a.rot];
+  }
+  const inside = new Set(real.map((p) => p.id));
+  const refOf = new Map(real.map((p) => [p.id, p.ref]));
+  // A pin of the piece on each net, to name the net by: the net's own name changes from board to board.
+  const pinOn = new Map<string, string>();
+  for (const net of nl.nets) {
+    const pin = net.pins.find((p) => inside.has(p.part));
+    if (pin) pinOn.set(net.name, `${refOf.get(pin.part)}:${pin.pin}`);
+  }
+  const ids = new Set(
+    insideCopper(
+      d,
+      real.map((p) => p.id),
+      nl,
+    ),
+  );
+  const tracks = d.board!.tracks.flatMap((t) =>
+    ids.has(t.id) && pinOn.has(t.net)
+      ? [
+          {
+            pin: pinOn.get(t.net)!,
+            layer: t.layer,
+            width: t.width,
+            pts: t.pts.map((p): P2 => [r(p[0] - first.x), r(p[1] - first.y)]),
+            ...(t.arcs ? { arcs: [...t.arcs] } : {}),
+          },
+        ]
+      : [],
+  );
+  const vias = d.board!.vias.flatMap((v) =>
+    ids.has(v.id) && pinOn.has(v.net) && !v.span
+      ? [{ pin: pinOn.get(v.net)!, x: r(v.x - first.x), y: r(v.y - first.y), diameter: v.diameter, drill: v.drill }]
+      : [],
+  );
+  return { layout, ...(tracks.length + vias.length ? { copper: { tracks, vias } } : {}) };
 }
 
 /** Builds an own block to place, from the parts carried inside it. */
