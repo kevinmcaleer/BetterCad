@@ -1,9 +1,16 @@
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
+import { buildBlock, placeBlock } from "./blocks";
+import { lookup } from "./blocks.test";
+import { joinAll, joinPoint } from "./connect";
+import { placePart } from "./edit";
 import { RULES } from "./erc";
+import { STARTER_BLOCKS } from "./library/blocks";
 import { MISTAKES, mistakesDoc, mistakesText, reviewMistakes } from "./mistakes";
-import type { ElectronicsDesign } from "./model";
+import { emptyDesign, type ElectronicsDesign } from "./model";
+import { placedPins } from "./nets";
+import { pointsJoined } from "./points";
 import { BOARD_RULES } from "./pcb/drc";
 
 const sample = (name: string): ElectronicsDesign =>
@@ -67,5 +74,48 @@ describe("common design mistakes (#1095)", () => {
     if (process.env.UPDATE_GOLDEN || !existsSync(DOC)) writeFileSync(DOC, doc);
     expect(readFileSync(DOC, "utf8")).toBe(doc);
     for (const m of MISTAKES) expect(doc).toContain(m.name);
+  });
+
+  describe("a microcontroller board fed the wrong way", () => {
+    const spec = (id: string) => STARTER_BLOCKS.find((b) => b.id === id)!;
+    const power = (d: ElectronicsDesign) => reviewMistakes(d).find((m) => m.id === "module-power")!;
+    const nano = () => placePart(emptyDesign(), "sh1", lookup("arduino-nano-esp32")!, { x: 0, y: 0 });
+    /** Adds a piece and lets Join it for me hook it up. */
+    const add = (d: ElectronicsDesign, id: string, at: [number, number]) => {
+      const placed = placeBlock(d, "sh1", buildBlock(spec(id), lookup), at).design;
+      return joinAll(placed, "sh1", placed.sheets[0]!.groups!.at(-1)!.id).design;
+    };
+    /** Joins the last piece's point to a pin of the board. */
+    const toPin = (d: ElectronicsDesign, point: string, part: string, pin: string) => {
+      const sheet = d.sheets[0]!;
+      const from = pointsJoined(sheet, sheet.groups!.at(-1)!).find((x) => x.point.name === point)!.at;
+      const to = placedPins(d).find((x) => x.part === part && x.name === pin)!.at;
+      return joinPoint(d, "sh1", from, to);
+    };
+
+    it("is fine on USB power alone, and on a board with no power facts", () => {
+      const a = nano();
+      expect(power(add(a.design, "ultrasonic-header", [90, 40])).state).toBe("fine");
+      const pico = placePart(emptyDesign(), "sh1", lookup("pico")!, { x: 0, y: 0 });
+      expect(power(add(pico.design, "ultrasonic-header", [90, 40])).state).toBe("fine");
+    });
+
+    it("finds a supply below the input pin's range", () => {
+      const a = nano();
+      const d = toPin(placeBlock(a.design, "sh1", buildBlock(spec("battery-terminal"), lookup), [90, 90]).design, "BAT+", a.part.id, "VIN");
+      const r = power(d);
+      expect(r.state).toBe("found");
+      expect(r.found).toEqual([`Battery pack terminal gives 3 to 5.5 V, and ${a.part.ref}'s VIN pin needs at least 6 V.`]);
+    });
+
+    it("finds a piece fed from the USB power pin on a board that runs from its input pin", () => {
+      const a = nano();
+      let d = add(a.design, "ultrasonic-header", [90, 40]);
+      d = toPin(placeBlock(d, "sh1", buildBlock(spec("battery-terminal"), lookup), [90, 90]).design, "BAT+", a.part.id, "VIN");
+      const r = power(d);
+      expect(r.found).toContain(
+        `${spec("ultrasonic-header").name} is fed from ${a.part.ref}'s VUSB pin, which has no power while the board runs from its VIN pin.`,
+      );
+    });
   });
 });

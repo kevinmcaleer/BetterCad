@@ -5,7 +5,8 @@ import { joinAll, joinPoint } from "./connect";
 import { placePart } from "./edit";
 import { STARTER_BLOCKS } from "./library/blocks";
 import { emptyDesign, type ElectronicsDesign } from "./model";
-import { netlist } from "./nets";
+import { netlist, placedPins } from "./nets";
+import { pointsJoined } from "./points";
 import { busOf, piecesOf, pinsOf, railsOf, removePiece, suppliesFor, toDo } from "./pieces";
 
 const spec = (id: string) => STARTER_BLOCKS.find((b) => b.id === id)!;
@@ -131,5 +132,17 @@ describe("a design as pieces (#1081)", () => {
     expect(busOf({ name: "ADC", kind: "signal-out", speaks: "analog-out" })).toBeUndefined();
     expect(busOf({ name: "AIN1", kind: "signal-in", speaks: "pwm-in" })).toBeUndefined();
     expect(busOf({ name: "3V3", kind: "power-in" })).toBeUndefined();
+  });
+
+  it("says in Left to do when the board is fed below what its input pin takes (#1095)", () => {
+    const nano = placePart(emptyDesign(), "sh1", lookup("arduino-nano-esp32")!, { x: 0, y: 0 });
+    const placed = placeBlock(nano.design, "sh1", buildBlock(spec("battery-terminal"), lookup), [90, 90]).design;
+    const sheet = placed.sheets[0]!;
+    const from = pointsJoined(sheet, sheet.groups!.at(-1)!).find((x) => x.point.name === "BAT+")!.at;
+    const to = placedPins(placed).find((x) => x.part === nano.part.id && x.name === "VIN")!.at;
+    const d = joinPoint(placed, "sh1", from, to);
+    const list = toDo(d, piecesOf(d), STARTER_BLOCKS);
+    expect(list.map((t) => t.text)).toContain(`Battery pack terminal gives 3 to 5.5 V, and ${nano.part.ref}'s VIN pin needs at least 6 V.`);
+    expect(list.find((t) => /VIN pin/.test(t.text))!.fix).toBe("none");
   });
 });

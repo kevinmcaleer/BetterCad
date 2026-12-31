@@ -55,70 +55,77 @@ A linear regulator needs its input about 1 V above its output, so 3.3 V from a n
 - **How it is found:** The schematic check, then ask AI reading the circuit.
 - **The fix:** Feed it from a higher voltage, or use a low-dropout or switching regulator that suits the battery.
 
-## 8. A track too thin for its current
+## 8. A microcontroller board fed the wrong way
+
+A board's input pin takes a set range, and its USB power pin is live only with a cable in. Feed it wrongly and the robot works on the bench and stops on its battery.
+
+- **How it is found:** A check of its own.
+- **The fix:** Join a supply inside the range to the board's input pin, and feed 5 V pieces from a 5 V supply piece, not from the board's USB power pin.
+
+## 9. A track too thin for its current
 
 A thin track carrying motor current heats up and drops voltage, and in the worst case burns through.
 
 - **How it is found:** The board check.
 - **The fix:** Widen the track. Lay it out again does this for every net that carries current.
 
-## 9. Motor current sharing a thin ground with the logic
+## 10. Motor current sharing a thin ground with the logic
 
 Motor current returning through the same thin ground as a sensor lifts that ground, so readings jump whenever a motor runs.
 
 - **How it is found:** Ask AI reading the circuit.
 - **The fix:** Pour ground on both sides, and bring the motor driver's ground straight back to the supply.
 
-## 10. No bulk capacitor by servos or motors
+## 11. No bulk capacitor by servos or motors
 
 A servo starting to move draws a burst the supply cannot give at once, and the dip resets the microcontroller.
 
 - **How it is found:** Ask AI reading the circuit.
 - **The fix:** Add a 470 µF capacitor across the servo or motor supply, next to its connector.
 
-## 11. 5 V into a 3.3 V pin
+## 12. 5 V into a 3.3 V pin
 
 A 3.3 V microcontroller pin is not built for 5 V, and a 5 V signal into it can damage the pin or the whole chip.
 
 - **How it is found:** The schematic check, then ask AI reading the circuit.
 - **The fix:** Add a level shifter or a two-resistor divider on the signal, or use the 3.3 V version of the part.
 
-## 12. Crystal or USB lines routed long or apart
+## 13. Crystal or USB lines routed long or apart
 
 USB's two data lines and a crystal's two lines only work when short and kept together; long or uneven ones give a device that will not connect.
 
 - **How it is found:** The board check, then ask AI reading the circuit.
 - **The fix:** Move the connector or crystal next to its chip, and route the pair together before anything else.
 
-## 13. A connector not at the board's edge
+## 14. A connector not at the board's edge
 
 A socket in the middle of the board cannot take its plug once the board is in its case, or the cable lies across other parts.
 
 - **How it is found:** The board check.
 - **The fix:** Move the socket to the nearest edge, facing out.
 
-## 14. No mounting holes
+## 15. No mounting holes
 
 A board with nowhere for a screw ends up held by tape or its own wires, and a robot shakes it loose.
 
 - **How it is found:** The board check.
 - **The fix:** Add M3 holes in the corners with the Hole tool, clear of tracks.
 
-## 15. No test points on the supplies
+## 16. No test points on the supplies
 
 When a new board does not work, the first thing to measure is each supply, and without a pad to probe you are poking at chip pins.
 
 - **How it is found:** A check of its own.
 - **The fix:** Open Test the board and choose Add test points.
 
-## 16. Silkscreen over pads, or too small to print
+## 17. Silkscreen over pads, or too small to print
 
 Ink over a pad is cut away, and text below the board house's smallest size prints as a smudge, so the label you need is gone.
 
 - **How it is found:** The board check.
 - **The fix:** Open Silkscreen and choose Tidy, and make small text at least 1.4 mm.
 
-## 17. A part with no part number to order
+## 18. A part with no part number to order
 
 The board house fits parts by their number, so a part without one is left off the board or holds up the order.
 
