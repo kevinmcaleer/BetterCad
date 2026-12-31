@@ -3531,25 +3531,29 @@
         "label": "lb3s",
         "name": "AIN1",
         "kind": "signal-in",
-        "note": "Motor A: a PWM pin"
+        "note": "Motor A: a PWM pin",
+        "speaks": "pwm-in"
        },
        {
         "label": "lb3t",
         "name": "AIN2",
         "kind": "signal-in",
-        "note": "Motor A: a PWM pin"
+        "note": "Motor A: a PWM pin",
+        "speaks": "pwm-in"
        },
        {
         "label": "lb3u",
         "name": "BIN1",
         "kind": "signal-in",
-        "note": "Motor B: a PWM pin"
+        "note": "Motor B: a PWM pin",
+        "speaks": "pwm-in"
        },
        {
         "label": "lb3v",
         "name": "BIN2",
         "kind": "signal-in",
-        "note": "Motor B: a PWM pin"
+        "note": "Motor B: a PWM pin",
+        "speaks": "pwm-in"
        },
        {
         "label": "lb3w",

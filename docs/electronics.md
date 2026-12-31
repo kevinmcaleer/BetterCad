@@ -508,7 +508,7 @@ schematic's check, and levels and waivers are kept in the same `design.checks`, 
 | `courtyard` | Warning | Two parts on one side whose outlines overlap |
 | `track-open` | Warning | A track end that reaches no copper of its net |
 | `dead-net` | Warning | Copper on a net the schematic no longer has |
-| `silk-size` | Warning | Silkscreen text smaller than prints well |
+| `silk-size` | Warning | Silkscreen text whose capitals (72% of its size) are smaller than prints well |
 | `pour-empty` | Warning | A pour that fills nothing, or reaches none of its net's pads |
 
 A part's own pads are never checked against each other; that is the footprint's business. Pairs are found with a

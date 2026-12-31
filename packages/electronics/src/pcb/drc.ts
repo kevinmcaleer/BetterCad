@@ -84,6 +84,9 @@ export type BoardResult = CheckResult<BoardRuleId>;
 /** A length for a sentence: "0.2 mm", at most three decimals. */
 export const mm = (n: number): string => `${Math.round(n * 1000) / 1000} mm`;
 
+/** A board text's capitals are this share of its size, in the view and in the Gerber files. */
+const CAP = 0.72;
+
 const idOf = copperKey;
 const cap = (s: string): string => s.charAt(0).toUpperCase() + s.slice(1);
 
@@ -520,15 +523,19 @@ export function checkBoard(d: ElectronicsDesign, nl: Netlist = netlist(d)): Boar
         f.pour.outline[0],
       );
 
-  for (const t of board.texts)
-    if (t.layer.startsWith("silk") && t.size < rules.minSilkHeight - 1e-6)
+  // What prints is the capital, 72% of a text's size, and that is what a board house's smallest height is about
+  // (#1099). Part references are drawn at a capital height of their own and are not checked here.
+  for (const t of board.texts) {
+    const cap = t.size * CAP;
+    if (t.layer.startsWith("silk") && cap < rules.minSilkHeight - 1e-6)
       add(
         "silk-size",
         t.id,
-        `The text "${t.text}" is ${mm(t.size)} tall. The smallest that prints well is ${mm(rules.minSilkHeight)}.`,
-        "Make the text larger.",
+        `The text "${t.text}" prints with capitals ${mm(Math.round(cap * 100) / 100)} tall. The smallest that prints well is ${mm(rules.minSilkHeight)}.`,
+        `Make the text at least ${mm(Math.ceil((rules.minSilkHeight / CAP) * 100) / 100)}, or open Silkscreen for what each maker prints.`,
         [t.x, t.y],
       );
+  }
 
   // Ink over a pad's opening is cut away when the files are made (#642), so say which words lose a piece.
   if (on("silk-pad")) {

@@ -5489,7 +5489,8 @@
         "label": "lb6w",
         "name": "PWMA",
         "kind": "signal-in",
-        "note": "Motor A speed"
+        "note": "Motor A speed",
+        "speaks": "pwm-in"
        },
        {
         "label": "lb6x",
@@ -5507,7 +5508,8 @@
         "label": "lb6z",
         "name": "PWMB",
         "kind": "signal-in",
-        "note": "Motor B speed"
+        "note": "Motor B speed",
+        "speaks": "pwm-in"
        },
        {
         "label": "lb70",

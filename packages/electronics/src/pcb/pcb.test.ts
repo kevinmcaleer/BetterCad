@@ -333,6 +333,11 @@ describe("the design rule check", () => {
     expect(found.filter((r) => r.rule === "ring")).toHaveLength(2);
     expect(found.find((r) => r.rule === "hole-near")!.text).toContain("0.2 mm apart");
     expect(found.find((r) => r.rule === "silk-size")!.level).toBe("warning");
+    expect(found.find((r) => r.rule === "silk-size")!.text).toMatch(/^The text "v1" prints with capitals 0\.43 mm tall\./);
+    // Size 1.2 mm passed when the size itself was measured; its 0.86 mm capitals are under the 1 mm smallest (#1099).
+    const small = checkBoard(addText(bad, 5, 30, "REV", "silk-top", 1.2)).filter((r) => r.rule === "silk-size");
+    expect(small.map((r) => r.text)).toContain('The text "REV" prints with capitals 0.86 mm tall. The smallest that prints well is 1 mm.');
+    expect(checkBoard(addText(bad, 5, 30, "REV", "silk-top", 1.4)).filter((r) => r.rule === "silk-size")).toHaveLength(1);
     expect(found.filter((r) => r.rule === "track-open")).toHaveLength(2);
   });
 

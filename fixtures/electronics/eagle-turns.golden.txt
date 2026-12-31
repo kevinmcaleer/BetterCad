@@ -26,3 +26,4 @@ warning silk-pad: R1's name is printed over R1 pad 1. The ink is cut away there.
 warning silk-pad: R2's name is printed over R2 pad 1. The ink is cut away there.
 warning silk-pad: R3's name is printed over R3 pad 1. The ink is cut away there.
 warning silk-pad: U1's name is printed over U1 pad 8. The ink is cut away there.
+warning silk-size: The text "v1" prints with capitals 0.72 mm tall. The smallest that prints well is 1 mm.

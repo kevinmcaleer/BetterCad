@@ -145,4 +145,19 @@ describe("the Pieces stage (#1081)", () => {
     await user.click(await screen.findByRole("button", { name: "Open a robot made from pieces" }));
     expect(onSample).toHaveBeenCalledWith("robot-blocks");
   });
+
+  it("sorts the shelf by kind of piece, and says each piece's kind on its card (#1088)", async () => {
+    const user = userEvent.setup();
+    setup();
+    await user.click(screen.getByRole("tab", { name: "Pieces" }));
+    const kinds = within(await screen.findByRole("group", { name: "Kind of piece" }));
+    expect(kinds.getAllByRole("button").map((b) => b.textContent)).toEqual(["All", "Control", "Power", "Motion", "Sensor", "IO", "Filter"]);
+    await user.click(kinds.getByRole("button", { name: "Filter" }));
+    expect(screen.getByRole("button", { name: /^Low-pass filter/ })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /^Two DC motors \(DRV8833\)/ })).toBeNull();
+    await user.click(kinds.getByRole("button", { name: "Motion" }));
+    await user.click(screen.getByRole("button", { name: /^Two DC motors \(DRV8833\)/ }));
+    const card = await screen.findByRole("article", { name: "Two DC motors (DRV8833)" });
+    expect(within(card).getByText("MD1 · Motion")).toBeInTheDocument();
+  });
 });
