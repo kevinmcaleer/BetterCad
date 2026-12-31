@@ -53,6 +53,19 @@
   top: calc(var(--bc-view-top, 0px) + 108px);
 }
 
+/* ---- Jigsaw's stages: on the top row, or over the 3D view on a phone (#1085) */
+.bc-jg-stages {
+  display: inline-flex;
+  gap: 2px;
+  margin-left: var(--bc-space-3);
+  padding-left: var(--bc-space-4);
+  border-left: 1px solid var(--bc-color-line);
+}
+.bc-jg-float {
+  --bc-ec-top: var(--bc-view-top, 0px);
+  --bc-ec-gap: var(--bc-float-gap, 8px);
+}
+
 /* ---- the switcher */
 .bc-ec-switch {
   position: absolute;

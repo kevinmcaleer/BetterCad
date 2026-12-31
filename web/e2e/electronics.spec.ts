@@ -1170,6 +1170,17 @@ test.describe("on a wide screen", () => {
     await expect(timeline.getByRole("button", { name: /^Board, 1\.6 mm thick, 13 parts/ })).toBeVisible({ timeout: 20_000 });
     await expect(timeline.getByRole("button", { name: /problem:/ })).toHaveCount(0);
     for (const name of [/^Board/, /^J1/, /^R1/, /^D1/]) await expect(page.getByRole("treeitem", { name }).first()).toBeVisible();
+    // The parts are drawn, not only listed (#1098): the view holds a body for each, on the first show.
+    type Drawn = { __bcView: { bodyCounts(): { id: string; vertices: number }[] } };
+    await expect
+      .poll(
+        () =>
+          page.evaluate(() => (window as unknown as Drawn).__bcView.bodyCounts().filter((b) => /^f[^/]*\/.+/.test(b.id) && !b.id.endsWith("/board")).length),
+        {
+          timeout: 60_000,
+        },
+      )
+      .toBeGreaterThan(12);
 
     // The board wears its copper and silkscreen: its name is printed in white on the mask, along the bottom edge. A
     // big board's picture is still loading when the board is first drawn, and it has to show once it is in.

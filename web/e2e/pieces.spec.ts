@@ -56,8 +56,18 @@ test("Jigsaw's front door opens on the Pieces stage, and Open in BetterCad bring
   await expect(page.getByRole("region", { name: "Pieces" })).toBeVisible({ timeout: 30_000 });
   await expect(page.getByText("Jigsaw", { exact: true })).toBeVisible();
   await expect(page).toHaveTitle(/ · Jigsaw$/);
-  await expect(page.getByRole("tablist", { name: "Tool tabs" }).getByRole("tab")).toHaveText(["Electronics"]);
+  // The four stages and Order the board sit on the top row (#1085), and stay there on the 3D stage.
+  const stages = page.getByRole("tablist", { name: "Stages" });
+  await expect(stages.getByRole("tab")).toHaveText(["Pieces", "Schematic", "PCB", "3D"]);
+  await expect(page.getByRole("tablist", { name: "Electronics views" })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Order the board" })).toBeDisabled();
   await axe(page);
+  await stages.getByRole("tab", { name: "3D" }).click();
+  await expect(stages.getByRole("tab", { name: "3D" })).toHaveAttribute("aria-selected", "true");
+  await expect(page.getByRole("toolbar", { name: "Model tools" })).toHaveCount(0);
+  await expect(page.getByRole("dialog", { name: /Welcome/ })).toHaveCount(0);
+  await stages.getByRole("tab", { name: "Pieces" }).click();
+  await expect(page.getByRole("region", { name: "Pieces" })).toBeVisible();
   await page.getByRole("button", { name: "Open in BetterCad" }).click();
   await expect(page.getByRole("tab", { name: "Model" })).toBeVisible();
   await expect(page.getByText("BetterCad", { exact: true })).toBeVisible();

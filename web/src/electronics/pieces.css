@@ -14,6 +14,11 @@
 .bc-electronics:has(.bc-ec-tools) .bc-pc {
   top: calc(var(--bc-ec-top) + 108px);
 }
+/* Jigsaw has the stages on the top row (#1085), so the cards start where the switcher would be. */
+.bc-ec-stages-top .bc-pc,
+.bc-electronics.bc-ec-stages-top:has(.bc-ec-tools) .bc-pc {
+  top: var(--bc-ec-top);
+}
 .bc-pc-card {
   display: flex;
   flex-direction: column;

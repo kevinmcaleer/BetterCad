@@ -1151,6 +1151,8 @@ export interface ElectronicsViewProps {
   call?: KernelCall;
   /** Opens Ask AI with a description of the robot in its box (#1094). None where Ask AI is not offered. */
   onDescribe?: (text: string) => void;
+  /** Jigsaw shows the stages on the top row (#1085), so the switcher here stays away. */
+  stagesOnTop?: boolean;
 }
 
 /**
@@ -1171,6 +1173,7 @@ export default function ElectronicsView({
   onSample,
   call,
   onDescribe,
+  stagesOnTop,
 }: ElectronicsViewProps) {
   const ui = useEui();
   // A block placed more than once is one drawing (#757): every change to a master is drawn again on its copies.
@@ -1199,7 +1202,7 @@ export default function ElectronicsView({
   const size = design.board ? boardSize(design.board) : null;
 
   return (
-    <div className={cx("bc-electronics", `bc-ec-${view}`)} data-view={pieces ? "pieces" : view}>
+    <div className={cx("bc-electronics", `bc-ec-${view}`, stagesOnTop && "bc-ec-stages-top")} data-view={pieces ? "pieces" : view}>
       {pieces ? (
         <Suspense fallback={null}>
           <PiecesView
@@ -1219,7 +1222,7 @@ export default function ElectronicsView({
         </Suspense>
       )}
 
-      <Switcher behind={behind} onView={go} onPieces={() => showPieces(design)} />
+      {!stagesOnTop && <Switcher behind={behind} onView={go} onPieces={() => showPieces(design)} />}
 
       {view === "schematic" && !pieces && (!readOnly || design.sheets.length > 1) && (
         <Suspense fallback={null}>
