@@ -16,7 +16,7 @@ import {
 import { netlist, type Netlist } from "../nets";
 import { copperOf, type Copper, type Solid } from "../pcb/copper";
 import { fillRects, pourFill, pourShape, type Knock, type PourShape } from "../pcb/pour";
-import { boardTextLook, penFor, textStrokes, REF_SIZE } from "./font";
+import { boardTextLook, penFor, textPen, textStrokes, REF_SIZE } from "./font";
 import { pictureRects } from "../pcb/picture";
 import { teardrops } from "../pcb/teardrops";
 import { noteStrokes } from "../pcb/notes";
@@ -512,7 +512,7 @@ function copperFile(d: ElectronicsDesign, board: Board, side: CopperLayer, pads:
   for (const t of board.texts) {
     if (t.layer !== `copper-${side}`) continue;
     const cap = t.size * 0.72;
-    const code = w.circle(penFor(cap), "NonConductor");
+    const code = w.circle(textPen(t, cap), "NonConductor");
     w.attr(".N");
     for (const line of textStrokes(t.text, cap, [t.x, t.y], boardTextLook(t))) w.line(code, line);
   }
@@ -590,7 +590,7 @@ function silkFile(d: ElectronicsDesign, board: Board, side: Side, pads: BoardPad
   for (const t of board.texts) {
     if (t.layer !== `silk-${side}`) continue;
     const cap = Math.max(t.size * 0.72, 0);
-    const code = w.circle(penFor(cap, least));
+    const code = w.circle(textPen(t, cap, least));
     for (const line of textStrokes(t.text, cap, [t.x, t.y], boardTextLook(t))) w.line(code, line);
   }
   for (const pic of board.pictures ?? []) {

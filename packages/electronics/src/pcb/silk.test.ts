@@ -3,10 +3,14 @@ import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { boardPads } from "../board";
 import type { ElectronicsDesign } from "../model";
+import { moveOnBoard, removeFromBoard } from "../edit";
+import { gerberFiles } from "../fab/gerber";
 import { addText } from "./route";
 import {
   SILK_HOUSES,
+  TITLE_BOX,
   autoCounts,
+  boxTitle,
   clearAuto,
   labelBoard,
   labelPieces,
@@ -15,8 +19,10 @@ import {
   pinWords,
   printProblems,
   sizeFor,
+  strokeOf,
   textBox,
   tidySilk,
+  titleStyle,
 } from "./silk";
 
 /** The motor shield sample (#964): a board made from blocks, laid out, with headers and screw terminals. */
@@ -65,6 +71,51 @@ describe("silkscreen helpers (#1084)", () => {
     // Your own text is never taken away with the labels made here.
     const own = addText(titled.design, 1, 1, "Hello");
     expect(silk(clearAuto(own)).map((t) => t.text)).toEqual([...silk(d).map((t) => t.text), "Hello"]);
+  });
+
+  it("letters the board's name plain, bold or in a box that follows it (#1084)", () => {
+    const d = shield();
+    const plain = labelBoard(d, "Motor shield", "v1").design;
+    expect(titleStyle(plain)).toBe("plain");
+    const title = (x: ElectronicsDesign) => x.board!.texts.find((t) => t.id === "sk-title")!;
+    const box = (x: ElectronicsDesign) => x.board!.shapes.find((s) => s.id === TITLE_BOX);
+
+    // Bold: the same letters with a pen half as thick again, in the view, the checks and the Gerber file.
+    const bold = labelBoard(d, "Motor shield", "v1", undefined, "bold").design;
+    expect(titleStyle(bold)).toBe("bold");
+    expect(strokeOf(title(bold))).toBeCloseTo(strokeOf(title(plain)) * 1.5, 3);
+    const w = textBox(title(bold));
+    const n = textBox({ ...title(bold), bold: false });
+    expect(w.x2 - w.x1).toBeGreaterThan(n.x2 - n.x1);
+    const pens = (x: ElectronicsDesign) =>
+      [
+        ...gerberFiles(x)
+          .find((f) => f.layer === "silk-top")!
+          .text.matchAll(/%ADD\d+C,([\d.]+)\*%/g),
+      ].map((m) => Number(m[1]));
+    expect(pens(bold)).toContain(strokeOf(title(bold)));
+    expect(pens(plain)).not.toContain(strokeOf(title(bold)));
+
+    // Boxed: a rectangle on the same side, clear of the ink all round and inside the board.
+    const boxed = labelBoard(d, "Motor shield", "v1", undefined, "boxed").design;
+    expect(titleStyle(boxed)).toBe("boxed");
+    const b = box(boxed)!;
+    const t = textBox(title(boxed));
+    expect(b).toMatchObject({ kind: "rect", layer: "silk-top", width: 0.15 });
+    if (b.kind !== "rect") throw new Error("not a rectangle");
+    expect(t.x1 - b.x1).toBeGreaterThan(0.5);
+    expect(b.y2 - t.y2).toBeGreaterThan(0.5);
+    // Move the name, and the box is fitted to it again; write it plain, or take the labels off, and the box goes.
+    const moved = { ...boxed, board: { ...boxed.board!, texts: boxed.board!.texts.map((x) => (x.id === "sk-title" ? { ...x, x: x.x + 3 } : x)) } };
+    const again = box(boxTitle(moved))!;
+    expect(again.kind === "rect" && again.x1).toBeCloseTo(b.x1 + 3, 3);
+    expect(box(labelBoard(boxed, "Motor shield", "v2").design)).toBeUndefined();
+    expect(box(clearAuto(boxed))).toBeUndefined();
+    expect(boxTitle(plain)).toBe(plain);
+    // Dragged or deleted by hand, the box goes with its name.
+    const dragged = box(moveOnBoard(boxed, ["sk-title"], 2, -1))!;
+    expect(dragged.kind === "rect" && [dragged.x1, dragged.y1]).toEqual([b.x1 + 2, b.y1 - 1].map((v) => Math.round(v * 1000) / 1000));
+    expect(box(removeFromBoard(boxed, ["sk-title"]))).toBeUndefined();
   });
 
   it("tidies a text off a pad, and says when one has nowhere to go", () => {

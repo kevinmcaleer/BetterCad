@@ -1662,6 +1662,14 @@ button.bc-ec-ready {
   flex-wrap: wrap;
   gap: var(--bc-space-3);
 }
+.bc-ec-silk-sample {
+  margin: 0;
+  padding: var(--bc-space-3) var(--bc-space-4);
+  border-radius: var(--bc-radius-sm);
+  font-family: var(--bc-font-mono);
+  font-size: var(--bc-type-small-size);
+  letter-spacing: 0.08em;
+}
 .bc-ec-silk-houses {
   display: flex;
   flex-direction: column;

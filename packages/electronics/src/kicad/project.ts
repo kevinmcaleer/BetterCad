@@ -836,6 +836,8 @@ function readBoard(tree: Node[], refs: Set<string>, notes: ProjectImport["notes"
       // KiCad's size is a letter's height then its width; the width is kept where it differs (#751).
       const across = num(child(child(child(item, "effects"), "font"), "size"), 2, size);
       const just = child(child(item, "effects"), "justify") ?? [];
+      // KiCad 8 writes (bold yes); older files a bare `bold` in the font.
+      const bold = (child(child(item, "effects"), "font") ?? []).some((f) => f === "bold" || (Array.isArray(f) && f[0] === "bold" && f[1] !== "no"));
       const bottom = layer.endsWith("bottom");
       const mirrored = just.some((j) => j === "mirror");
       const where = child(item, "at");
@@ -860,6 +862,7 @@ function readBoard(tree: Node[], refs: Set<string>, notes: ProjectImport["notes"
         ...(angle ? { angle } : {}),
         ...(mirrored !== bottom ? { mirror: true } : {}),
         ...(Math.abs(across - size) > 1e-6 ? { width: across } : {}),
+        ...(bold ? { bold: true } : {}),
       });
       continue;
     }

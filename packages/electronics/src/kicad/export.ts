@@ -32,7 +32,7 @@ import { teardrops } from "../pcb/teardrops";
 import { SPOKE, THERMAL_GAP } from "../pcb/pour";
 import { markPad } from "../pcb/marks";
 import { NOTE_PEN, NOTE_SIZE, dimensionParts } from "../pcb/notes";
-import { boardTextLook } from "../fab/font";
+import { BOLD, boardTextLook } from "../fab/font";
 import { pictureRects } from "../pcb/picture";
 import { layersOf, viaKind, viaLayers } from "../pcb/stack";
 import { Str, writeSexpr, type Node } from "./sexpr";
@@ -806,7 +806,7 @@ function boardFile(d: ElectronicsDesign, board: Board, names: Names, nl: Netlist
       ["tstamp", uuidOf(t.id)],
       [
         "effects",
-        ["font", ["size", n(t.size), n(t.width ?? t.size)], ["thickness", n(Math.max(0.1, t.size * 0.15))]],
+        ["font", ["size", n(t.size), n(t.width ?? t.size)], ["thickness", n(Math.max(0.1, t.size * 0.15 * (t.bold ? BOLD : 1)))], ...(t.bold ? ["bold"] : [])],
         ["justify", "left", "bottom", ...(look.mirror ? ["mirror"] : [])],
       ],
     ]);

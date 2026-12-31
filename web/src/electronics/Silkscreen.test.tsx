@@ -54,6 +54,27 @@ describe("the Silkscreen card (#1084)", () => {
     expect(design().board!.texts.length).toBe(own);
   });
 
+  it("letters the name in a box, and sets the board and ink colours with a warning when the ink would not show", async () => {
+    const user = userEvent.setup();
+    const { labels, design } = setup(sample());
+    await user.selectOptions(screen.getByRole("combobox", { name: "Lettering" }), "In a box");
+    await user.click(screen.getByRole("button", { name: "Add the name" }));
+    expect(design().board!.shapes.some((s) => s.id === "sk-title-box")).toBe(true);
+    await user.selectOptions(screen.getByRole("combobox", { name: "Lettering" }), "Bold");
+    await user.click(screen.getByRole("button", { name: "Update the name" }));
+    expect(design().board!.shapes.some((s) => s.id === "sk-title-box")).toBe(false);
+    expect(silk(design()).find((t) => t.id === "sk-title")!.bold).toBe(true);
+
+    expect(screen.getByRole("combobox", { name: "Board colour" })).toHaveValue("green");
+    await user.selectOptions(screen.getByRole("combobox", { name: "Board colour" }), "White");
+    expect(design().board!.mask).toBe("white");
+    expect(screen.getByText("White ink will not show on a white board. Use black ink.")).toBeInTheDocument();
+    await user.selectOptions(screen.getByRole("combobox", { name: "Ink colour" }), "Black");
+    expect(design().board!.silk).toBe("black");
+    expect(screen.queryByText(/will not show/)).not.toBeInTheDocument();
+    expect(labels.slice(-2)).toEqual(["Change the board's colour", "Change the silkscreen's colour"]);
+  });
+
   it("says which text a house will not print well, and how to fix it", () => {
     const d = sample();
     setup(addText({ ...d, board: { ...d.board!, texts: [] } }, 20, 20, "Robot", "silk-top", 1.2));

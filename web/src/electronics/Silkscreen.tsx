@@ -1,8 +1,28 @@
 import { useMemo, useState } from "react";
-import type { ElectronicsDesign } from "@bettercad/electronics";
-import { SILK_HOUSES, autoCounts, clearAuto, labelBoard, labelPieces, labelPins, printProblems, sizeFor, tidySilk } from "@bettercad/electronics/pcb/silk";
+import type { Board, ElectronicsDesign } from "@bettercad/electronics";
+import { setBoard } from "@bettercad/electronics/pcb/route";
+import { MASK_COLOURS } from "@bettercad/electronics/pcb/solid";
+import {
+  SILK_HOUSES,
+  type TitleStyle,
+  autoCounts,
+  clearAuto,
+  labelBoard,
+  labelPieces,
+  labelPins,
+  printProblems,
+  sizeFor,
+  tidySilk,
+  titleStyle,
+} from "@bettercad/electronics/pcb/silk";
 import { Button, ESC, FeaturePanel, FeatureRow, PanelNote, useEscape } from "@bettercad/ui";
 import type { EEdit } from "./actions";
+import { SILK } from "./materials";
+
+const MASKS = Object.keys(MASK_COLOURS) as NonNullable<Board["mask"]>[];
+const cap = (w: string) => w[0]!.toUpperCase() + w.slice(1);
+/** Board colours an ink does not show on. */
+const HIDES: Record<"white" | "black", string[]> = { white: ["white", "yellow"], black: ["black"] };
 
 const n = (count: number, one: string, many = `${one}s`) => `${count} ${count === 1 ? one : many}`;
 
@@ -28,6 +48,9 @@ export default function Silkscreen({
   const [said, setSaid] = useState("");
   const [title, setTitle] = useState(name);
   const [version, setVersion] = useState("v1");
+  const [style, setStyle] = useState<TitleStyle>(() => titleStyle(design));
+  const mask = design.board?.mask ?? "green";
+  const ink = design.board?.silk ?? "white";
   const counts = useMemo(() => autoCounts(design), [design]);
   const problems = useMemo(() => printProblems(design), [design]);
   const small = useMemo(() => [...new Set(problems.map((p) => p.text))], [problems]);
@@ -107,6 +130,13 @@ export default function Silkscreen({
           <FeatureRow label="Version">
             <input className="bc-text" aria-label="Version" value={version} maxLength={12} onChange={(e) => setVersion(e.target.value)} />
           </FeatureRow>
+          <FeatureRow label="Lettering">
+            <select className="bc-select" aria-label="Lettering" value={style} onChange={(e) => setStyle(e.target.value as TitleStyle)}>
+              <option value="plain">Plain</option>
+              <option value="bold">Bold</option>
+              <option value="boxed">In a box</option>
+            </select>
+          </FeatureRow>
           <div className="bc-ec-silk-row">
             <Button
               size="dense"
@@ -114,7 +144,7 @@ export default function Silkscreen({
               label={counts.title ? "Update the name" : "Add the name"}
               title="Print the board's name and version in a corner"
               disabled={readOnly || !title.trim()}
-              onClick={() => make("Add the board's name", "board name", (d) => labelBoard(d, title, version), "")}
+              onClick={() => make("Add the board's name", "board name", (d) => labelBoard(d, title, version, undefined, style), "")}
             />
             <Button
               size="dense"
@@ -172,6 +202,47 @@ export default function Silkscreen({
               />
             )}
           </div>
+
+          <h3 className="bc-ec-test-head">Colours</h3>
+          <FeatureRow label="Board">
+            <select
+              className="bc-select"
+              aria-label="Board colour"
+              value={mask}
+              disabled={readOnly}
+              onChange={({ target: { value } }) => edit((d) => setBoard(d, { mask: value as Board["mask"] }), "Change the board's colour")}
+            >
+              {MASKS.map((m) => (
+                <option key={m} value={m}>
+                  {cap(m)}
+                </option>
+              ))}
+            </select>
+          </FeatureRow>
+          <FeatureRow label="Ink">
+            <select
+              className="bc-select"
+              aria-label="Ink colour"
+              value={ink}
+              disabled={readOnly}
+              onChange={({ target: { value } }) => edit((d) => setBoard(d, { silk: value as Board["silk"] }), "Change the silkscreen's colour")}
+            >
+              <option value="white">White</option>
+              <option value="black">Black</option>
+            </select>
+          </FeatureRow>
+          <p className="bc-ec-silk-sample" style={{ background: MASK_COLOURS[mask], color: SILK[ink] }} aria-hidden>
+            {(title.trim() || "Robot").toUpperCase()} {version}
+          </p>
+          {HIDES[ink].includes(mask) ? (
+            <p className="bc-note">
+              {cap(ink)} ink will not show on a {mask} board. Use {ink === "white" ? "black" : "white"} ink.
+            </p>
+          ) : (
+            <p className="bc-note">
+              Press 3 to see the board in these colours. PCBWay's order form lists all of them. Check with other makers before you order.
+            </p>
+          )}
 
           <h3 className="bc-ec-test-head">Will it print</h3>
           <ul className="bc-ec-silk-houses">

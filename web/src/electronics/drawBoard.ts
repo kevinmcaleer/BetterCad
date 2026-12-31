@@ -20,7 +20,7 @@ import { layerName, layersOf } from "@bettercad/electronics/pcb/stack";
 import { copperMiddle, padOutline } from "@bettercad/electronics/padShape";
 import { ruleArea } from "@bettercad/electronics/pcb/copper";
 import { noteStrokes } from "@bettercad/electronics/pcb/notes";
-import { REF_SIZE, boardTextLook, penFor, textStrokes } from "@bettercad/electronics/fab/font";
+import { REF_SIZE, boardTextLook, penFor, textPen, textStrokes } from "@bettercad/electronics/fab/font";
 import type { Colours } from "./colours";
 import { drawGroup, rubber } from "./drawSchematic";
 import { drawGridDots, toScreen, type View2D } from "./view2d";
@@ -139,12 +139,22 @@ export function strokeLines(ctx: CanvasRenderingContext2D, v: View2D, lines: P2[
 }
 
 /** A board text's strokes: its capitals are 0.72 of its size, as the Gerber writer draws them. */
-export function boardTextStrokes(t: { text: string; size: number; x: number; y: number; angle?: number; layer: string; mirror?: boolean; width?: number }): {
+export function boardTextStrokes(t: {
+  text: string;
+  size: number;
+  x: number;
+  y: number;
+  angle?: number;
+  layer: string;
+  mirror?: boolean;
+  width?: number;
+  bold?: boolean;
+}): {
   lines: P2[][];
   pen: number;
 } {
   const cap = Math.max(0, t.size * 0.72);
-  return { lines: textStrokes(t.text, cap, [t.x, t.y], boardTextLook(t)), pen: penFor(cap) };
+  return { lines: textStrokes(t.text, cap, [t.x, t.y], boardTextLook(t)), pen: textPen(t, cap) };
 }
 
 let scratch: HTMLCanvasElement | null = null;
@@ -543,6 +553,12 @@ export function drawBoard(ctx: CanvasRenderingContext2D, v: View2D, size: { w: n
     ctx.globalAlpha = 1;
   }
 
+  // Drawings on the silkscreen, such as the box round a boxed name (#1084) or lines that came in from KiCad.
+  for (const s of board.shapes) {
+    if (!s.layer.startsWith("silk") || !show(s.layer as LayerId)) continue;
+    const top = s.layer === "silk-top";
+    shapeOn(ctx, v, s, (p) => p, 0, false, c[top ? "ec-silk" : "ec-silk-far"], c);
+  }
   for (const t of board.texts) {
     const layer: LayerId = t.layer.endsWith("top") ? "silk-top" : "silk-bottom";
     if (!show(layer)) continue;
