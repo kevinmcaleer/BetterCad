@@ -64,6 +64,7 @@ describe("routes", () => {
     expect(parseRoute("#/edit/m%201")).toEqual({ page: "editor", model: "m 1" });
     expect(parseRoute("#/sample/bracket")).toEqual({ page: "editor", sample: "bracket" });
     expect(parseRoute("#/robot")).toEqual({ page: "editor", robot: true });
+    expect(parseRoute("#/jigsaw")).toEqual({ page: "editor", jigsaw: true });
     expect(parseRoute("#/signin?next=%23%2Flibrary")).toEqual({ page: "signin", next: "#/library" });
     expect(parseRoute("#/library/bin")).toEqual({ page: "library", bin: true });
     expect(parseRoute("#/view/abc")).toEqual({ page: "view", token: "abc" });

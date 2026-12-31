@@ -43,6 +43,8 @@ the card points you to the LiPo battery for those.
 
 ## Build from pieces
 
+Jigsaw is the short way in: add `#/jigsaw` to BetterCad's address and it opens here, on the Pieces stage, with only the board tools on the top bar. **Open in BetterCad** brings every workspace back with the same model. The first time Ask AI in Jigsaw finds an AI key you saved for BetterCad, it asks before it uses it.
+
 Press **0**, or choose **Pieces** on the switcher, to see your circuit as pieces that give and get. It is the quickest way to start a robot's board, and the schematic is drawn underneath as you go.
 
 1. Choose **Add a Raspberry Pi Pico 2**. The microcontroller is the brain: it shares out its pins.

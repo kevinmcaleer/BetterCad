@@ -47,6 +47,11 @@ export interface AskAiProps {
   say?: (text: string) => void;
   /** A description to start with (Describe with AI on the new model screen). */
   start?: string;
+  /**
+   * Another front door on the same app, by its name ("Jigsaw", #1096): the first time it would use a key saved for
+   * BetterCad it asks, and remembers a yes on this device.
+   */
+  guest?: string | undefined;
   /** The model can't be changed (an old version, someone else's model). */
   readOnly?: boolean;
   /** Signed in: keys saved to the kevsrobots account, encrypted on BetterCad's server. */
@@ -145,9 +150,31 @@ async function layOutInWorker(design: ElectronicsDesign, signal: AbortSignal): P
   });
 }
 
+const guestKey = (guest: string) => `bettercad.ai.guest.${guest.toLowerCase()}`;
+const guestOk = (guest: string) => {
+  try {
+    return localStorage.getItem(guestKey(guest)) === "yes";
+  } catch {
+    return false;
+  }
+};
+const keepGuestOk = (guest: string) => {
+  try {
+    localStorage.setItem(guestKey(guest), "yes");
+  } catch {
+    // Private mode: it asks again next time.
+  }
+};
+
 export function AskAi(p: AskAiProps) {
   const [settings, setSettings] = useState(readSettings);
   const [setup, setSetup] = useState(() => !settings.key || !settings.adult);
+  // A key set up here, in the guest app, is one you chose for it; one found waiting is BetterCad's, so ask first.
+  const [okHere, setOkHere] = useState(() => !p.guest || setup || guestOk(p.guest));
+  const allowHere = () => {
+    if (p.guest) keepGuestOk(p.guest);
+    setOkHere(true);
+  };
   const [notice, setNotice] = useState<string | null>(null);
   const [entries, setEntries] = useState<Entry[]>([]);
   const [text, setText] = useState(p.start ?? "");
@@ -464,6 +491,7 @@ export function AskAi(p: AskAiProps) {
             setSettings(s);
             setNotice(null);
             setSetup(!s.key || !s.adult);
+            if (s.key && s.adult) allowHere();
           }}
           onCancel={
             settings.key && settings.adult
@@ -477,6 +505,17 @@ export function AskAi(p: AskAiProps) {
           saved={saved}
           onSaved={onSaved}
         />
+      ) : !okHere ? (
+        <div className="bc-ai-setup" role="group" aria-label={`Use your saved AI key in ${p.guest}`}>
+          <p className="bc-ai-hint">
+            You saved an AI key for BetterCad. {p.guest} can use the same key: your questions and your board go straight from this browser to the AI you picked,
+            and you pay your AI provider for what you use.
+          </p>
+          <div className="bc-ai-foot">
+            <Button variant="primary" label="Use my saved key" onClick={allowHere} />
+            <Button label="Not now" onClick={p.onClose} />
+          </div>
+        </div>
       ) : (
         <>
           <div className="bc-ai-list" ref={listRef} aria-live="polite">

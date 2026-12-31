@@ -117,6 +117,10 @@ export interface TopBarProps {
   onLeaveDrawing?: () => void;
   /** Leaves the schematic or the board for the 3D view, keeping what the workspace was showing. */
   onLeaveElectronics?: () => void;
+  /** Jigsaw's front door (#1085): its own name, and Electronics as the only tab. */
+  jigsaw?: boolean | undefined;
+  /** Open in BetterCad: back to every workspace, with the same model. */
+  onLeaveJigsaw?: (() => void) | undefined;
   /** Opens the electronics view used last, or the schematic (#731): choosing the Electronics tab does this. */
   onElectronics?: () => void;
   /** The schematic or the board is open (#617): the Electronics tab shows that view's tools. */
@@ -227,6 +231,12 @@ function FileMenu(p: TopBarProps) {
 /** The panels a top-bar button opens: pressing it again goes back to the browser. */
 const panelToggle = (p: TopBarProps, id: PanelId) => () => p.onPanel(p.panel === id ? "parts" : id);
 
+/** Jigsaw's way to the rest of BetterCad: the same model, to fit the board in a chassis. */
+const leaveJigsaw = (p: TopBarProps) =>
+  p.jigsaw && p.onLeaveJigsaw ? (
+    <Button size="dense" icon="cube" label="Open in BetterCad" title="Open this model in BetterCad, to fit the board in a chassis" onClick={p.onLeaveJigsaw} />
+  ) : null;
+
 export function TopBar(p: TopBarProps) {
   const [tab, setTab] = useState<Exclude<RibbonTab, "sketch">>("model");
   const [folded, setFolded] = useState(false);
@@ -251,7 +261,7 @@ export function TopBar(p: TopBarProps) {
   const title = (
     <span className="bc-title">
       <Icon name="cube" size={18} />
-      <span className="bc-brand">BetterCad</span>
+      <span className="bc-brand">{p.jigsaw ? "Jigsaw" : "BetterCad"}</span>
       <AppSwitcher />
     </span>
   );
@@ -283,7 +293,7 @@ export function TopBar(p: TopBarProps) {
           <span className="bc-ribbon-tabs" role="tablist" aria-label="Tool tabs">
             {/* Sketch goes first; an open drawing's own tab stands in for the model's Drawing tab. */}
             {sketching && !inPlace && overTab}
-            {TABS.filter(([id]) => id !== "render" || p.onRender || over?.id === id).map(([id, label]) =>
+            {TABS.filter(([id]) => (p.jigsaw ? id === "electronics" : id !== "render" || p.onRender || over?.id === id)).map(([id, label]) =>
               id === over?.id ? (
                 <Fragment key={id}>{overTab}</Fragment>
               ) : (
@@ -307,6 +317,7 @@ export function TopBar(p: TopBarProps) {
               ),
             )}
           </span>
+          {leaveJigsaw(p)}
           <span className="bc-grow" />
           {undoRedo(p)}
           <Separator />
@@ -327,6 +338,7 @@ export function TopBar(p: TopBarProps) {
       {title}
       {browserToggle(p)}
       {modelsToggle(p)}
+      {leaveJigsaw(p)}
       <Separator />
       {undoRedo(p)}
       {!p.shared && (

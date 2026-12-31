@@ -50,3 +50,14 @@ for (const theme of ["light", "dark", "holoroom"] as const) {
     await expect(pieces).toBeHidden();
   });
 }
+
+test("Jigsaw's front door opens on the Pieces stage, and Open in BetterCad brings every workspace back (#1085)", async ({ page }) => {
+  await page.goto("/#/jigsaw");
+  await expect(page.getByRole("region", { name: "Pieces" })).toBeVisible({ timeout: 30_000 });
+  await expect(page.getByText("Jigsaw", { exact: true })).toBeVisible();
+  await expect(page.getByRole("tablist", { name: "Tool tabs" }).getByRole("tab")).toHaveText(["Electronics"]);
+  await axe(page);
+  await page.getByRole("button", { name: "Open in BetterCad" }).click();
+  await expect(page.getByRole("tab", { name: "Model" })).toBeVisible();
+  await expect(page.getByText("BetterCad", { exact: true })).toBeVisible();
+});

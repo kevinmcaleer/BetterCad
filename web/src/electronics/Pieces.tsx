@@ -162,7 +162,6 @@ export default function Pieces({
                 icon="sparkle"
                 label="Build it with AI"
                 title="Ask AI picks the pieces, joins them, lays out the board and shows it in 3D. It tells you its plan first."
-                disabled={!wish.trim()}
                 onClick={() => onDescribe(wish.trim())}
               />
             </div>

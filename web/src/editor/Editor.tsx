@@ -192,7 +192,7 @@ import type { StripController, StripDeps } from "../render/strip";
 import type { DrawingApi, DrawingTool, NoteTool, SelectedSize, SheetChoice, ViewCall } from "../drawing/DrawingView";
 import type { DrawingSheet } from "@bettercad/kernel/drawing";
 import { eui } from "../electronics/ui";
-import { showView, startGuide, type EEdit } from "../electronics/actions";
+import { showPieces, showView, startGuide, type EEdit } from "../electronics/actions";
 import { DEFAULT_CAMERA, type CameraState } from "../viewport/camera";
 import type { PrintCheck, Suggestion } from "../print/PrintPanel";
 import { Page } from "../pages/Page";
@@ -418,9 +418,13 @@ export interface EditorProps {
   robot?: boolean;
   /** An admin looking at someone's saved model ("#/admin/model/<id>"): read-only like a share link, leaving no trace. */
   inspect?: string;
+  /** Jigsaw's front door ("#/jigsaw", #1085): opens on the Pieces stage, and the top bar shows only Electronics. */
+  jigsaw?: boolean;
+  /** Open in BetterCad: the same model, with every workspace. */
+  onLeaveJigsaw?: () => void;
 }
 
-export function Editor({ active = true, model, share: shareToken, sample, robot, frame = false, inspect }: EditorProps = {}) {
+export function Editor({ active = true, model, share: shareToken, sample, robot, frame = false, inspect, jigsaw = false, onLeaveJigsaw }: EditorProps = {}) {
   // A share link and an admin's look open the same read-only way.
   const share = shareToken ?? inspect;
   const [store] = useState(() => createStore<ModelDoc>(newDoc()));
@@ -510,6 +514,10 @@ export function Editor({ active = true, model, share: shareToken, sample, robot,
   // From 900px up the props panel shows unless put away; the choice lasts between visits. The electronics views keep
   // their own choice, so putting the panel away over the model never hides the inspector you change tracks in.
   const eview = useSyncExternalStore(eui.subscribe, () => eui.get().view);
+  // Jigsaw opens on the Pieces stage (#1085).
+  useEffect(() => {
+    if (jigsaw) showPieces();
+  }, [jigsaw]);
   const [hiddenIn, setHiddenIn] = useState(() => ({
     model: recall(PROPS_HIDDEN_KEY) === "1",
     electronics: recall(EPROPS_HIDDEN_KEY) === "1",
@@ -5068,6 +5076,8 @@ export function Editor({ active = true, model, share: shareToken, sample, robot,
             onRender={files.shared ? undefined : () => openRender()}
             onLeaveRender={closeRender}
             onLeaveDrawing={() => setDrawing(null)}
+            jigsaw={jigsaw}
+            onLeaveJigsaw={onLeaveJigsaw}
             onLeaveElectronics={() => showView(null)}
             onElectronics={() => showView(eui.get().last, live.current.doc.electronics)}
             electronicsRibbon={
@@ -5159,6 +5169,7 @@ export function Editor({ active = true, model, share: shareToken, sample, robot,
             {ai && !frame && (
               <Suspense fallback={null}>
                 <AskAi
+                  guest={jigsaw ? "Jigsaw" : undefined}
                   start={ai.start}
                   workspace={eview ? "electronics" : "model"}
                   onView={(view) => showView(view, store.get().electronics)}
