@@ -54,6 +54,8 @@ Press **0**, or choose **Pieces** on the switcher, to see your circuit as pieces
 5. **Power** adds up what each supply is asked for against what it gives. **Pins** lists which microcontroller pin went to which piece. Under it, **Save pins.py** saves those pins by name for your program, and **Save a starter program** saves a short MicroPython program that tries each piece once: it drives the motors, reads the distance sensor and so on.
 6. When nothing is left, choose **Make the board**.
 
+While the stage is empty, **Open a robot made from pieces** opens a finished board to look round. The lesson [Build a two-wheel robot board from pieces](lessons/two-wheel-robot-from-pieces.md) walks through it.
+
 Press **1** at any time to see the real schematic of the same circuit. Parts you draw there by hand stay in the design; Pieces tells you how many are not in a piece.
 
 ### Buses

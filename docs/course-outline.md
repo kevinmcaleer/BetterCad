@@ -33,6 +33,7 @@ Each lesson ends with a short exercise and a `.bcad` file you can compare your m
 | 16 | Render your model | 10 | The Render view: lighting, backgrounds, depth of field, Paper, Save image, the film strip, Draw on and camera moves. Written out in [lessons/render-your-model.md](lessons/render-your-model.md). | Save a picture and a Draw on video of the phone stand. `phone-stand.bcad` |
 | 17 | Build with Ask AI | 10 | Setting up your own AI key, describing a part, reading the plan, changing it by asking, Undo this answer, and finishing it by hand. Written out in [lessons/build-with-ask-ai.md](lessons/build-with-ask-ai.md). | Build a motor mount plate, then fillet its corners. No answer file: every AI builds it a little differently. |
 | 18 | Make a motor shield for an Uno | 15 | A board built to a standard: Start a shield or HAT, the locked outline and headers, Join it for me on the Uno's pins, Lay it out, the Uno under the board in 3D and the PCBWay files. Written out in [lessons/make-a-motor-shield.md](lessons/make-a-motor-shield.md). | Build the shield, then compare. `motor-shield.bcad` |
+| 19 | Build a two-wheel robot board from pieces | 10 | The Pieces stage, in Jigsaw or with 0 in Electronics: a Pico, motors, a distance sensor and USB-C power as pieces, Left to do, Power and Pins, the schematic drawn underneath, Make the board, Lay it out, and the pins file and starter program. Written out in [lessons/two-wheel-robot-from-pieces.md](lessons/two-wheel-robot-from-pieces.md). | Build the board, then save the two files. |
 
 ## Questions for Kev
 
