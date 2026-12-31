@@ -16,6 +16,11 @@ export interface ModulePins {
    * GPIO5). Code written for the board needs these (#1089). Unset where the printed name is the GPIO number.
    */
   gpio?: Record<string, number>;
+  /**
+   * How the board is fed, where its own pages say: the range its input pin takes, and the pin that only carries
+   * power from the USB socket. Pins by the first name on the symbol. The mistakes list checks both (#1095).
+   */
+  power?: { vin?: { pin: string; min: number; max: number }; usbOnly?: string };
   sources: Sourced[];
 }
 
@@ -165,10 +170,11 @@ export const ARDUINO_NANO_ESP32: ModulePins = {
     D0: 44, D1: 43, D2: 5, D3: 6, D4: 7, D5: 8, D6: 9, D7: 10, D8: 17, D9: 18, D10: 21, D11: 38, D12: 47, D13: 48,
     A0: 1, A1: 2, A2: 3, A3: 4, SDA: 11, SCL: 12, A6: 13, A7: 14,
   },
+  power: { vin: { pin: "VIN", min: 6, max: 21 }, usbOnly: "VUSB" },
   sources: [
     {
       title:
-        "Arduino Nano ESP32 datasheet ABX00083: 14 digital pins (21 with analogue), 8 analogue; I2C on A4 (SDA) and A5 (SCL); SPI on D13 SCK, D12 CIPO, D11 COPI, D10 CS; serial on D1 TX and D0 RX; all pins 3.3 V; headers with BOOT0 and BOOT1; DL2 is the SCK light; VIN 6 to 21 V",
+        'Arduino Nano ESP32 datasheet ABX00083: 14 digital pins (21 with analogue), 8 analogue; I2C on A4 (SDA) and A5 (SCL); SPI on D13 SCK, D12 CIPO, D11 COPI, D10 CS; serial on D1 TX and D0 RX; all pins 3.3 V; headers with BOOT0 and BOOT1; DL2 is the SCK light; VIN 6 to 21 V; 5 V only on VBUS, straight from the USB socket, and "while powering the board via the VIN pin, the VBUS pin is not activated"',
       url: "https://docs.arduino.cc/resources/datasheets/ABX00083-datasheet.pdf",
       checked: "2026-12-31",
     },

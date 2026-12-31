@@ -3,6 +3,7 @@
  * module; its lines are the block's connection points, each with what it is joined to. Nothing here changes how a
  * design is kept: the schematic is still the design, and this is another way to look at it.
  */
+import { modulePower } from "./modulePower";
 import { modulePin, moduleOf } from "./standards/modules";
 import { ampsPoints, ampsText } from "./amps";
 import { speaksOf } from "./connect";
@@ -334,6 +335,8 @@ export function toDo(d: ElectronicsDesign, pieces: Piece[], specs: BlockSpec[], 
         supplies: [],
       });
     }
+  // The microcontroller board fed in a way its own pages rule out.
+  for (const text of modulePower(d, nl)) out.push({ piece: "", sheet: "", text, fix: "none", choices: [], supplies: [] });
   return out;
 }
 

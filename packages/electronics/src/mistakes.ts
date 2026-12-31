@@ -2,6 +2,7 @@ import { boardTest } from "./bringup";
 import { check } from "./erc";
 import { supplierOf } from "./fab/parts";
 import type { ElectronicsDesign } from "./model";
+import { modulePower } from "./modulePower";
 import { netlist, type Netlist } from "./nets";
 import { checkBoard } from "./pcb/drc";
 import { intentChecks, realParts } from "./purpose";
@@ -92,6 +93,13 @@ export const MISTAKES: Mistake[] = [
       },
     ],
     fix: "Feed it from a higher voltage, or use a low-dropout or switching regulator that suits the battery.",
+  },
+  {
+    id: "module-power",
+    name: "A microcontroller board fed the wrong way",
+    why: "A board's input pin takes a set range, and its USB power pin is live only with a cable in. Feed it wrongly and the robot works on the bench and stops on its battery.",
+    found: [{ by: "finder" }],
+    fix: "Join a supply inside the range to the board's input pin, and feed 5 V pieces from a 5 V supply piece, not from the board's USB power pin.",
   },
   {
     id: "thin-track",
@@ -189,6 +197,7 @@ export const MISTAKES: Mistake[] = [
 
 /** Finders for mistakes no existing rule covers: each returns what it found, in plain words. */
 const FINDERS: Record<string, (d: ElectronicsDesign, nl: Netlist) => string[]> = {
+  "module-power": (d, nl) => modulePower(d, nl),
   "no-test-points": (d) => {
     const t = boardTest(d);
     const bare = t.voltages.filter((v) => !v.testPoint).map((v) => v.label);
