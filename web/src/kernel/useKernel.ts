@@ -47,7 +47,12 @@ async function client(): Promise<KernelClient | null> {
   return kernel();
 }
 
-export function useKernel(doc: ModelDoc, upTo: number, parts: Part[]): KernelView {
+/**
+ * `epoch` is anything else the parts are made from: when it changes they are built again. A board's parts change shape
+ * once their true bodies have loaded (#752), with the same document; without a new build, the bodies from the build
+ * before no longer match their parts and are not drawn (#1098).
+ */
+export function useKernel(doc: ModelDoc, upTo: number, parts: Part[], epoch?: unknown): KernelView {
   const [state, setState] = useState<KernelState>({ status: "loading", fraction: 0 });
   const [built, setBuilt] = useState<{
     bodies: Map<string, KernelBody & { key: string }>;
@@ -118,9 +123,9 @@ export function useKernel(doc: ModelDoc, upTo: number, parts: Part[]): KernelVie
       clearTimeout(slow);
       call.cancel();
     };
-    // parts follows doc and upTo.
+    // parts follows doc, upTo and epoch.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [doc, upTo, haveClient]);
+  }, [doc, upTo, haveClient, epoch]);
 
   const bodies = useMemo(() => {
     const out = new Map<string, KernelBody>();

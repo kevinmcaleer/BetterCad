@@ -465,7 +465,7 @@ export function Editor({ active = true, model, share: shareToken, sample, robot,
   const built = useMemo(() => build(modelDoc, at), [modelDoc, at, bodiesDrawn]); // eslint-disable-line react-hooks/exhaustive-deps
   const matesOf = useCallback((id: string) => rigidMates(built.rigid, id), [built.rigid]);
   const parts = built.parts;
-  const kernel = useKernel(modelDoc, at, parts);
+  const kernel = useKernel(modelDoc, at, parts, bodiesDrawn);
   const failed = useMemo(() => new Map([...built.failed, ...kernel.failed]), [built.failed, kernel.failed]);
   const failedRef = useRef(failed);
   failedRef.current = failed;
