@@ -118,6 +118,7 @@ test.describe("on a wide screen", () => {
       "mark_unused_pins",
       "push_to_board",
       "lay_out_board",
+      "check_mistakes",
       "check_board",
       "check_circuit",
       "explain_parts",
