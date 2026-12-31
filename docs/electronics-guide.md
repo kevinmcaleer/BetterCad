@@ -47,7 +47,9 @@ Jigsaw is the short way in: add `#/jigsaw` to BetterCad's address and it opens h
 
 Press **0**, or choose **Pieces** on the switcher, to see your circuit as pieces that give and get. It is the quickest way to start a robot's board, and the schematic is drawn underneath as you go.
 
-1. Choose **Add a Raspberry Pi Pico 2**. The microcontroller is the brain: it shares out its pins.
+1. Choose **Add a Raspberry Pi Pico 2**. The microcontroller is the brain: it shares out its pins. For wifi, pick a
+   Pico W or the **ESP32-C3-DevKitM-1** from the Control shelf instead. The ESP32-C3 board has eight free pins,
+   so it suits a small robot.
 2. Under **Add a piece**, pick what your robot needs, such as **Two DC motors (DRV8833)**. Each piece joins to free pins by itself.
 3. Read the piece's card. **Gets** is what it needs from the board, such as "VM 2.7 to 10.8 V, 2.4 A". **Gives** is what it offers, such as a 5 V supply or a motor output.
 4. Look at **Left to do**. Each line names what a piece still needs and has a button to fix it: **Join it for me**, **Join to** a supply already on the board, or **Add** a piece that gives enough.
@@ -138,7 +140,9 @@ and a LiPo battery". It places the blocks, joins them and runs the rules check, 
    pin for PWM, GP26 to GP28 for analogue, the serial pins for TX and RX). It shows the list first, and says why it
    left the rest: a motor supply that takes a range of voltages, a motor's own connector, or a 5 V output that a
    3.3 V pin must not see.
-   It knows the pins of the Pico family and the Arduino Nano. On a Nano, I2C goes to A4 and A5, analogue to A0 to
+   It knows the pins of the Pico family, the Arduino Nano and the ESP32-C3-DevKitM-1. On the ESP32-C3 board it
+   uses IO0, IO1, IO3 to IO7 and IO10, and leaves the boot pins (IO2, IO8, IO9), the USB pins and TX and RX alone.
+   On a Nano, I2C goes to A4 and A5, analogue to A0 to
    A7 and PWM to D3, D5, D6, D9, D10 and D11; D0 and D1 are left for uploading, and a 3.3 V block's I2C is left
    for a level shifter, because the Nano's pins work at 5 V.
 3. **Check it.** The rules check (E) says when a Needed point is open, when two outputs drive one net, when a 5 V

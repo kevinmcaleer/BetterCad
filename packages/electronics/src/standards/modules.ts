@@ -67,7 +67,58 @@ export const ARDUINO_NANO: ModulePins = {
   ],
 };
 
-export const MODULES: ModulePins[] = [ARDUINO_NANO];
+const BOOT = "A boot pin: what is joined to it at power-up can stop the board starting.";
+/** What any free pin of an ESP32-C3 can do: its signals go to any pin through the chip's pin matrix. */
+const ANY: StandardPin["jobs"] = ["pwm", "i2c-sda", "i2c-scl", "uart-tx", "uart-rx", "spi", "digital"];
+
+/**
+ * Espressif's ESP32-C3-DevKitM-1: a small wifi and Bluetooth board, 3.3 V pins. Eight pins are free to hand out.
+ * The three boot pins, the two USB pins and the serial pair the board loads programs through are named and kept
+ * back. IO5 is not given analogue input: it is the chip's second converter, which the datasheet says does not work
+ * on some chip revisions. The chip has six PWM channels in all.
+ */
+export const ESP32_C3_DEVKITM_1: ModulePins = {
+  name: "ESP32-C3-DevKitM-1",
+  volts: 3.3,
+  pins: [
+    p("IO0", ["analogue-in", ...ANY]),
+    p("IO1", ["analogue-in", ...ANY]),
+    p("IO2", ["analogue-in", ...ANY], { avoid: BOOT }),
+    p("IO3", ["analogue-in", ...ANY]),
+    p("IO4", ["analogue-in", ...ANY]),
+    p("IO5", ANY),
+    p("IO6", ANY),
+    p("IO7", ANY),
+    p("IO8", ANY, { avoid: `${BOOT} It also drives the board's own light.` }),
+    p("IO9", ANY, { avoid: BOOT }),
+    p("IO10", ANY),
+    p("IO18", ["digital"], { avoid: "One of the chip's own USB pins." }),
+    p("IO19", ["digital"], { avoid: "One of the chip's own USB pins." }),
+    p("TX", ["uart-tx", "digital"], { avoid: "The chip's first serial port, where it prints as it starts." }),
+    p("RX", ["uart-rx", "digital"], { avoid: "The chip's first serial port, which programs can be loaded through." }),
+  ],
+  sources: [
+    {
+      title:
+        "Espressif, ESP32-C3-DevKitM-1 user guide: header tables J1 and J3 (IO0 to IO10, IO18, IO19, TX GPIO21 U0TXD, RX GPIO20 U0RXD), GPIO2, GPIO8 and GPIO9 are strapping pins, RGB LED driven by GPIO8",
+      url: "https://docs.espressif.com/projects/esp-dev-kits/en/latest/esp32c3/esp32-c3-devkitm-1/user_guide.html",
+      checked: "2026-12-31",
+    },
+    {
+      title:
+        "Espressif, ESP32-C3 series datasheet: boot configurations (GPIO2, GPIO8, GPIO9), ADC1 on GPIO0 to GPIO4, ADC2 on GPIO5 not operable on some revisions, GPIO18 and GPIO19 are USB by default, signals mapped to any pin through the GPIO matrix, six LED PWM channels",
+      url: "https://documentation.espressif.com/esp32-c3_datasheet_en.pdf",
+      checked: "2026-12-31",
+    },
+    {
+      title: "MicroPython, quick reference for the ESP32: PWM on all output-enabled pins, any output-capable pins for I2C, any GPIO for hardware UARTs",
+      url: "https://docs.micropython.org/en/latest/esp32/quickref.html",
+      checked: "2026-12-31",
+    },
+  ],
+};
+
+export const MODULES: ModulePins[] = [ARDUINO_NANO, ESP32_C3_DEVKITM_1];
 
 /** The pin table of a module, by its name in the library. Only an exact name: a Nano ESP32 is another board. */
 export const moduleOf = (defName: string | undefined): ModulePins | undefined => MODULES.find((m) => m.name === defName);

@@ -104,6 +104,22 @@ describe("the Pieces stage (#1081)", () => {
     expect(design()!.parts.length).toBeLessThan(before);
   });
 
+  it("takes an ESP32-C3 board as the brain, and hands out only its eight free pins (#1086)", async () => {
+    const user = userEvent.setup();
+    setup();
+    await user.click(screen.getByRole("tab", { name: "Pieces" }));
+    await user.click(await screen.findByRole("button", { name: /^ESP32-C3-DevKitM-1/ }));
+    expect(await screen.findByRole("article", { name: "ESP32-C3-DevKitM-1" })).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: /^Two DC motors \(DRV8833\)/ }));
+    const motors = await screen.findByRole("article", { name: "Two DC motors (DRV8833)" });
+    const pins = within(motors)
+      .getAllByText(/ IO\d+$/)
+      .map((e) => e.textContent!.split(" ").pop()!);
+    expect(pins.length).toBeGreaterThanOrEqual(4);
+    for (const name of pins) expect(["IO0", "IO1", "IO3", "IO4", "IO5", "IO6", "IO7", "IO10"]).toContain(name);
+    expect(screen.getByText(new RegExp(`${pins.length} of 8 used`))).toBeInTheDocument();
+  });
+
   it("saves the pins by name and a starter program once pieces are on pins (#1089)", async () => {
     const user = userEvent.setup();
     const saved: { name: string; text: Promise<string> }[] = [];
