@@ -316,6 +316,10 @@ Press 3. The board stands in your model as a step on the timeline, with a simple
 check that it fits its case, that a connector lines up with its opening and that screws meet their holes. The
 board's copper and silkscreen are drawn on its faces. Change the board and the model follows.
 
+To see the bare board, as the board house will make it, right-click the view (or open the view cube's menu) and
+untick **Show the board's components**. Every part steps aside and the copper and silkscreen are left. Tick it again
+to bring the parts back. It changes what you see, not the files you order.
+
 ![The sample board in the model, on its printed base](images/electronics-board-3d.png)
 
 ## Order it

@@ -14,6 +14,7 @@ import {
   type RowToggle,
 } from "@bettercad/ui";
 import { createStore } from "../state/store";
+import { componentBodies } from "./boardBits";
 import { earlierWarning, laterText, moveText, recoveredText, type MoveNote } from "./DeleteStepDialog";
 import {
   addCombine,
@@ -2011,6 +2012,8 @@ export function Editor({ active = true, model, share: shareToken, sample, robot,
     );
   };
   const anyHidden = parts.some((x) => x.hidden);
+  const boardBits = componentBodies(doc, parts);
+  const bare = boardBits.length > 0 && boardBits.every((id) => doc.looks[id]?.hidden);
   /** A component's ghost (`keep`: its bodies) and its right-click reference entries (`keep`: what it holds). */
   const ghostBodies = (ids: string[], on: boolean, name?: string) => isolate(ids, name, "ghost", ids, on);
   const referenceEntries = (keep: string[], name?: string): MenuEntry[] => {
@@ -3237,6 +3240,24 @@ export function Editor({ active = true, model, share: shareToken, sample, robot,
         keywords: "panel this part details collapse",
       },
       {
+        id: "view.board.components",
+        scope: "model",
+        label: "Show or hide the board's components",
+        group: "View",
+        icon: "pcb",
+        run: () => {
+          const ids = componentBodies(live.current.doc, live.current.parts);
+          setHidden(
+            ids,
+            ids.some((id) => !live.current.doc.looks[id]?.hidden),
+            "parts",
+            "the board's components",
+          );
+        },
+        when: () => componentBodies(live.current.doc, live.current.parts).length > 0,
+        keywords: "bare pcb circuit board electronics parts silkscreen copper jigsaw",
+      },
+      {
         id: "view.joints",
         scope: "model",
         label: "Show or hide joints",
@@ -3786,6 +3807,18 @@ export function Editor({ active = true, model, share: shareToken, sample, robot,
     { kind: "separator", id: "s-bed" },
     { id: "bed", label: "Show build volume", checked: showBed, multiple: true, onSelect: () => setShowBed(!showBed) },
     ...(anyHidden ? [{ id: "unhide-all", label: "Unhide all", icon: "eye" as const, onSelect: () => isolate(null) }] : []),
+    // The bare board (#1083): the board's components hidden, so its copper and silkscreen show as they will be made.
+    ...(boardBits.length
+      ? [
+          {
+            id: "bare-board",
+            label: "Show the board's components",
+            checked: !bare,
+            multiple: true,
+            onSelect: () => setHidden(boardBits, !bare, "parts", "the board's components"),
+          },
+        ]
+      : []),
     // Phones and tablets: the view bar's Full screen button lives here now.
     ...(coarse
       ? [{ id: "fullscreen", label: "Full screen", icon: "expand" as const, onSelect: () => void import("./fullscreen").then((m) => m.switchFullscreen(say)) }]
