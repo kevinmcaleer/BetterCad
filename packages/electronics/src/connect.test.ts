@@ -6,7 +6,7 @@ import { placePart } from "./edit";
 import { STARTER_BLOCKS } from "./library/blocks";
 import { emptyDesign } from "./model";
 import { netlist } from "./nets";
-import { ARDUINO_NANO, modulePin, moduleOf } from "./standards/modules";
+import { ARDUINO_NANO, ESP32_C3_DEVKITM_1, modulePin, moduleOf } from "./standards/modules";
 
 const spec = (id: string) => STARTER_BLOCKS.find((b) => b.id === id)!;
 /** A Pico on the left and a block on the right. */
@@ -258,6 +258,52 @@ describe("hooking a block up (#770)", () => {
       for (const name of named) expect(modulePin(ARDUINO_NANO, name), name).toBeDefined();
       expect(moduleOf("Arduino Nano ESP32")).toBeUndefined();
       for (const src of ARDUINO_NANO.sources) expect(src.url && src.checked).toBeTruthy();
+    });
+  });
+
+  describe("on an ESP32-C3-DevKitM-1, from its own pin table (#1086)", () => {
+    const FREE = ["IO0", "IO1", "IO3", "IO4", "IO5", "IO6", "IO7", "IO10"];
+    const espAnd = (id: string) => {
+      const esp = placePart(emptyDesign(), "sh1", lookup("esp32-c3-devkitm-1")!, { x: 0, y: 0 });
+      const placed = placeBlock(esp.design, "sh1", buildBlock(spec(id), lookup), [90, 40]);
+      return { d: placed.design, g: placed.design.sheets[0]!.groups![0]!, ref: esp.part.ref };
+    };
+    const pinsOf = (joined: string[], ref: string) => joined.filter((t) => t.includes(` to ${ref} `)).map((t) => t.split(" ").pop()!);
+
+    it("puts I2C on two free pins, with no level shifter asked for at 3.3 V", () => {
+      const { d, g, ref } = espAnd("qwiic");
+      const q = joinAll(d, "sh1", g.id);
+      const pins = pinsOf(
+        q.joined.filter((t) => /^S(DA|CL) /.test(t)),
+        ref,
+      );
+      expect(pins, JSON.stringify(q)).toHaveLength(2);
+      for (const name of pins) expect(FREE, name).toContain(name);
+    });
+
+    it("gives a motor driver's inputs to free pins, never a boot, USB or serial pin", () => {
+      const { d, g, ref } = espAnd("drv8833");
+      const q = joinAll(d, "sh1", g.id);
+      const pins = pinsOf(q.joined, ref);
+      expect(pins.length, JSON.stringify(q)).toBeGreaterThan(3);
+      for (const name of pins) expect(FREE, name).toContain(name);
+      expect(new Set(pins).size).toBe(pins.length);
+    });
+
+    it("puts an analogue signal on a pin of the first converter", () => {
+      const { d, g, ref } = espAnd("battery-monitor");
+      const q = joinAll(d, "sh1", g.id);
+      expect(pinsOf(q.joined, ref), JSON.stringify(q)).toEqual([expect.stringMatching(/^IO[0134]$/)]);
+    });
+
+    it("names every signal pin on the board's symbol, and says where each fact was read", () => {
+      const def = lookup("esp32-c3-devkitm-1")!;
+      const named = def.symbol.pins.filter((x) => /^(IO\d+|TX|RX)$/.test(x.name)).map((x) => x.name);
+      expect(named.length).toBe(15);
+      for (const name of named) expect(modulePin(ESP32_C3_DEVKITM_1, name), name).toBeDefined();
+      expect(ESP32_C3_DEVKITM_1.pins.filter((x) => !x.avoid).map((x) => x.name)).toEqual(FREE);
+      expect(ESP32_C3_DEVKITM_1.sources.length).toBe(3);
+      for (const src of ESP32_C3_DEVKITM_1.sources) expect(src.url && src.checked).toBeTruthy();
     });
   });
 });

@@ -3,6 +3,7 @@
  * module; its lines are the block's connection points, each with what it is joined to. Nothing here changes how a
  * design is kept: the schematic is still the design, and this is another way to look at it.
  */
+import { modulePin, moduleOf } from "./standards/modules";
 import { ampsPoints, ampsText } from "./amps";
 import { speaksOf } from "./connect";
 import type { BlockSpec } from "./blocks";
@@ -209,8 +210,11 @@ export function pinsOf(pieces: Piece[], d: ElectronicsDesign): { used: PinUse[];
   for (const m of pieces) {
     if (m.kind !== "module") continue;
     const def = d.defs[d.parts.find((p) => p.id === m.id)?.def ?? ""];
-    total += def?.symbol.pins.filter((p) => isIo(p.name)).length ?? 0;
-    for (const l of m.gives) if (isIo(l.name)) used.push({ module: m.tag, pin: l.name, use: l.to });
+    // A module with a pin table of its own (#1086) counts the pins that table hands out; others, the pins named GPIO.
+    const table = moduleOf(def?.name);
+    const io = (name: string) => (table ? !!modulePin(table, name) : isIo(name));
+    total += table ? table.pins.filter((p) => !p.avoid).length : (def?.symbol.pins.filter((p) => isIo(p.name)).length ?? 0);
+    for (const l of m.gives) if (io(l.name)) used.push({ module: m.tag, pin: l.name, use: l.to });
   }
   return { used, total };
 }
