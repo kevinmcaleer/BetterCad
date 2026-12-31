@@ -8,6 +8,7 @@ import {
   packageOf,
   padsOfPin,
   rectOutline,
+  type BlockCopper,
   type Board,
   type ElectronicsDesign,
   type FootprintDef,
@@ -253,8 +254,24 @@ export function applyChanges(d: ElectronicsDesign, changes: Change[], nl: Netlis
   // New parts of one schematic group land together, as one cluster (#774).
   const adds = changes.flatMap((c) => (c.kind === "add-part" ? [c.part] : []));
   const cl = clusters(d, adds, nl);
+  // A piece that carries its own tracks (#1087) is set down whole: its copper lands with its parts, each track on
+  // the net its pin is on here. Those parts are then left as they are, not turned to face the edge.
+  const whole = new Set<Id>();
   const land = (item: Cluster, x1: number, y1: number) => {
-    for (const at of item.placements) board.placements.push({ ...at, x: round(at.x + x1 - item.box.x1), y: round(at.y + y1 - item.box.y1) });
+    const dx = x1 - item.box.x1;
+    const dy = y1 - item.box.y1;
+    for (const at of item.placements) board.placements.push({ ...at, x: round(at.x + dx), y: round(at.y + dy) });
+    if (!item.copper) return;
+    const move = (p: P2): P2 => [round(p[0] + dx), round(p[1] + dy)];
+    for (const t of item.copper.tracks) {
+      const net = nl.of.get(t.pin);
+      if (net) board.tracks.push({ id: eid("tr"), net, layer: t.layer, width: t.width, pts: t.pts.map(move), ...(t.arcs ? { arcs: [...t.arcs] } : {}) });
+    }
+    for (const v of item.copper.vias) {
+      const net = nl.of.get(v.pin);
+      if (net) board.vias.push({ id: eid("vi"), net, x: round(v.x + dx), y: round(v.y + dy), diameter: v.diameter, drill: v.drill });
+    }
+    for (const at of item.placements) whole.add(at.part);
   };
   const parked: Cluster[] = [];
   if (made && cl.length) {
@@ -311,7 +328,7 @@ export function applyChanges(d: ElectronicsDesign, changes: Change[], nl: Netlis
   }
   // What landed on the board, not what is parked beside it, turns to face the edge it is near.
   const gone = new Set(parked.flatMap((c) => c.placements.map((p) => p.part)));
-  faceOut(d, board, new Set(adds.filter((id) => !gone.has(id))));
+  faceOut(d, board, new Set(adds.filter((id) => !gone.has(id) && !whole.has(id))));
   const edge = outlineBox(board);
   // Rows start to the right of the board and of anything already parked there.
   let left = edge.x2 + 5;
@@ -537,6 +554,8 @@ interface Cluster {
   /** Placements round the cluster's own origin. */
   placements: Placement[];
   box: Box;
+  /** The piece's own tracks, in the placements' millimetres, when its layout guide places every one of its parts. */
+  copper?: BlockCopper;
 }
 
 /**
@@ -604,7 +623,10 @@ export function clusters(d: ElectronicsDesign, ids: Id[], nl?: Netlist): Cluster
     }
     // Room above for the group's name.
     if (g) box.y2 += 2;
-    out.push({ ...(g ? { name: g.name } : {}), placements, box, first: items[0]!.part.ref });
+    // Its own copper comes too, when the guide placed every part of the piece and all of them are new to the board.
+    const all =
+      g?.block?.copper && guide && items.every((it) => guide[it.part.id]) && g.block.copper.tracks.every((t) => guide[t.pin.slice(0, t.pin.indexOf(":"))]);
+    out.push({ ...(g ? { name: g.name } : {}), placements, box, first: items[0]!.part.ref, ...(all ? { copper: g!.block!.copper } : {}) });
   }
   return out.sort((a, b) => byRef(a.first, b.first)).map(({ first: _f, ...c }) => c);
 }
