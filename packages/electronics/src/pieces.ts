@@ -261,6 +261,11 @@ export function suppliesFor(point: Pick<PieceLine, "what" | "kind" | "amps">, sp
     .filter((x) => !!x.out)
     // A source (USB, a battery) before a regulator, which needs feeding itself.
     .map((x) => ({ ...x, source: !x.s.points.some((p) => p.kind === "power-in"), gives: x.out!.amps }));
+  // A battery socket's 3 to 4.2 V is a cell's own range: the piece whose output is that same range (the charger) is
+  // made for it, where a regulator that happens to sit inside the range (3.3 V) is not.
+  const span = need[1] - need[0] > 0.2;
+  const made = span ? fits.filter((x) => Math.abs(voltRange(x.out!.volts)![0] - need[0]) < 0.06 && Math.abs(voltRange(x.out!.volts)![1] - need[1]) < 0.06) : [];
+  if (made.length) return made.slice(0, limit).map((x) => ({ id: x.s.id, name: x.s.name }));
   // A piece that says how much it gives must give enough; a source that does not say (a battery pack) is kept.
   const enough = fits.filter((x) => (x.gives === undefined ? x.source : x.gives >= asked));
   // When nothing gives enough, the strongest is still the way on: Power then says by how much it falls short.

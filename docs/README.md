@@ -36,6 +36,7 @@ The [course outline](course-outline.md) lists every lesson. The ones written out
 - [Your first board](lessons/your-first-board.md)
 - [Build a robot board from blocks](lessons/robot-board-from-blocks.md)
 - [Make a motor shield for an Uno](lessons/make-a-motor-shield.md)
+- [Build a two-wheel robot board from pieces](lessons/two-wheel-robot-from-pieces.md)
 
 ## Working on BetterCad
 

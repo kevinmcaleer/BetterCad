@@ -49,6 +49,23 @@ describe("Settings dialog", () => {
     expect(await screen.findByRole("status")).toHaveTextContent("Saved.");
     expect(sessionStorage.getItem("bettercad.ai.key.anthropic")).toBe("sk-ant-test");
     expect(screen.getByText(/Sign in to keep the key with your kevsrobots account/)).toBeInTheDocument();
+    // Signed out, only the browser's two places are offered (#1096).
+    expect(screen.queryByLabelText(/Save it to my kevsrobots account/)).toBeNull();
+  });
+
+  it("has a switch for whether Jigsaw can use the key, once there is one (#1096)", async () => {
+    setup();
+    await screen.findByLabelText("Key");
+    expect(screen.queryByLabelText("Jigsaw can use this key")).toBeNull();
+    await userEvent.type(screen.getByLabelText("Key"), "sk-ant-test");
+    await userEvent.click(screen.getByLabelText("I'm 18 or older"));
+    await userEvent.click(screen.getByRole("button", { name: "Save" }));
+    const jigsaw = await screen.findByLabelText("Jigsaw can use this key");
+    expect(jigsaw).not.toBeChecked();
+    await userEvent.click(jigsaw);
+    expect(localStorage.getItem("bettercad.ai.guest.jigsaw")).toBe("yes");
+    await userEvent.click(jigsaw);
+    expect(localStorage.getItem("bettercad.ai.guest.jigsaw")).toBe("no");
   });
 
   it("saves the key to your kevsrobots account when you're signed in", async () => {

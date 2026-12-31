@@ -55,6 +55,7 @@ test("Jigsaw's front door opens on the Pieces stage, and Open in BetterCad bring
   await page.goto("/#/jigsaw");
   await expect(page.getByRole("region", { name: "Pieces" })).toBeVisible({ timeout: 30_000 });
   await expect(page.getByText("Jigsaw", { exact: true })).toBeVisible();
+  await expect(page).toHaveTitle(/ · Jigsaw$/);
   await expect(page.getByRole("tablist", { name: "Tool tabs" }).getByRole("tab")).toHaveText(["Electronics"]);
   await axe(page);
   await page.getByRole("button", { name: "Open in BetterCad" }).click();

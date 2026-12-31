@@ -103,4 +103,46 @@ describe("the Pieces stage (#1081)", () => {
     expect(screen.queryByRole("article", { name: "Two DC motors (DRV8833)" })).not.toBeInTheDocument();
     expect(design()!.parts.length).toBeLessThan(before);
   });
+
+  it("saves the pins by name and a starter program once pieces are on pins (#1089)", async () => {
+    const user = userEvent.setup();
+    const saved: { name: string; text: Promise<string> }[] = [];
+    const make = vi.fn((b: Blob) => {
+      saved.push({
+        name: "",
+        text: new Promise((done) => {
+          const r = new FileReader();
+          r.onload = () => done(String(r.result));
+          r.readAsText(b);
+        }),
+      });
+      return "blob:x";
+    });
+    Object.assign(URL, { createObjectURL: make, revokeObjectURL: vi.fn() });
+    const click = vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(function (this: HTMLAnchorElement) {
+      saved.at(-1)!.name = this.download;
+    });
+    setup();
+    await user.click(screen.getByRole("tab", { name: "Pieces" }));
+    await user.click(await screen.findByRole("button", { name: "Add a Raspberry Pi Pico 2" }));
+    expect(screen.queryByRole("button", { name: "Save pins.py" })).not.toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: /^Two DC motors \(DRV8833\)/ }));
+    await user.click(await screen.findByRole("button", { name: "Save pins.py" }));
+    expect(await screen.findByText(/^Saved pins\.py with \d+ pins by name\./)).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Save a starter program" }));
+    expect(await screen.findByText(/^Saved main\.py\./)).toBeInTheDocument();
+    expect(saved.map((f) => f.name)).toEqual(["pins.py", "main.py"]);
+    expect(await saved[0]!.text).toMatch(/^MD1_AIN1 = \d+$/m);
+    expect(await saved[1]!.text).toContain("def md1_drv8833(speed=0.5, seconds=1):");
+    click.mockRestore();
+  });
+
+  it("offers the robot made from pieces while the stage is empty (#1092)", async () => {
+    const user = userEvent.setup();
+    const onSample = vi.fn();
+    render(<ElectronicsView design={undefined} edit={() => {}} onSample={onSample} />);
+    await user.click(screen.getByRole("tab", { name: "Pieces" }));
+    await user.click(await screen.findByRole("button", { name: "Open a robot made from pieces" }));
+    expect(onSample).toHaveBeenCalledWith("robot-blocks");
+  });
 });

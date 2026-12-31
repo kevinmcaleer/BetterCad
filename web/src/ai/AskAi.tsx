@@ -14,6 +14,7 @@ import { Button, ESC, Icon, IconButton, useEscape } from "@bettercad/ui";
 import type { ModelDoc } from "@bettercad/kernel/document";
 import { AiError, ask, keyProblem, providerInfo, type Picture } from "./providers";
 import { readSettings } from "./settings";
+import { guestAnswer, keepGuestAnswer } from "./guest";
 import { AiSetup, useSavedKeys, type AccountKeys } from "./AiSetup";
 import { describeModel, runTool, type AiCard, type SketchSolver } from "./tools";
 import { AiCardView } from "./AiCards";
@@ -150,30 +151,20 @@ async function layOutInWorker(design: ElectronicsDesign, signal: AbortSignal): P
   });
 }
 
-const guestKey = (guest: string) => `bettercad.ai.guest.${guest.toLowerCase()}`;
-const guestOk = (guest: string) => {
-  try {
-    return localStorage.getItem(guestKey(guest)) === "yes";
-  } catch {
-    return false;
-  }
-};
-const keepGuestOk = (guest: string) => {
-  try {
-    localStorage.setItem(guestKey(guest), "yes");
-  } catch {
-    // Private mode: it asks again next time.
-  }
-};
-
 export function AskAi(p: AskAiProps) {
   const [settings, setSettings] = useState(readSettings);
   const [setup, setSetup] = useState(() => !settings.key || !settings.adult);
   // A key set up here, in the guest app, is one you chose for it; one found waiting is BetterCad's, so ask first.
-  const [okHere, setOkHere] = useState(() => !p.guest || setup || guestOk(p.guest));
+  const [okHere, setOkHere] = useState(() => !p.guest || setup || guestAnswer(p.guest) === "yes");
+  const [refused, setRefused] = useState(() => !!p.guest && guestAnswer(p.guest) === "no");
   const allowHere = () => {
-    if (p.guest) keepGuestOk(p.guest);
+    if (p.guest) keepGuestAnswer(p.guest, "yes");
     setOkHere(true);
+  };
+  const refuseHere = () => {
+    if (p.guest) keepGuestAnswer(p.guest, "no");
+    setRefused(true);
+    p.onClose();
   };
   const [notice, setNotice] = useState<string | null>(null);
   const [entries, setEntries] = useState<Entry[]>([]);
@@ -508,12 +499,14 @@ export function AskAi(p: AskAiProps) {
       ) : !okHere ? (
         <div className="bc-ai-setup" role="group" aria-label={`Use your saved AI key in ${p.guest}`}>
           <p className="bc-ai-hint">
-            You saved an AI key for BetterCad. {p.guest} can use the same key: your questions and your board go straight from this browser to the AI you picked,
-            and you pay your AI provider for what you use.
+            {refused
+              ? `You chose not to use your saved AI key in ${p.guest}. You can change that here, or in Settings.`
+              : `You saved an AI key for BetterCad. ${p.guest} can use the same key: your questions and your board go straight from this browser to the AI you picked, and you pay your AI provider for what you use.`}
           </p>
           <div className="bc-ai-foot">
             <Button variant="primary" label="Use my saved key" onClick={allowHere} />
-            <Button label="Not now" onClick={p.onClose} />
+            {!refused && <Button label={`Never in ${p.guest}`} title="Remember this on this device. Settings can change it." onClick={refuseHere} />}
+            <Button label={refused ? "Close" : "Not now"} onClick={p.onClose} />
           </div>
         </div>
       ) : (

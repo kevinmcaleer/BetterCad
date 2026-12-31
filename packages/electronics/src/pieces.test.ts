@@ -80,6 +80,8 @@ describe("a design as pieces (#1081)", () => {
     expect(five).toContain("boost-5v");
     expect(five).not.toContain("reg-3v3-linear");
     expect(suppliesFor({ kind: "signal-in", what: "" }, STARTER_BLOCKS)).toEqual([]);
+    // A battery socket's range is a cell's: the charger is made for it, a 3.3 V regulator is not.
+    expect(suppliesFor({ kind: "power-in", what: "3 to 4.2 V", amps: 2 }, STARTER_BLOCKS).map((x) => x.id)).toEqual(["lipo-charger"]);
   });
 
   it("offers supplies that give enough current, a source before a regulator", () => {
