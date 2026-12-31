@@ -2,7 +2,9 @@ import { defineConfig, devices } from "@playwright/test";
 
 export default defineConfig({
   testDir: "./e2e",
-  timeout: 30_000,
+  // The limit covers a test's set-up too. On a slow CI runner, opening the browser context alone has passed 30 s
+  // ("Test timeout of 30000ms exceeded while setting up context", PR #1101; the same on #1025), so CI gets 60 s.
+  timeout: process.env.CI ? 60_000 : 30_000,
   // Tests are independent, so CI shards split them one by one rather than file by file, and the shards finish
   // together. Workers stay at Playwright's default (half the cores): four on a 4-core runner starved the software
   // WebGL renderer, and a save's thumbnail outran its 5 s wait.
