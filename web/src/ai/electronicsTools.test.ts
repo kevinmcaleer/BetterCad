@@ -230,7 +230,7 @@ describe("Ask AI builds a board to a standard, all the way to a laid-out board (
     expect(list.result.split("\n").length).toBeGreaterThanOrEqual(16);
     expect(list.result).toMatch(/^Missing I2C pull-ups: (fine\.|FOUND\.)/m);
     expect(list.result).toMatch(/^Motor current sharing a thin ground with the logic: the rules found nothing, and the rest is for you to judge\./m);
-    expect(list.note).toMatch(/^Went through 16 common mistakes: \d+ found, \d+ to judge/);
+    expect(list.note).toMatch(/^Went through 17 common mistakes: \d+ found, \d+ to judge/);
     expect(ELECTRONICS_PROMPT).toMatch(/Then check_mistakes/);
   });
 

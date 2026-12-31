@@ -65,4 +65,21 @@ describe("the rules check on circuit blocks (#771)", () => {
     expect(check(d).some((r) => r.rule === "i2c-pullups" && /QW1\.SDA has 3 pull-up resistors/.test(r.text))).toBe(true);
     expect(check(d).some((r) => r.rule === "net-two-names")).toBe(false);
   });
+
+  it("says when two pieces on one I2C bus share an address, and not when their addresses differ (#1082)", () => {
+    let d = place(emptyDesign(), "imu-module", [0, 0]);
+    d = place(d, "oled-display", [200, 0]);
+    d = joinPoint(d, "sh1", pointAt(d, 1, "SDA"), pointAt(d, 0, "SDA"));
+    expect(check(d).filter((r) => r.rule === "i2c-address")).toEqual([]);
+    d = place(d, "imu-module", [400, 0]);
+    // Not yet on the bus: nothing to say.
+    expect(check(d).filter((r) => r.rule === "i2c-address")).toEqual([]);
+    d = joinPoint(d, "sh1", pointAt(d, 2, "SDA"), pointAt(d, 0, "SDA"));
+    const clash = check(d).filter((r) => r.rule === "i2c-address");
+    expect(clash).toHaveLength(1);
+    expect(clash[0]!.level).toBe("error");
+    expect(clash[0]!.text).toBe(
+      "Motion sensor (MPU-6050 module) (IMU1) and Motion sensor (MPU-6050 module) (IMU2) share the I2C address 0x68 on one bus, so your program cannot tell them apart.",
+    );
+  });
 });

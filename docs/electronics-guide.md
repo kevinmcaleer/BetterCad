@@ -294,6 +294,9 @@ In the PCB view, choose **Silkscreen** on the toolbar. It writes the printed wor
 - **Label the pins** prints what is on each pin beside every header, socket and terminal: "5V", "GND", "S1".
 - **Name the pieces** prints each piece's name by its parts.
 - **Add the name** prints the board's name and version in a corner.
+- **Add a QR code** prints a code for the link you type, such as your project's page, so a phone can open it from
+  the board. It goes in a clear place on top, or underneath when the top is full. Keep the link short: a longer link
+  makes a bigger code.
 - **Tidy** moves any text that sits on a pad, a hole, the edge or other text to the nearest clear place.
 
 Each is one step to undo, and making labels again replaces the last ones. **Take them off** removes what was written

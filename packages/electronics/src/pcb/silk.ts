@@ -290,6 +290,37 @@ export function labelBoard(d: ElectronicsDesign, name: string, version = "", nl:
 }
 
 /**
+ * A clear place for a box of ink w by h mm on one side's silkscreen (#1084): its bottom left corner, or null when the
+ * board has no room. The corners come first, then a sweep in from the bottom left, 1 mm at a time.
+ */
+export function freeSpot(
+  d: ElectronicsDesign,
+  w: number,
+  h: number,
+  side: "top" | "bottom" = "top",
+  nl: Netlist = netlist(d),
+): { x: number; y: number } | null {
+  if (!d.board) return null;
+  const g = ground(d, boardPads(d, nl), side);
+  const texts = d.board.texts.filter((t) => t.layer === `silk-${side}`).map(textBox);
+  const e = outlineBox(d.board);
+  const m = 1;
+  const clear = (x: number, y: number) => {
+    const b: Box = { x1: x, y1: y, x2: x + w, y2: y + h };
+    return g.inside(b) && !g.solid.some((s) => hits(b, s, CLEAR)) && !texts.some((t) => hits(b, t, CLEAR));
+  };
+  const spots: [number, number][] = [
+    [e.x2 - m - w, e.y1 + m],
+    [e.x1 + m, e.y1 + m],
+    [e.x2 - m - w, e.y2 - m - h],
+    [e.x1 + m, e.y2 - m - h],
+  ];
+  for (let y = e.y1 + m; y + h <= e.y2 - m; y += 1) for (let x = e.x1 + m; x + w <= e.x2 - m; x += 1) spots.push([x, y]);
+  const at = spots.find(([x, y]) => clear(x, y));
+  return at ? { x: round(at[0]), y: round(at[1]) } : null;
+}
+
+/**
  * Tidy (#1084): each silkscreen text that sits on a pad, a hole, the edge or another text is slid to the nearest
  * clear place within 5 mm. `moved` are the ones that moved; `stuck` found nowhere and stay where they were.
  */

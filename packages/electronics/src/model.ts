@@ -390,6 +390,8 @@ export interface BlockPoint {
   kind: PointKind;
   /** What a signal point speaks (#1082). Points placed before it have none, and are read by their names. */
   speaks?: Speaks;
+  /** The I2C address the piece answers to, on its SDA point: "0x68" (#1082). */
+  address?: string;
   /** "3.3 V", "6 to 10 V". */
   volts?: string;
   /** What it is for, in a few words. */

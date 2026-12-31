@@ -53,6 +53,13 @@ export const MISTAKES: Mistake[] = [
     fix: "Add one pair of pull-up resistors to 3.3 V on SDA and SCL. One pair for the whole bus.",
   },
   {
+    id: "i2c-address",
+    name: "Two I2C parts with one address",
+    why: "Every part on an I2C bus needs its own address. Two with the same one both answer at once, and neither can be read.",
+    found: [{ by: "schematic", rules: ["i2c-address"] }],
+    fix: "Put one of them on the microcontroller's other I2C bus, or change one part's address with its address pin.",
+  },
+  {
     id: "floating-inputs",
     name: "Floating inputs and enable pins",
     why: "An input joined to nothing picks up noise, so an enable or sleep pin left open turns its chip on and off at random.",
