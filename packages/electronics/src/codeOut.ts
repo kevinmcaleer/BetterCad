@@ -1,12 +1,14 @@
 import { pointsJoined } from "./points";
 import { netAt, netlist, type Netlist } from "./nets";
 import type { ElectronicsDesign } from "./model";
+import { moduleOf, modulePin } from "./standards/modules";
 
 /**
  * Code out (#1089): the pins of every piece by name, and a short MicroPython starter for each piece BetterCad knows
  * how to drive. It reads the same joins the Pieces stage shows, so the code always matches the board.
  *
  * Pin numbers are the microcontroller's GPIO numbers, which is what MicroPython's Pin() takes on a Pico and an ESP32.
+ * A board that prints other names on its pins (an Arduino Nano ESP32's "D2") gives the number from its pin table.
  */
 export interface CodeOut {
   /** pins.py: one constant for each piece point that is on a GPIO pin. */
@@ -43,6 +45,15 @@ function find(d: ElectronicsDesign, nl: Netlist): { found: Found[]; left: string
   const nets = new Map(nl.nets.map((n) => [n.name, n]));
   const found: Found[] = [];
   const left: string[] = [];
+  // The GPIO number of a pin: in its name ("GPIO5", "IO5"), or in its board's pin table.
+  const tableOf = new Map(d.parts.map((part) => [part.id, moduleOf(d.defs[part.def]?.name)]));
+  const numberOf = (x: { part: string; name: string }): number | undefined => {
+    const m = GPIO.exec(x.name);
+    if (m) return Number(m[1]);
+    const table = tableOf.get(x.part);
+    const pin = modulePin(table, x.name);
+    return pin && table?.gpio?.[pin.name];
+  };
   for (const sheet of d.sheets) {
     const inside = new Set<string>();
     for (const g of sheet.groups ?? []) if (g.block) for (const y of sheet.symbols) if (g.members.includes(y.id)) inside.add(y.part);
@@ -52,8 +63,8 @@ function find(d: ElectronicsDesign, nl: Netlist): { found: Found[]; left: string
       for (const { point: p, at, joined } of pointsJoined(sheet, g)) {
         if (!SIGNAL.has(p.kind)) continue;
         const net = joined ? nets.get(netAt(nl, sheet.id, at) ?? "") : undefined;
-        const gpio = net?.pins.map((x) => (inside.has(x.part) ? null : GPIO.exec(x.name))).find((m) => m);
-        if (gpio) f.pin[p.name] = Number(gpio[1]);
+        const gpio = net?.pins.map((x) => (inside.has(x.part) ? undefined : numberOf(x))).find((n) => n !== undefined);
+        if (gpio !== undefined) f.pin[p.name] = gpio;
         else if (p.required) left.push(`${g.name} (${g.block.tag}) ${p.name}`);
       }
       found.push(f);

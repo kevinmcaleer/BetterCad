@@ -296,6 +296,19 @@ export function speaksOf(point: Pick<BlockPoint, "name" | "note" | "speaks">): S
   return /PWM/i.test(words) && !/servo/i.test(words) ? "pwm-in" : undefined;
 }
 
+/**
+ * A board that prints SPI's roles on its pins ("D11/COPI", "D12/CIPO", "D13/SCK") gives each line its own pin: a
+ * piece's data in is the controller's data out, and the pin printed CS carries no clock or data. A pin with no role in
+ * its name can take any line.
+ */
+function spiRoleFits(pinName: string, speaks: Speaks | undefined): boolean {
+  const role = /\/(SCK|COPI|CIPO|MOSI|MISO|CS|SS)\b/i.exec(pinName)?.[1]?.toUpperCase();
+  if (!role) return true;
+  if (speaks === "spi-sck") return role === "SCK";
+  if (speaks === "spi-sdi") return role === "COPI" || role === "MOSI";
+  return speaks === "spi-sdo" && (role === "CIPO" || role === "MISO");
+}
+
 /** What a signal point asks of the microcontroller pin it joins: a job from a standard's pin table. Serial crosses. */
 export function signalJob(point: Pick<BlockPoint, "name" | "note" | "speaks">): PinJob {
   const s = speaksOf(point);
@@ -500,6 +513,7 @@ export function joinAll(
         }
         const mp = modulePin(mod, t.name);
         named = mod.name;
+        if (spi && !spiRoleFits(t.name, speaks)) return false;
         return can(mp, job) && !(pwm && servos && mp?.loses?.when === "servos");
       }
       if (!def || n === null) return false;

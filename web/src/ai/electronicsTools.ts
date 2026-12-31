@@ -64,6 +64,8 @@ export const MODULES: Record<string, string> = {
   "pico-2-w": "Raspberry Pi Pico 2 W",
   // Wifi and Bluetooth with eight free pins, from its own pin table (#1086).
   "esp32-c3-devkitm-1": "ESP32-C3-DevKitM-1",
+  // The Nano's shape with wifi and Bluetooth, 22 free pins, from its own pin table (#1086).
+  "arduino-nano-esp32": "Arduino Nano ESP32",
 };
 
 export const ELECTRONICS_TOOLS: AiTool[] = [
@@ -743,7 +745,7 @@ function run(doc: ModelDoc, name: string, a: Record<string, unknown>, pack: Libr
       };
       return done(
         placed.design,
-        `Placed ${placed.part.ref} (${MODULES[id]}). Its pins are named ${placed.part.ref}.${id.startsWith("esp32") ? "IO0" : "GPIO0"} and so on: call get_circuit for the list.`,
+        `Placed ${placed.part.ref} (${MODULES[id]}). Its pins are named ${placed.part.ref}.${id.startsWith("esp32") ? "IO0" : id.startsWith("arduino") ? "D2" : "GPIO0"} and so on: call get_circuit for the list.`,
         `Placed a ${MODULES[id]}.`,
       );
     }
@@ -975,7 +977,7 @@ How it works:
 - Build from blocks (list_blocks) first: each is a circuit checked against its datasheet. Each block has a tag (MD1) and connection points (MD1.VM). Ground joins by itself.
 - When no block gives what the request needs, call find_parts, place the part with place_part, and wire each of its pins with wire: to GND, to a supply by name (3V3, 5V) or a block's point, or to a free microcontroller pin from get_circuit. An LED needs a resistor in series; a button needs a pull-up resistor or a pin with one inside.
 - If nothing in the library gives it either, build what you can and say plainly what is missing.
-- The microcontroller: a module (place_module: the Raspberry Pi Pico family, or the ESP32-C3-DevKitM-1 when the person asks for an ESP32) has its own USB socket, Boot button and supply. The ESP32-C3 board has wifi and Bluetooth but only eight free pins (IO0, IO1, IO3 to IO7, IO10), all 3.3 V: count the pins the request needs before choosing it, and say so if it will not fit. Power it by joining a 5 V supply to its 5V pin. When the person names a chip (RP2350, RP2040), or wants USB-C on the board to program it, or Boot and Reset buttons of their own, place its core block instead (rp2350a-core, rp2350b-core, rp2040-core): it holds the chip, flash, crystal, USB resistors and the Boot and Reset buttons. Join a USB-C block's D+ and D- to it and feed its 3V3 from a 3.3 V regulator. Add the psram block if they want more memory.
+- The microcontroller: a module (place_module: the Raspberry Pi Pico family, or the ESP32-C3-DevKitM-1 or the Arduino Nano ESP32 when the person asks for an ESP32) has its own USB socket, Boot button and supply. The Arduino Nano ESP32 has wifi and Bluetooth and 22 free 3.3 V pins (D0 to D13, A0 to A7; I2C on A4 and A5), which suits a robot with more to join than the ESP32-C3 board can take; its VIN pin needs 6 to 21 V, so join a battery of that range to VIN, never a 5 V supply, and leave its boot pins B0 and B1 alone. The ESP32-C3 board has wifi and Bluetooth but only eight free pins (IO0, IO1, IO3 to IO7, IO10), all 3.3 V: count the pins the request needs before choosing it, and say so if it will not fit. Power it by joining a 5 V supply to its 5V pin. When the person names a chip (RP2350, RP2040), or wants USB-C on the board to program it, or Boot and Reset buttons of their own, place its core block instead (rp2350a-core, rp2350b-core, rp2040-core): it holds the chip, flash, crystal, USB resistors and the Boot and Reset buttons. Join a USB-C block's D+ and D- to it and feed its 3V3 from a 3.3 V regulator. Add the psram block if they want more memory.
 - Power a Raspberry Pi Pico module by joining a 5 V supply to its VSYS pin, never to 3V3.
 - Never join a point that gives more than 3.3 V to a GPIO pin of a Pico, an ESP32 board, or a bare RP2040 or RP2350. Supplies go to supplies: a 5 V point to a 5 V supply. wire refuses to join two different supplies.
 

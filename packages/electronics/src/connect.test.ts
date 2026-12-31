@@ -6,7 +6,7 @@ import { placePart } from "./edit";
 import { STARTER_BLOCKS } from "./library/blocks";
 import { emptyDesign } from "./model";
 import { netlist } from "./nets";
-import { ARDUINO_NANO, ESP32_C3_DEVKITM_1, modulePin, moduleOf } from "./standards/modules";
+import { ARDUINO_NANO, ARDUINO_NANO_ESP32, ESP32_C3_DEVKITM_1, modulePin, moduleOf } from "./standards/modules";
 
 const spec = (id: string) => STARTER_BLOCKS.find((b) => b.id === id)!;
 /** A Pico on the left and a block on the right. */
@@ -256,7 +256,7 @@ describe("hooking a block up (#770)", () => {
       const named = def.symbol.pins.filter((x) => /^[AD]\d/.test(x.name)).map((x) => x.name);
       expect(named.length).toBe(22);
       for (const name of named) expect(modulePin(ARDUINO_NANO, name), name).toBeDefined();
-      expect(moduleOf("Arduino Nano ESP32")).toBeUndefined();
+      expect(moduleOf("Arduino Nano Every")).toBeUndefined();
       for (const src of ARDUINO_NANO.sources) expect(src.url && src.checked).toBeTruthy();
     });
   });
@@ -304,6 +304,70 @@ describe("hooking a block up (#770)", () => {
       expect(ESP32_C3_DEVKITM_1.pins.filter((x) => !x.avoid).map((x) => x.name)).toEqual(FREE);
       expect(ESP32_C3_DEVKITM_1.sources.length).toBe(3);
       for (const src of ESP32_C3_DEVKITM_1.sources) expect(src.url && src.checked).toBeTruthy();
+    });
+  });
+
+  describe("on an Arduino Nano ESP32, from its own pin table (#1086)", () => {
+    const nanoEspAnd = (id: string) => {
+      const esp = placePart(emptyDesign(), "sh1", lookup("arduino-nano-esp32")!, { x: 0, y: 0 });
+      const placed = placeBlock(esp.design, "sh1", buildBlock(spec(id), lookup), [90, 40]);
+      return { d: placed.design, g: placed.design.sheets[0]!.groups![0]!, ref: esp.part.ref };
+    };
+    const pinsOf = (joined: string[], ref: string) => joined.filter((t) => t.includes(` to ${ref} `)).map((t) => t.split(" ").pop()!);
+
+    it("puts I2C on A4 and A5, with no level shifter asked for at 3.3 V", () => {
+      const { d, g, ref } = nanoEspAnd("qwiic");
+      const q = joinAll(d, "sh1", g.id);
+      const pins = pinsOf(
+        q.joined.filter((t) => /^S(DA|CL) /.test(t)),
+        ref,
+      );
+      expect(pins.map((x) => x.split("/")[0]).sort(), q.joined.join("; ")).toEqual(["SCL", "SDA"]);
+      expect(q.left.filter((x) => /shifter/.test(x.why ?? ""))).toEqual([]);
+    });
+
+    it("gives a motor driver's inputs to free pins, never a boot pin", () => {
+      const { d, g, ref } = nanoEspAnd("drv8833");
+      const q = joinAll(d, "sh1", g.id);
+      const pins = pinsOf(q.joined, ref);
+      expect(pins.length, q.joined.join("; ")).toBeGreaterThan(3);
+      for (const name of pins) {
+        const pin = modulePin(ARDUINO_NANO_ESP32, name)!;
+        expect(pin, name).toBeDefined();
+        expect(pin.avoid, name).toBeUndefined();
+      }
+      expect(new Set(pins).size).toBe(pins.length);
+    });
+
+    it("puts an analogue signal on an analogue pin", () => {
+      const { d, g, ref } = nanoEspAnd("battery-monitor");
+      const q = joinAll(d, "sh1", g.id);
+      const adc = pinsOf(q.joined, ref);
+      expect(adc, q.joined.join("; ")).toHaveLength(1);
+      expect(modulePin(ARDUINO_NANO_ESP32, adc[0]!)!.jobs).toContain("analogue-in");
+    });
+
+    it("puts each SPI line on the pin printed for it: data in to COPI, data out to CIPO", () => {
+      const { d, g, ref } = nanoEspAnd("spi-header");
+      const q = joinAll(d, "sh1", g.id);
+      const to = Object.fromEntries(q.joined.filter((t) => t.includes(` to ${ref} `)).map((t) => [t.split(" ")[0]!, t.split(" ").pop()!]));
+      expect(to, q.joined.join("; ")).toMatchObject({ SCK: "D13/SCK", SDI: "D11/COPI", SDO: "D12/CIPO" });
+      expect(modulePin(ARDUINO_NANO_ESP32, to.CS!)!.avoid).toBeUndefined();
+    });
+
+    it("names every signal pin on the board's symbol, keeps the boot pins back, and says where each fact was read", () => {
+      const def = lookup("arduino-nano-esp32")!;
+      const named = def.symbol.pins.filter((x) => /^([AD]\d|SDA|SCL|B[01])/.test(x.name)).map((x) => x.name);
+      expect(named.length).toBe(24);
+      for (const name of named) expect(modulePin(ARDUINO_NANO_ESP32, name), name).toBeDefined();
+      expect(ARDUINO_NANO_ESP32.pins.filter((x) => x.avoid).map((x) => x.name)).toEqual(["B0", "B1"]);
+      expect(moduleOf("Arduino Nano ESP32")).toBe(ARDUINO_NANO_ESP32);
+      // Every pin handed out has its GPIO number, for the code written from the board, and no two share one.
+      const free = ARDUINO_NANO_ESP32.pins.filter((x) => !x.avoid).map((x) => x.name);
+      expect(Object.keys(ARDUINO_NANO_ESP32.gpio!).sort()).toEqual([...free].sort());
+      expect(new Set(Object.values(ARDUINO_NANO_ESP32.gpio!)).size).toBe(free.length);
+      expect(ARDUINO_NANO_ESP32.sources.length).toBe(4);
+      for (const src of ARDUINO_NANO_ESP32.sources) expect(src.url && src.checked).toBeTruthy();
     });
   });
 });

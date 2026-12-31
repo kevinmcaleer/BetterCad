@@ -120,6 +120,21 @@ describe("the Pieces stage (#1081)", () => {
     expect(screen.getByText(new RegExp(`${pins.length} of 8 used`))).toBeInTheDocument();
   });
 
+  it("takes an Arduino Nano ESP32 as the brain, with 22 pins to hand out (#1086)", async () => {
+    const user = userEvent.setup();
+    setup();
+    await user.click(screen.getByRole("tab", { name: "Pieces" }));
+    await user.click(await screen.findByRole("button", { name: /^Arduino Nano ESP32/ }));
+    expect(await screen.findByRole("article", { name: "Arduino Nano ESP32" })).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: /^Two DC motors \(DRV8833\)/ }));
+    const motors = await screen.findByRole("article", { name: "Two DC motors (DRV8833)" });
+    const pins = within(motors)
+      .getAllByText(/ [AD]\d+$/)
+      .map((e) => e.textContent!.split(" ").pop()!);
+    expect(pins.length).toBeGreaterThanOrEqual(4);
+    expect(screen.getByText(new RegExp(`${pins.length} of 22 used`))).toBeInTheDocument();
+  });
+
   it("saves the pins by name and a starter program once pieces are on pins (#1089)", async () => {
     const user = userEvent.setup();
     const saved: { name: string; text: Promise<string> }[] = [];
