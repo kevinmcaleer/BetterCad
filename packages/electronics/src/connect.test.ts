@@ -6,7 +6,7 @@ import { placePart } from "./edit";
 import { STARTER_BLOCKS } from "./library/blocks";
 import { emptyDesign } from "./model";
 import { netlist } from "./nets";
-import { ARDUINO_NANO, ARDUINO_NANO_ESP32, ESP32_C3_DEVKITM_1, modulePin, moduleOf } from "./standards/modules";
+import { ARDUINO_NANO, ARDUINO_NANO_ESP32, ARDUINO_NANO_RP2040_CONNECT, ESP32_C3_DEVKITM_1, modulePin, moduleOf } from "./standards/modules";
 
 const spec = (id: string) => STARTER_BLOCKS.find((b) => b.id === id)!;
 /** A Pico on the left and a block on the right. */
@@ -368,6 +368,60 @@ describe("hooking a block up (#770)", () => {
       expect(new Set(Object.values(ARDUINO_NANO_ESP32.gpio!)).size).toBe(free.length);
       expect(ARDUINO_NANO_ESP32.sources.length).toBe(4);
       for (const src of ARDUINO_NANO_ESP32.sources) expect(src.url && src.checked).toBeTruthy();
+    });
+  });
+
+  describe("on an Arduino Nano RP2040 Connect, from its own pin table (#1086)", () => {
+    const T = ARDUINO_NANO_RP2040_CONNECT;
+    const rpAnd = (id: string) => {
+      const mcu = placePart(emptyDesign(), "sh1", lookup("arduino-nano-rp2040-connect")!, { x: 0, y: 0 });
+      const placed = placeBlock(mcu.design, "sh1", buildBlock(spec(id), lookup), [90, 40]);
+      return { d: placed.design, g: placed.design.sheets[0]!.groups![0]!, ref: mcu.part.ref };
+    };
+    const pinsOf = (joined: string[], ref: string) => joined.filter((t) => t.includes(` to ${ref} `)).map((t) => t.split(" ").pop()!);
+
+    it("puts I2C on A4 and A5, and nothing else there", () => {
+      const { d, g, ref } = rpAnd("qwiic");
+      const q = joinAll(d, "sh1", g.id);
+      expect(
+        pinsOf(
+          q.joined.filter((t) => /^S(DA|CL) /.test(t)),
+          ref,
+        )
+          .map((x) => x.split("/")[0])
+          .sort(),
+        q.joined.join("; "),
+      ).toEqual(["SCL", "SDA"]);
+      for (const id of ["drv8833", "servo-headers", "ultrasonic-header"]) {
+        const o = rpAnd(id);
+        const pins = pinsOf(joinAll(o.d, "sh1", o.g.id).joined, o.ref);
+        for (const name of pins.filter((n) => !/^(3V3|VUSB|VIN|GND)/.test(n))) expect(modulePin(T, name)!.jobs, `${id} ${name}`).toContain("digital");
+      }
+    });
+
+    it("puts an analogue signal on A0 to A3, the RP2040's own converter", () => {
+      const { d, g, ref } = rpAnd("battery-monitor");
+      const q = joinAll(d, "sh1", g.id);
+      expect(pinsOf(q.joined, ref), q.joined.join("; ")).toEqual([expect.stringMatching(/^A[0-3]$/)]);
+    });
+
+    it("names every signal pin on the board's symbol, with a GPIO number wherever the RP2040 has the pin", () => {
+      const def = lookup("arduino-nano-rp2040-connect")!;
+      const named = def.symbol.pins.filter((x) => /^([AD]\d|SDA|SCL)/.test(x.name)).map((x) => x.name);
+      expect(named.length).toBe(22);
+      for (const name of named) expect(modulePin(T, name), name).toBeDefined();
+      expect(moduleOf("Arduino Nano RP2040 Connect")).toBe(T);
+      // A6 and A7 are on the radio module: kept back, and with no RP2040 GPIO number.
+      expect(T.pins.filter((x) => x.avoid).map((x) => x.name)).toEqual(["A6", "A7"]);
+      expect(Object.keys(T.gpio!).sort()).toEqual(
+        T.pins
+          .filter((x) => !x.avoid)
+          .map((x) => x.name)
+          .sort(),
+      );
+      expect(new Set(Object.values(T.gpio!)).size).toBe(20);
+      expect(T.sources.length).toBe(4);
+      for (const src of T.sources) expect(src.url && src.checked).toBeTruthy();
     });
   });
 });
