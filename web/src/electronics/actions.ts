@@ -75,7 +75,7 @@ export function startGuide(d: ElectronicsDesign | undefined = edesign.current): 
 /** Opens a view, or goes back to the model. The selection is carried across: a part stays picked in every view. */
 export function showView(to: EView | null, d?: ElectronicsDesign): void {
   const ui = eui.get();
-  if (ui.view === to) return;
+  if (ui.view === to && !ui.pieces) return;
   let selected = ui.selected;
   if (d && to && ui.view) {
     const sheet = d.sheets.find((s) => s.id === ui.sheet) ?? d.sheets[0];
@@ -94,6 +94,7 @@ export function showView(to: EView | null, d?: ElectronicsDesign): void {
   }
   eui.set({
     view: to,
+    pieces: false,
     ...(to ? { last: to } : {}),
     selected: to ? selected : [],
     placing: null,
@@ -104,4 +105,10 @@ export function showView(to: EView | null, d?: ElectronicsDesign): void {
     spot: null,
     focus: selected.length ? ui.focus + 1 : ui.focus,
   });
+}
+
+/** Opens the Pieces stage (#1081): the schematic, read as pieces that give and get. */
+export function showPieces(d?: ElectronicsDesign): void {
+  showView("schematic", d);
+  eui.set({ pieces: true, selected: [], inGroup: null });
 }

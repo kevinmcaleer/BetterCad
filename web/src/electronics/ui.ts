@@ -30,6 +30,8 @@ export type PcbTool =
 
 export interface EUi {
   view: EView | null;
+  /** The schematic shown as pieces that give and get (#1081). It is the schematic's own view, so `view` stays "schematic". */
+  pieces: boolean;
   /** The view open last in this model, which the Electronics tab opens again (#731). */
   last: EView;
   /** The sheet that is showing; the first when it is none of them. */
@@ -64,6 +66,7 @@ export interface EUi {
     | "sim"
     | "script"
     | "test"
+    | "silk"
     | "standard"
     | null;
   /** A place a check points at: the view brings it into the middle and rings it. On the board its sheet is "board". */
@@ -126,6 +129,7 @@ export function toggleGrid() {
 
 const start = (): EUi => ({
   view: null,
+  pieces: false,
   last: "schematic",
   sheet: null,
   schTool: "select",

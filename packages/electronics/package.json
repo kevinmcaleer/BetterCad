@@ -16,6 +16,7 @@
     "./tools": "./src/library/tools.ts",
     "./erc": "./src/erc.ts",
     "./purpose": "./src/purpose.ts",
+    "./mistakes": "./src/mistakes.ts",
     "./schematicLayout": "./src/schematicLayout.ts",
     "./checkGroups": "./src/checkGroups.ts",
     "./variants": "./src/variants.ts",
@@ -26,6 +27,7 @@
     "./replace": "./src/replace.ts",
     "./pcb/copper": "./src/pcb/copper.ts",
     "./pcb/route": "./src/pcb/route.ts",
+    "./pcb/silk": "./src/pcb/silk.ts",
     "./pcb/pour": "./src/pcb/pour.ts",
     "./pcb/outline": "./src/pcb/outline.ts",
     "./pcb/solid": "./src/pcb/solid.ts",
@@ -80,6 +82,7 @@
     "./find": "./src/find.ts",
     "./calc": "./src/calc.ts",
     "./amps": "./src/amps.ts",
+    "./pieces": "./src/pieces.ts",
     "./library/starter.json": "./library/starter.json"
   },
   "scripts": {

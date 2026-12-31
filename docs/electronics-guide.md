@@ -41,6 +41,23 @@ A battery board with four servos gets a true warning: the 5 V boost gives about 
 Three AA batteries give about 4.5 V, which suits a Pico and small motors; servos and the distance sensor want 5 V, so
 the card points you to the LiPo battery for those.
 
+## Build from pieces
+
+Press **0**, or choose **Pieces** on the switcher, to see your circuit as pieces that give and get. It is the quickest way to start a robot's board, and the schematic is drawn underneath as you go.
+
+1. Choose **Add a Raspberry Pi Pico 2**. The microcontroller is the brain: it shares out its pins.
+2. Under **Add a piece**, pick what your robot needs, such as **Two DC motors (DRV8833)**. Each piece joins to free pins by itself.
+3. Read the piece's card. **Gets** is what it needs from the board, such as "VM 2.7 to 10.8 V, 2.4 A". **Gives** is what it offers, such as a 5 V supply or a motor output.
+4. Look at **Left to do**. Each line names what a piece still needs and has a button to fix it: **Join it for me**, **Join to** a supply already on the board, or **Add** a piece that gives enough.
+5. **Power** adds up what each supply is asked for against what it gives. **Pins** lists which microcontroller pin went to which piece.
+6. When nothing is left, choose **Make the board**.
+
+Press **1** at any time to see the real schematic of the same circuit. Parts you draw there by hand stay in the design; Pieces tells you how many are not in a piece.
+
+### Describe your robot
+
+At the top of the shelf, type what your robot needs, for example "two 6 V DC motors, a LiPo battery and an ultrasonic range finder", and press **Build it with AI**. Ask AI opens with your words in its box. Send them and it tells you its plan first; when you agree it places the pieces, joins them, lays out the board, checks it against the [list of common mistakes](electronics-mistakes.md) and shows it in 3D. It needs an AI key of your own (see the Ask AI guide).
+
 ## Draw the schematic
 
 1. **Place parts.** Press P for Components. Type what you want ("10k", "header 3", "pico"), pick a part and a
@@ -264,6 +281,23 @@ Press M to measure: click two points to read the distance between them, and its 
 centres, track ends and the board's edge snap. Press Ctrl+F in either view to find a part by its reference, value or
 part number, or a net by its name: choosing a result goes to it, on whichever sheet it is, and picks it.
 
+### Label the board
+
+In the PCB view, choose **Silkscreen** on the toolbar. It writes the printed words a robot board wants:
+
+- **Label the pins** prints what is on each pin beside every header, socket and terminal: "5V", "GND", "S1".
+- **Name the pieces** prints each piece's name by its parts.
+- **Add the name** prints the board's name and version in a corner.
+- **Tidy** moves any text that sits on a pad, a hole, the edge or other text to the nearest clear place.
+
+Each is one step to undo, and making labels again replaces the last ones. **Take them off** removes what was written
+here and leaves the text you wrote yourself.
+
+**Will it print** checks every silkscreen text against what the two board houses print. PCBWay prints capitals from
+0.8 mm tall and JLCPCB's standard silkscreen from 1 mm, both with lines from 0.15 mm (read from their own pages on
+31 December 2026). A text's capitals are about three quarters of its size, so a size of 1.4 mm prints at both. The
+labels written here are that size.
+
 ## Simulate it
 
 Choose Simulate, in the schematic's tools, to run the circuit on ngspice and see the voltage on a net over time. Pick
@@ -303,6 +337,10 @@ Press 3. The board stands in your model as a step on the timeline, with a simple
 check that it fits its case, that a connector lines up with its opening and that screws meet their holes. The
 board's copper and silkscreen are drawn on its faces. Change the board and the model follows.
 
+To see the bare board, as the board house will make it, right-click the view (or open the view cube's menu) and
+untick **Show the board's components**. Every part steps aside and the copper and silkscreen are left. Tick it again
+to bring the parts back. It changes what you see, not the files you order.
+
 ![The sample board in the model, on its printed base](images/electronics-board-3d.png)
 
 ## Order it
@@ -340,7 +378,7 @@ and Nanos and Raspberry Pi HATs get the voltages but no script yet.
 
 | | Schematic | PCB |
 | --- | --- | --- |
-| Views | 1 schematic, 2 PCB, 3 model | the same |
+| Views | 0 pieces, 1 schematic, 2 PCB, 3 model | the same |
 | Place | P Components | Shift+P Components, drag a part |
 | Join | W wire, L net label, J junction, Q not connected | W route, V via, L swap side, / bend the other way |
 | Add | | H hole, T text, P pour |
