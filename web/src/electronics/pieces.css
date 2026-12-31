@@ -257,6 +257,27 @@
     padding: var(--bc-space-1);
   }
 }
+/* Ask AI open beside the pieces (#1094): the stage makes room, so the chat covers no piece. */
+@media (min-width: 1100px) {
+  .bc-app:has(.bc-ai) .bc-pc {
+    right: calc(var(--bc-view-right, 0px) + var(--bc-ec-gap) + 392px);
+  }
+}
+/* Not wide enough for the shelf too: the chat adds the pieces, so the shelf steps aside while it is open. */
+@media (min-width: 1100px) and (max-width: 1799px) {
+  .bc-app:has(.bc-ai) .bc-pc {
+    flex-wrap: wrap;
+    overflow-y: auto;
+  }
+  .bc-app:has(.bc-ai) .bc-pc-shelf {
+    display: none;
+  }
+  .bc-app:has(.bc-ai) .bc-pc-table,
+  .bc-app:has(.bc-ai) .bc-pc-side-col {
+    max-height: none;
+    overflow-y: visible;
+  }
+}
 @media (max-width: 700px) {
   .bc-pc {
     left: var(--bc-ec-gap);

@@ -62,7 +62,7 @@ A piece gives and gets power and single pins. A bus it **speaks**: the card list
 
 ### Describe your robot
 
-At the top of the shelf, type what your robot needs, for example "two 6 V DC motors, a LiPo battery and an ultrasonic range finder", and press **Build it with AI**. Ask AI opens with your words in its box. Send them and it tells you its plan first; when you agree it places the pieces, joins them, lays out the board, checks it against the [list of common mistakes](electronics-mistakes.md) and shows it in 3D. It needs an AI key of your own (see the Ask AI guide).
+At the top of the shelf, type what your robot needs, for example "two 6 V DC motors, a LiPo battery and an ultrasonic range finder", and press **Build it with AI**. Ask AI opens with your words in its box. Send them and it tells you its plan first; when you agree it places the pieces, joins them, lays out the board, checks it against the [list of common mistakes](electronics-mistakes.md) and shows it in 3D. It needs an AI key of your own (see the Ask AI guide). While Ask AI is open the stage makes room for it, so the chat sits beside the pieces and you see each one arrive.
 
 ## Draw the schematic
 
