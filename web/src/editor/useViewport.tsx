@@ -62,6 +62,17 @@ function readGrid(): boolean {
   }
 }
 
+/** What a Move of several parts is called: the component they make up whole, or how many they are. */
+export function groupName(doc: ModelDoc, parts: Part[], ids: string[]): string {
+  const moved = parts.filter((p) => ids.includes(p.id));
+  const link = moved[0]?.link;
+  if (link && moved.every((p) => p.link === link) && parts.every((p) => p.link !== link || ids.includes(p.id))) {
+    const f = doc.features.find((x) => x.id === link);
+    if (f) return f.name;
+  }
+  return `${moved.length} parts`;
+}
+
 export interface ViewportDeps {
   doc: ModelDoc;
   parts: Part[];
@@ -175,10 +186,13 @@ export function useViewport(d: ViewportDeps) {
       });
     const mates = live.current.matesOf?.(id) ?? [];
     if (mates.length < 2) return live.current.record((doc, at) => placePart(doc, id, pos, rot, at), `${verb} ${p.name}`);
-    // A rigid group moves as one (its edits load on first use).
-    void import("@bettercad/kernel/rigid").then(({ placeRigid }) =>
-      live.current.record((doc, at) => placeRigid(doc, id, pos, rot, mates, at), `${verb} ${p.name} and the parts locked to it`),
-    );
+    const picked = live.current.selection;
+    const label =
+      picked.length > 1 && picked.includes(id)
+        ? `${verb} ${groupName(live.current.doc, live.current.parts, mates)}`
+        : `${verb} ${p.name} and the parts locked to it`;
+    // A rigid group, or several picked parts, move as one (its edits load on first use).
+    void import("@bettercad/kernel/rigid").then(({ placeRigid }) => live.current.record((doc, at) => placeRigid(doc, id, pos, rot, mates, at), label));
   }, []);
 
   const onTransforming = useCallback((_id: string, position: [number, number, number], rotation: [number, number, number]) => {

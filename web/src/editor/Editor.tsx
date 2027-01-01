@@ -463,7 +463,6 @@ export function Editor({ active = true, model, share: shareToken, sample, robot,
     });
   }, [bodiesDrawn, hasBoard]);
   const built = useMemo(() => build(modelDoc, at), [modelDoc, at, bodiesDrawn]); // eslint-disable-line react-hooks/exhaustive-deps
-  const matesOf = useCallback((id: string) => rigidMates(built.rigid, id), [built.rigid]);
   const parts = built.parts;
   const kernel = useKernel(modelDoc, at, parts, bodiesDrawn);
   const failed = useMemo(() => new Map([...built.failed, ...kernel.failed]), [built.failed, kernel.failed]);
@@ -487,6 +486,15 @@ export function Editor({ active = true, model, share: shareToken, sample, robot,
   const phone = useMedia("(max-width: 520px)");
   const ribbonOn = useRibbon();
   const [selection, setSelection] = useState<string[]>([]);
+  // Move and Turn carry a body's rigid group, and every other picked part, so a whole component moves as one.
+  const matesOf = useCallback(
+    (id: string) => {
+      const mates = rigidMates(built.rigid, id);
+      if (selection.length < 2 || !selection.includes(id)) return mates;
+      return [...new Set([...mates, ...selection.flatMap((s) => [s, ...rigidMates(built.rigid, s)])])];
+    },
+    [built.rigid, selection],
+  );
   // The browser's origin planes on show, and its sketch or plane pick: view state, like the marker.
   const [originShown, setOriginShown] = useState<OriginItem[]>([]);
   const [browserPicked, setBrowserPicked] = useState<string | null>(null);
@@ -1965,6 +1973,12 @@ export function Editor({ active = true, model, share: shareToken, sample, robot,
     },
     [say],
   );
+
+  // Move and Turn offer the whole component of the one part picked, so it goes as one, parts kept in place.
+  const wholeLink = selection.length === 1 ? parts.find((p) => p.id === selection[0])?.link : undefined;
+  const wholeName =
+    wholeLink && parts.some((p) => p.link === wholeLink && p.id !== selection[0]) ? modelDoc.features.find((f) => f.id === wholeLink)?.name : undefined;
+  const wholeComponent = useMemo(() => (wholeName ? { name: wholeName, pick: () => selectLink(selection) } : null), [wholeName, selectLink, selection]);
 
   const duplicate = useCallback(
     (ids: string[]) => {
@@ -5430,7 +5444,7 @@ export function Editor({ active = true, model, share: shareToken, sample, robot,
               ) : (
                 activeTool.id !== "select" && (
                   <Suspense fallback={null}>
-                    <StageBars tool={activeTool} onArmTool={armTool} vp={vp} onePart={selection.length === 1} />
+                    <StageBars tool={activeTool} onArmTool={armTool} vp={vp} picked={selection.length} component={wholeComponent} />
                   </Suspense>
                 )
               )}
