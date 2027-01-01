@@ -1,13 +1,17 @@
 import { describe, expect, it } from "vitest";
+import { planeFrame } from "@bettercad/sketch";
 import {
+  addConstruct,
   addJoint,
   addLink,
+  addSketch,
   addPart,
   build,
   dependsOn,
   featureSummary,
   linkTransforms,
   makeComponent,
+  moveInto,
   newDoc,
   poseNesting,
   rigidMates,
@@ -109,5 +113,38 @@ describe("rigid groups", () => {
     expect(a.position.x - h.position.x).toBeCloseTo(0, 6);
     expect(a.position.y - h.position.y).toBeCloseTo(dx, 6);
     expect(a.rotation!.z).toBeCloseTo(90, 6);
+  });
+
+  it("takes a component's sketches and construction along when all its parts move as one, not ones made after (#335)", () => {
+    // Component A holds the arm, a sketch and a plane; the arm moves 10 mm along X and turns 90° about Z.
+    let d = addSketch(kit(), { kind: "world", plane: "XZ", offset: 0 }, "S1");
+    d = addConstruct(d, { kind: "offset", refs: [{ origin: "YZ" }], value: 5 }, "P1");
+    d = moveInto(d, ["S1", "P1"], "A");
+    const arm = at(d, "arm");
+    d = placeRigid(d, "arm", { x: arm.position.x + 10, y: arm.position.y, z: arm.position.z }, { x: 0, y: 0, z: 90 }, ["arm", "pin"]);
+    d = moveInto(addSketch(d, { kind: "world", plane: "XZ", offset: 0 }, "S2"), ["S2"], "A");
+    const b = build(d);
+    const frame = (id: string) => planeFrame(b.sketches.find((s) => s.id === id)!.sketch.plane);
+    const round = (v: number[]) => v.map((x) => Math.round(x * 1e6) / 1e6 + 0);
+    // XZ looks down -Y; turned 90° about Z it looks down +X. The one made after stays as drawn.
+    expect(round(frame("S1").normal)).toEqual([1, 0, 0]);
+    expect(round(frame("S2").normal)).toEqual([0, -1, 0]);
+    // The arm's own place moved, and the sketch's origin went with it, the same way.
+    const a = at(d, "arm");
+    const o = frame("S1").origin;
+    const rx = -arm.position.y,
+      ry = arm.position.x;
+    expect(o[0] - (a.position.x - rx)).toBeCloseTo(0, 6);
+    expect(o[1] - (a.position.y - ry)).toBeCloseTo(0, 6);
+    const p = b.construct.find((c) => c.id === "P1")!.geo;
+    expect(p.what === "plane" && round(p.frame.normal)).toEqual([0, 1, 0]);
+  });
+
+  it("leaves a component's sketches when only some of its parts move", () => {
+    let d = addLink(addPart(addPart(newDoc(), "box", "a"), "box", "b"), ["a", "b"], "W");
+    d = moveInto(addSketch(d, { kind: "world", plane: "XY", offset: 0 }, "S1"), ["S1"], "W");
+    d = placeRigid(d, "a", { x: 50, y: 0, z: 0 }, { x: 0, y: 0, z: 0 }, []);
+    const s = build(d).sketches.find((x) => x.id === "S1")!;
+    expect("frame" in s.sketch.plane && s.sketch.plane.frame).toBeFalsy();
   });
 });
