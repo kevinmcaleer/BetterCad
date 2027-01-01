@@ -197,6 +197,49 @@ test("move: drag the gizmo's X arrow and a Move step lands on the timeline", asy
   await expect(page.getByRole("textbox", { name: "X (mm)" })).not.toHaveValue("0");
 });
 
+const xs = (page: Page) =>
+  page.evaluate(() =>
+    [...(window as unknown as { __bcView: { bodies: Map<string, { body: { position: { x: number } } }> } }).__bcView.bodies.values()].map(
+      (b) => b.body.position.x,
+    ),
+  );
+
+test("move: several picked parts share one gizmo and move as one step", async ({ page }) => {
+  await page.goto("/");
+  await addShape(page, "Box");
+  await addShape(page, "Cylinder");
+  const view = page.getByRole("application", { name: /3D view/ });
+  await view.focus();
+  await page.keyboard.press("2");
+  await page.keyboard.press("ControlOrMeta+a");
+  await page.keyboard.press("m");
+  await expect(page.getByText(/Drag a handle to move the 2 parts as one/)).toBeVisible();
+  await page.waitForTimeout(500);
+  type Pivot = { __bcView: { proxy: { position: { x: number; y: number; z: number } }; project(p: number[]): { x: number; y: number } } };
+  // The gizmo sits at the two parts' bottom centre, not on either part's own origin.
+  const o = await page.evaluate(() => {
+    const v = (window as unknown as Pivot).__bcView;
+    const p = v.proxy.position;
+    return v.project([p.x, p.y, p.z]);
+  });
+  const before = await xs(page);
+  const box = (await canvas(page).boundingBox())!;
+  const x0 = box.x + o.x + 45;
+  const y0 = box.y + o.y;
+  await page.mouse.move(x0, y0);
+  await page.mouse.down();
+  await page.mouse.move(x0 + 30, y0, { steps: 3 });
+  await page.mouse.move(x0 + 90, y0, { steps: 5 });
+  await page.mouse.up();
+  // Both parts went the same way by the same amount, in one step.
+  await expect
+    .poll(async () => {
+      const now = await xs(page);
+      return now.length === 2 && now[0]! - before[0]! > 1 && Math.abs(now[0]! - before[0]! - (now[1]! - before[1]!)) < 0.01;
+    })
+    .toBe(true);
+});
+
 type Bodies = { __bcView: { bodies: Map<string, { body: { world?: boolean; position: { x: number } } }> } };
 const kernelBodies = (page: Page) =>
   page.evaluate(() => [...(window as unknown as Bodies).__bcView.bodies.values()].map((o) => ({ world: !!o.body.world, x: o.body.position.x })));

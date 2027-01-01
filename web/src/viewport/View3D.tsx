@@ -53,7 +53,7 @@ export interface View3DProps {
   kernelPerf?: KernelPerf | null;
   /** Whole parts picked (body filter), and faces, edges and vertices picked (the other filters). */
   picks: Pick[];
-  /** Bodies locked to one by rigid groups, itself included: the move gizmo carries them with it. */
+  /** The bodies that go with a body the gizmo moves: its rigid group, and the other picked parts. */
   matesOf?: (id: string) => string[];
   filter: SelectFilter;
   mode: ViewMode;
@@ -349,8 +349,8 @@ export const View3D = forwardRef<View3DHandle, View3DProps>(function View3D(prop
   useEffect(() => {
     if (!stats) setFrame(null);
   }, [stats]);
-  // The gizmo sits on the one part picked while Move or Turn is armed.
-  const gizmoPart = (mode === "move" || mode === "turn") && picks.length === 1 && picks[0]!.kind === "body" ? picks[0]!.body : null;
+  // The gizmo sits on the parts picked while Move or Turn is armed: several move and turn as one.
+  const gizmoPart = (mode === "move" || mode === "turn") && picks.length > 0 && picks.every((p) => p.kind === "body") ? picks[0]!.body : null;
   const mates = (gizmoPart && props.matesOf?.(gizmoPart).join(" ")) || "";
   useEffect(
     () => engine.current?.setGizmo(gizmoPart, mode === "turn" ? "rotate" : "translate", mates ? mates.split(" ") : []),

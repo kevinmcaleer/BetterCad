@@ -6,8 +6,10 @@ export interface StageBarsProps {
   tool: Tool;
   onArmTool: (t: ToolId) => void;
   vp: Viewport;
-  /** Whether exactly one part is picked (Move and Turn need one). */
-  onePart: boolean;
+  /** How many parts are picked: Move and Turn put the handles on them, and several go as one. */
+  picked: number;
+  /** The component of the one picked part, when it has others: Move and Turn offer to take the whole of it. */
+  component?: { name: string; pick: () => void } | null;
 }
 
 /**
@@ -15,7 +17,7 @@ export interface StageBarsProps {
  * display options are in the view menu (the cube's arrow, or a right-click in empty space), and named views are in
  * the browser.
  */
-export function StageBars({ tool, onArmTool, vp, onePart }: StageBarsProps) {
+export function StageBars({ tool, onArmTool, vp, picked, component }: StageBarsProps) {
   return (
     <>
       {tool.id === "section" && (
@@ -48,8 +50,20 @@ export function StageBars({ tool, onArmTool, vp, onePart }: StageBarsProps) {
       {(tool.id === "move" || tool.id === "turn") && (
         <ArmedBar title={tool.label} icon={tool.icon}>
           <span className="bc-armed-note">
-            {onePart ? "Drag a handle. Hold Shift to snap." : "Click one part to put the handles on it."} Esc puts the tool down.
+            {picked > 1
+              ? `Drag a handle to ${tool.id === "turn" ? "turn" : "move"} the ${picked} parts as one. Hold Shift to snap.`
+              : picked === 1
+                ? "Drag a handle. Hold Shift to snap."
+                : "Click a part to put the handles on it. Shift-click adds more."}{" "}
+            Esc puts the tool down.
           </span>
+          {component && (
+            <Button
+              label={`Whole ${component.name}`}
+              title={`Pick every part of ${component.name} to ${tool.id === "turn" ? "turn" : "move"} it as one`}
+              onClick={component.pick}
+            />
+          )}
           <Button kind="cancel" label="Done" title="Put the tool down" shortcut="Esc" onClick={() => onArmTool("select")} />
         </ArmedBar>
       )}

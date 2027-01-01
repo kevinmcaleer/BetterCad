@@ -369,6 +369,8 @@ export class Engine {
   private pointDragging: PointDrag | null = null;
   private gizmoBody: string | null = null;
   private gizmoMates: string[] = [];
+  /** Where the gizmo sits when it moves several bodies as one: their bottom centre, square to the world. */
+  private gizmoPivot: Matrix4 | null = null;
 
   // Section
   private section: Section | null = null;
@@ -1002,7 +1004,10 @@ export class Engine {
     if (!on) this.setHover(null);
   }
 
-  /** Shows the gizmo on a body, or hides it (null). `mates` are bodies locked to it (a rigid group) that go with it. */
+  /**
+   * Shows the gizmo on a body, or hides it (null). `mates` are bodies that go with it as one (a rigid group, or the
+   * other picked parts): the gizmo then sits at their bottom centre and turns them all about it.
+   */
   setGizmo(id: string | null, mode: "translate" | "rotate" = "translate", mates: string[] = []): void {
     this.gizmoBody = id;
     this.gizmoMates = mates.filter((m) => m !== id);
@@ -2169,11 +2174,33 @@ export class Engine {
       this.proxy.rotation.set(0, 0, 0);
       this.proxy.updateMatrixWorld();
     }
+    this.gizmoPivot = null;
     if (!o) return;
+    const mates = this.gizmoMates.map((m) => this.bodies.get(m)).filter((x): x is BodyObjects => !!x);
+    if (mates.length) {
+      const box = new Box3();
+      for (const x of [o, ...mates]) box.expandByObject(x.group);
+      if (!box.isEmpty()) {
+        const c = box.getCenter(new Vector3());
+        this.gizmoPivot = new Matrix4().makeTranslation(c.x, c.y, box.min.z);
+        this.proxy.position.set(c.x, c.y, box.min.z);
+        this.proxy.rotation.set(0, 0, 0);
+        this.proxy.updateMatrixWorld();
+        return;
+      }
+    }
     const r = o.body.rotation ?? { x: 0, y: 0, z: 0 };
     this.proxy.position.set(o.body.position.x, o.body.position.y, o.body.position.z);
     this.proxy.rotation.set(r.x * DEG, r.y * DEG, r.z * DEG, "ZYX");
     this.proxy.updateMatrixWorld();
+  }
+
+  /** Places a body's drawn objects. */
+  private placeBody(x: BodyObjects, to: Matrix4): void {
+    for (const g of [x.group, x.pick, x.idMesh]) {
+      g.matrix.copy(to);
+      g.matrixWorldNeedsUpdate = true;
+    }
   }
 
   private onGizmoMove(done: boolean): void {
@@ -2192,24 +2219,42 @@ export class Engine {
     const o = id ? this.bodies.get(id) : undefined;
     if (!o || !id) return;
     if (!done && this.gizmo?.mode === "translate") this.snapToOrigin();
-    const e = new Euler().setFromQuaternion(this.proxy.quaternion, "ZYX");
     const round = (v: number) => Math.round(v * 1000) / 1000;
+    const pivot = this.gizmoPivot;
+    if (pivot) {
+      // Several bodies as one: the gizmo's move from the pivot carries them all; the lead body's new place is recorded.
+      const to = new Matrix4().compose(this.proxy.position, this.proxy.quaternion, new Vector3(1, 1, 1));
+      const by = to.clone().multiply(pivot.clone().invert());
+      const lead = by.clone().multiply(bodyMatrix(o.body));
+      for (const x of [o, ...this.gizmoMates.map((m) => this.bodies.get(m))]) {
+        if (x) this.placeBody(x, x.body.world ? by : by.clone().multiply(bodyMatrix(x.body)));
+      }
+      this.updateOverlays();
+      this.invalidate();
+      const at = new Vector3();
+      const q = new Quaternion();
+      lead.decompose(at, q, new Vector3());
+      const le = new Euler().setFromQuaternion(q, "ZYX");
+      if (done) this.events.transform?.(id, [round(at.x), round(at.y), round(at.z)], [round(le.x / DEG), round(le.y / DEG), round(le.z / DEG)]);
+      else {
+        // The status line reads the group's own move: where its bottom centre is, and how far it has turned.
+        const ge = new Euler().setFromQuaternion(this.proxy.quaternion, "ZYX");
+        const p = this.proxy.position;
+        this.events.transforming?.(id, [round(p.x), round(p.y), round(p.z)], [round(ge.x / DEG), round(ge.y / DEG), round(ge.z / DEG)]);
+      }
+      return;
+    }
+    const e = new Euler().setFromQuaternion(this.proxy.quaternion, "ZYX");
     const pos: V3 = [round(this.proxy.position.x), round(this.proxy.position.y), round(this.proxy.position.z)];
     const rot: V3 = [round(e.x / DEG), round(e.y / DEG), round(e.z / DEG)];
     const m = new Matrix4().compose(this.proxy.position, this.proxy.quaternion, new Vector3(1, 1, 1));
     // The move from where it was: a mesh built in place takes just that, as do the bodies locked to it.
     const by = m.clone().multiply(bodyMatrix(o.body).invert());
     if (o.body.world) m.copy(by);
-    const place = (x: BodyObjects, to: Matrix4) => {
-      for (const g of [x.group, x.pick, x.idMesh]) {
-        g.matrix.copy(to);
-        g.matrixWorldNeedsUpdate = true;
-      }
-    };
-    place(o, m);
+    this.placeBody(o, m);
     for (const mate of this.gizmoMates) {
       const x = this.bodies.get(mate);
-      if (x) place(x, x.body.world ? by : by.clone().multiply(bodyMatrix(x.body)));
+      if (x) this.placeBody(x, x.body.world ? by : by.clone().multiply(bodyMatrix(x.body)));
     }
     this.updateOverlays();
     this.invalidate();
