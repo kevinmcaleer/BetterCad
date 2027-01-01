@@ -1597,6 +1597,43 @@ export function build(doc: ModelDoc, upTo = doc.features.length): Build {
    * and slide as the body it hangs from, and so do the joints' origins and axes. Bodies the move names go where it
    * puts them. `was` is where each moved body stood before the move.
    */
+  /**
+   * A Move takes sketches and construction with what it moved, as a joint does: a sketch on a moved body's face, and
+   * those filed in a component whose bodies all moved the same way. Ones made after the Move are drawn where it is.
+   */
+  const carrySketches = (before: Map<string, Mat4 | null>) => {
+    const byOf = new Map<string, Mat4>();
+    for (const [id, m0] of before) {
+      const m1 = placeOfPart(parts[find(id)]);
+      if (m0 && m1) byOf.set(id, mat4Mul(m1, mat4InvertRigid(m0)));
+    }
+    const same = (a: Mat4, b: Mat4) => a.every((v, k) => Math.abs(v - b[k]!) < 1e-6);
+    const still = (m: Mat4) => same(m, placeMatrix([0, 0, 0], [0, 0, 0]));
+    // A component goes when every body in it moved, all by one move.
+    const linkBy = new Map<string, Mat4>();
+    const seen = new Set<string>();
+    for (const p of parts) {
+      const l = p.link;
+      if (!l || seen.has(l)) continue;
+      seen.add(l);
+      const mine = parts.filter((q) => q.link === l).map((q) => byOf.get(q.id));
+      const m = mine[0];
+      if (m && !still(m) && mine.every((x) => x && same(x, m))) linkBy.set(l, m);
+    }
+    sketches.forEach((s, i) => {
+      const plane = s.sketch.plane;
+      const m = plane.kind === "face" ? byOf.get(plane.face.body) : s.component ? linkBy.get(s.component) : undefined;
+      if (!m || still(m)) return;
+      const frame = moveFrame(m, plane.frame ?? WORLD_FRAMES[(plane as { plane: WorldPlane }).plane]);
+      const sk = { ...s.sketch, plane: { ...plane, frame } };
+      sketches[i] = { ...s, sketch: sk };
+      sketchById.set(s.id, sk);
+    });
+    built.forEach((c, i) => {
+      const m = c.component ? linkBy.get(c.component) : undefined;
+      if (m) built[i] = { ...c, geo: moveGeo(m, c.geo) };
+    });
+  };
   const carryJointed = (was: Map<string, Mat4 | null>) => {
     const by = new Map<string, Mat4>();
     for (const [id, before] of was) {
@@ -1907,6 +1944,8 @@ export function build(doc: ModelDoc, upTo = doc.features.length): Build {
         const change = f.type === "move" ? f.position : f.size;
         // Where each moved body was, so the components jointed to it can follow (below).
         const was = f.type === "move" && f.carry && joints.length ? new Map(f.parts.map((id) => [id, placeOfPart(parts[find(id)])] as const)) : null;
+        // Where each body was, so the sketches and construction on what moved can follow it (below).
+        const before = f.type === "move" ? new Map(f.parts.map((id) => [id, placeOfPart(parts[find(id)])] as const)) : null;
         if (f.type === "move" && f.together) {
           const r = { ...ZERO, ...f.rotation };
           const by = placeMatrix([f.position.x ?? 0, f.position.y ?? 0, f.position.z ?? 0], [r.x, r.y, r.z]);
@@ -1931,6 +1970,7 @@ export function build(doc: ModelDoc, upTo = doc.features.length): Build {
             if (f.type === "move" && f.rotation) p.rotation = { ...ZERO, ...p.rotation, ...f.rotation };
           }
         }
+        if (before) carrySketches(before);
         if (was) carryJointed(was);
         break;
       }
